@@ -1,59 +1,223 @@
-import { useMemo, useState } from 'react'
-import { formatDate } from '../../../shared/dates'
+import { useMemo, useState, type ReactNode } from 'react'
+import { formatDate, yearOf } from '../../../shared/dates'
 import { displayName } from '../../../shared/fields'
-import { ageOf, membershipYears, summarizeTeamResults, teamKey, teamSummaryText } from '../../../shared/stats'
-import { STATUS, STATUS_LABEL, type Member, type Status } from '../../../shared/types'
-import { Segmented, Toolbar, dwzText, useApp } from '../ui'
+import {
+  ageOf,
+  computeStats,
+  membershipYears,
+  summarizeTeamResults,
+  teamKey,
+  type Jubilee,
+  type TeamSummary
+} from '../../../shared/stats'
+import { STATUS, STATUS_LABEL, type ExportSheet, type Member, type Status } from '../../../shared/types'
+import { Segmented, Toolbar, dwzText, fmt, useApp } from '../ui'
 
-type Preset = 'intern' | 'weitergabe'
+type Doc = 'liste' | 'intern' | 'statistik'
+
+interface Extra {
+  alter: number | null
+  jahre: number | null
+  team: TeamSummary | undefined
+  /** Jahre seit dem letzten Mannschaftskampf */
+  pause: number | null
+}
 
 interface Column {
   key: string
+  /** Überschrift; ein Zeilenumbruch trennt die kleinere zweite Zeile ab */
   label: string
-  /** personenbezogene Kontaktangabe: wird bei anonymen Mitgliedern in der Weitergabe-Liste ausgeblendet */
-  privat?: boolean
+  align: 'left' | 'center'
   internOnly?: boolean
-  num?: boolean
-  value: (m: Member, x: { alter: number | null; jahre: number | null; einsaetze: string }) => string | number
+  /** Kontaktangabe: bleibt bei anonymen Mitgliedern leer */
+  privat?: boolean
+  /** Beginnt eine neue Spaltengruppe (kräftigere Trennlinie) */
+  gruppe?: boolean
+  /** Zeilen der Zelle; mehrere Einträge stehen untereinander */
+  value: (m: Member, x: Extra) => string[]
 }
 
-const COLUMNS: Column[] = [
-  { key: 'status', label: 'Status', value: (m) => m.status },
-  { key: 'nr', label: 'Pass-Nr.', num: true, value: (m) => m.mitgliedsnummer },
-  { key: 'name', label: 'Name', value: (m) => displayName(m) },
-  { key: 'geburt', label: 'Geburtsdatum', privat: true, value: (m) => formatDate(m.geburtsdatum) },
-  { key: 'eintritt', label: 'Eintritt', value: (m) => formatDate(m.eintritt) },
-  { key: 'austritt', label: 'Austritt', internOnly: true, value: (m) => formatDate(m.austritt) },
-  { key: 'wiedereintritt', label: 'Wiedereintritt', internOnly: true, value: (m) => formatDate(m.wiedereintritt) },
-  { key: 'funktion', label: 'Funktion', value: (m) => m.funktion },
-  { key: 'einsaetze', label: 'Mannschaftskämpfe', value: (_m, x) => x.einsaetze },
-  { key: 'dwz', label: 'DWZ', value: (m) => dwzText(m) },
-  {
-    key: 'adresse',
-    label: 'Adresse',
-    privat: true,
-    value: (m) => [m.strasse, [m.plz, m.ort].filter(Boolean).join(' ')].filter(Boolean).join(', ')
-  },
-  {
-    key: 'telefon',
-    label: 'Rufnummern',
-    privat: true,
-    value: (m) => [m.telefon, m.mobil].filter(Boolean).join(' · ')
-  },
-  // Die E-Mail-Adresse bleibt auch bei anonymen Mitgliedern in der Liste
-  { key: 'email', label: 'E-Mail', value: (m) => m.email },
-  { key: 'alter', label: 'Alter', num: true, privat: true, value: (_m, x) => x.alter ?? '' },
-  { key: 'jahre', label: 'Im Verein', num: true, value: (_m, x) => x.jahre ?? '' }
-]
+const years = (n: number | null) => (n === null ? [] : [`${n} ${n === 1 ? 'Jahr' : 'Jahre'}`])
+
+function columnsFor(firstYear: number | null): Column[] {
+  return [
+    { key: 'status', label: 'Status', align: 'center', value: (m) => [m.status] },
+    { key: 'anonym', label: 'ano-nym', align: 'center', internOnly: true, value: (m) => [m.anonym ? '1' : '0'] },
+    { key: 'nr', label: 'Pass-Nr.', align: 'center', value: (m) => [m.mitgliedsnummer || '---'] },
+    { key: 'name', label: 'Name', align: 'left', value: (m) => [displayName(m)] },
+    {
+      key: 'geburt',
+      label: 'Geburts-datum',
+      align: 'center',
+      internOnly: true,
+      gruppe: true,
+      value: (m) => [formatDate(m.geburtsdatum)]
+    },
+    { key: 'eintritt', label: 'Eintritts-datum', align: 'center', internOnly: true, value: (m) => [formatDate(m.eintritt)] },
+    {
+      key: 'austritt',
+      label: 'Austritts-datum',
+      align: 'center',
+      internOnly: true,
+      gruppe: true,
+      value: (m) => [formatDate(m.austritt)]
+    },
+    {
+      key: 'wiedereintritt',
+      label: 'Wieder-eintritt',
+      align: 'center',
+      internOnly: true,
+      value: (m) => [formatDate(m.wiedereintritt)]
+    },
+    {
+      key: 'wiederaustritt',
+      label: 'Wieder-austritt',
+      align: 'center',
+      internOnly: true,
+      value: (m) => [formatDate(m.wiederaustritt)]
+    },
+    {
+      key: 'funktion',
+      label: 'Funktion',
+      align: 'center',
+      gruppe: true,
+      value: (m) => m.funktion.split(',').map((f) => f.trim()).filter(Boolean)
+    },
+    {
+      key: 'einsaetze',
+      label: `Aktiv in Mannsch.${firstYear ? `\n(ab ${firstYear})` : ''}`,
+      align: 'center',
+      value: (_m, x) =>
+        x.team && x.team.spiele > 0
+          ? [
+              x.team.spiele === 1 ? '1 Spiel' : `${x.team.spiele} Spiele`,
+              x.team.von === null ? '' : `${x.team.von}-${x.team.bis}`
+            ]
+          : []
+    },
+    { key: 'dwz', label: 'Aktuelle DWZ', align: 'center', value: (m) => [dwzText(m) || '-'] },
+    {
+      key: 'adresse',
+      label: 'Adresse',
+      align: 'left',
+      privat: true,
+      value: (m) => [m.strasse ? `${m.strasse},` : '', [m.plz, m.ort].filter(Boolean).join(' ')].filter(Boolean)
+    },
+    {
+      key: 'telefon',
+      label: 'Rufnummern',
+      align: 'center',
+      privat: true,
+      value: (m) => [m.telefon, m.mobil].filter(Boolean)
+    },
+    // Die E-Mail-Adresse bleibt auch bei anonymen Mitgliedern in der Liste
+    { key: 'email', label: 'E-Mail-Adresse', align: 'center', value: (m) => [m.email] },
+    { key: 'alter', label: 'Alter', align: 'center', internOnly: true, gruppe: true, value: (_m, x) => years(x.alter) },
+    {
+      key: 'jahre',
+      label: 'Vereins-zugehörig-keit',
+      align: 'center',
+      internOnly: true,
+      value: (_m, x) => years(x.jahre)
+    }
+  ]
+}
+
+/** Farbpunkt: wie lange der letzte Mannschaftskampf zurückliegt */
+function activityColor(pause: number | null): string | null {
+  if (pause === null) return null
+  return pause <= 5 ? '#3f9b6b' : pause <= 10 ? '#e0a63a' : '#d0503c'
+}
+
+const AGE_LABELS = ['0 - 10', '11 - 20', '21 - 30', '31 - 40', '41 - 50', '51 - 60', '61 - 70', '71 - 80', '> 80']
+
+function AgeChart({ counts }: { counts: number[] }) {
+  const width = 720
+  const height = 300
+  const pad = { l: 78, r: 10, t: 12, b: 26 }
+  const max = Math.max(1, ...counts) + 1
+  const plotH = height - pad.t - pad.b
+  const slot = (width - pad.l - pad.r) / counts.length
+  const y = (v: number) => pad.t + (1 - v / max) * plotH
+  const step = max > 12 ? Math.ceil(max / 10) : 1
+  const ticks: number[] = []
+  for (let v = 0; v <= max; v += step) ticks.push(v)
+  return (
+    <svg viewBox={`0 0 ${width} ${height}`} style={{ width: '100%', height: 'auto', display: 'block' }}>
+      {ticks.map((t) => (
+        <g key={t}>
+          <line x1={pad.l} x2={width - pad.r} y1={y(t)} y2={y(t)} stroke="#d9d9de" />
+          <text x={pad.l - 8} y={y(t) + 3.5} textAnchor="end" fontSize="10" fill="#5c5c66">
+            {t} Mitglied(er)
+          </text>
+        </g>
+      ))}
+      {counts.map((c, i) => (
+        <g key={i}>
+          <rect x={pad.l + slot * i + slot * 0.32} y={y(c)} width={slot * 0.36} height={y(0) - y(c)} fill="#2f63c8" />
+          {c > 0 && (
+            <text x={pad.l + slot * (i + 0.5)} y={y(c) - 4} textAnchor="middle" fontSize="10" fill="#1b1b1f">
+              {c}
+            </text>
+          )}
+          <text x={pad.l + slot * (i + 0.5)} y={height - 8} textAnchor="middle" fontSize="10" fill="#5c5c66">
+            {AGE_LABELS[i]} Jahre
+          </text>
+        </g>
+      ))}
+    </svg>
+  )
+}
+
+function JubileeTable({ title, items }: { title: string; items: Jubilee[] }) {
+  return (
+    <table className="sheet-table jubilee">
+      <thead>
+        <tr>
+          <th colSpan={2}>{title}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {items.map((j) => (
+          <tr key={j.member.id}>
+            <td>{j.name}</td>
+            <td className="num">{j.value} Jahre</td>
+          </tr>
+        ))}
+        {items.length === 0 && (
+          <tr>
+            <td colSpan={2} style={{ color: '#5c5c66' }}>
+              –
+            </td>
+          </tr>
+        )}
+      </tbody>
+    </table>
+  )
+}
 
 export function Lists() {
   const { state, today, toast } = useApp()
-  const [preset, setPreset] = useState<Preset>('weitergabe')
+  const [doc, setDoc] = useState<Doc>('liste')
   const [statuses, setStatuses] = useState<Set<Status>>(new Set(['aktiv', 'passiv']))
   const [hidden, setHidden] = useState<Set<string>>(new Set())
 
+  const verein = state.settings.vereinsname
+  const year = yearOf(today)!
+  const stand = `${formatDate(today)} ${new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`
+  const landscape = doc === 'intern'
+
   const team = useMemo(() => summarizeTeamResults(state.teamResults), [state.teamResults])
-  const columns = COLUMNS.filter((c) => !hidden.has(c.key) && (preset === 'intern' || !c.internOnly))
+  const firstYear = useMemo(() => {
+    const all = state.teamResults.map((r) => r.jahr).filter((y): y is number => y !== null)
+    return all.length ? Math.min(...all) : null
+  }, [state.teamResults])
+
+  const available = useMemo(
+    () => columnsFor(firstYear).filter((c) => doc === 'intern' || !c.internOnly),
+    [firstYear, doc]
+  )
+  const columns = available.filter((c) => !hidden.has(c.key))
 
   const rows = useMemo(
     () =>
@@ -61,27 +225,94 @@ export function Lists() {
         .filter((m) => statuses.has(m.status))
         .sort((a, b) => displayName(a).localeCompare(displayName(b), 'de'))
         .map((m) => {
-          const extra = {
+          const t = team.get(teamKey(m))
+          const extra: Extra = {
             alter: ageOf(m, today),
             jahre: membershipYears(m, today),
-            einsaetze: teamSummaryText(team.get(teamKey(m)))
+            team: t,
+            pause: m.status === 'aktiv' && t && t.bis !== null ? year - t.bis : null
           }
           return {
             id: m.id,
-            cells: columns.map((c) => (preset === 'weitergabe' && m.anonym && c.privat ? '' : c.value(m, extra)))
+            dot: activityColor(extra.pause),
+            cells: columns.map((c) => (m.anonym && c.privat ? [] : c.value(m, extra).filter(Boolean)))
           }
         }),
-    [state.members, statuses, columns, preset, team, today]
+    [state.members, statuses, columns, team, today, year]
   )
 
-  const heading = preset === 'intern' ? 'Interne Mitgliederliste' : 'Mitgliederliste'
-  const shown = state.members.filter((m) => statuses.has(m.status))
-  const summary = STATUS.filter((s) => statuses.has(s))
-    .map((s) => [shown.filter((m) => m.status === s).length, STATUS_LABEL[s].toLowerCase()] as const)
-    .filter(([n]) => n > 0)
-    .map(([n, label]) => `${n} ${label}`)
-    .join(' · ')
-  const fileName = `${preset === 'intern' ? 'Mitgliederliste-intern' : 'Mitgliederliste'}-${today}`
+  const stats = useMemo(() => computeStats(state.members, today), [state.members, today])
+  const byStatus = useMemo(() => {
+    const of = (status: Status) => {
+      const list = state.members.filter((m) => m.status === status)
+      const ages = list.map((m) => ageOf(m, today)).filter((a): a is number => a !== null)
+      const tenure = list.map((m) => membershipYears(m, today)).filter((a): a is number => a !== null)
+      return {
+        aeltestes: ages.length ? Math.max(...ages) : null,
+        juengstes: ages.length ? Math.min(...ages) : null,
+        laengste: tenure.length ? Math.max(...tenure) : null
+      }
+    }
+    return { aktiv: of('aktiv'), passiv: of('passiv') }
+  }, [state.members, today])
+
+  const title =
+    doc === 'liste'
+      ? 'Mitgliederliste'
+      : doc === 'intern'
+        ? 'Interne Mitgliederliste mit Kontaktdaten, Alter und Vereinszugehörigkeit'
+        : 'Vereinsstatistik'
+  const fileName =
+    (doc === 'liste'
+      ? 'Anlage 1 - Aktuelle Mitgliederliste mit Kontaktdaten'
+      : doc === 'intern'
+        ? 'Anlage 2 - Interne Mitgliederliste mit Kontaktdaten und Vereinszugehörigkeit'
+        : 'Anlage 3 - Vereinsstatistik') + (verein ? ` - ${verein}` : '')
+
+  const jahre = (n: number | null, suffix = '') => (n === null ? '–' : `${n} Jahre${suffix}`)
+  const statRows: [string, string, string?, string?][] = [
+    ['Gründung:', formatDate(state.settings.gruendung) || '–'],
+    [
+      'Aktuelle Mitgliederanzahl:',
+      `${stats.gesamt} Mitglieder`,
+      `${stats.aktiv} Mitglieder (aktiv)`,
+      `${stats.passiv} Mitglieder (passiv)`
+    ],
+    ['Durchschnittsalter:', stats.durchschnittsalter === null ? '–' : `${fmt(stats.durchschnittsalter, 2)} Jahre`],
+    [
+      'Ältestes Mitglied:',
+      jahre(stats.aeltestes),
+      jahre(byStatus.aktiv.aeltestes, ' (aktiv)'),
+      jahre(byStatus.passiv.aeltestes, ' (passiv)')
+    ],
+    [
+      'Jüngstes Mitglied:',
+      jahre(stats.juengstes),
+      jahre(byStatus.aktiv.juengstes, ' (aktiv)'),
+      jahre(byStatus.passiv.juengstes, ' (passiv)')
+    ],
+    [
+      'Durchschnittliche Vereinszugehörigkeit:',
+      stats.durchschnittZugehoerigkeit === null ? '–' : `${fmt(stats.durchschnittZugehoerigkeit, 2)} Jahre`
+    ],
+    [
+      'Längste Vereinszugehörigkeit:',
+      jahre(stats.laengsteZugehoerigkeit),
+      jahre(byStatus.aktiv.laengste, ' (aktiv)'),
+      jahre(byStatus.passiv.laengste, ' (passiv)')
+    ],
+    [`Mitgliedszugänge im Jahr ${year}:`, `${stats.zugaenge} Mitglied(er)`],
+    [`Mitgliedsabgänge im Jahr ${year}:`, `${stats.abgaenge} Mitglied(er)`]
+  ]
+  // Wie in der bisherigen Vereinsstatistik: aufsteigend nach Jahren, dann nach Namen
+  const ascending = (items: Jubilee[]) =>
+    [...items].sort((a, b) => a.value - b.value || a.name.localeCompare(b.name, 'de'))
+  const jubilees: [string, Jubilee[]][] = [
+    ['Runde Geburtstage im aktuellen Jahr', ascending(stats.rundeGeburtstage)],
+    ['Runde Geburtstage im nächsten Jahr', ascending(stats.rundeGeburtstageNaechstesJahr)],
+    ['Lange Mitgliedschaften im aktuellen Jahr', ascending(stats.jubilaeen)],
+    ['Lange Mitgliedschaften im nächsten Jahr', ascending(stats.jubilaeenNaechstesJahr)]
+  ]
 
   const toggle = <T,>(set: Set<T>, value: T): Set<T> => {
     const next = new Set(set)
@@ -91,30 +322,67 @@ export function Lists() {
   }
 
   const exportTable = async () => {
-    const ok = await window.api.exportTable(`${fileName}.xlsx`, [
-      { name: 'Mitglieder', rows: [columns.map((c) => c.label), ...rows.map((r) => r.cells)] }
-    ])
-    if (ok) toast('Liste exportiert.')
+    const plain = (label: string) => label.replace(/-(?=[a-zäöü])/g, '').replace('\n', ' ')
+    const sheets: ExportSheet[] =
+      doc === 'statistik'
+        ? [
+            { name: 'Vereinsstatistik', rows: statRows.map((r) => [r[0], r[1], r[2] ?? '', r[3] ?? '']) },
+            {
+              name: 'Altersstruktur',
+              rows: [['Altersgruppe', 'Mitglieder'], ...stats.altersstruktur.map((a, i) => [`${AGE_LABELS[i]} Jahre`, a.count])]
+            },
+            {
+              name: 'Jubiläen',
+              rows: jubilees.flatMap(([heading, items]) => [
+                [heading, ''],
+                ...items.map((j): (string | number)[] => [j.name, `${j.value} Jahre`]),
+                ['', '']
+              ])
+            }
+          ]
+        : [
+            {
+              name: 'Mitglieder',
+              rows: [
+                columns.map((c) => plain(c.label)),
+                ...rows.map((r) => r.cells.map((lines, i) => lines.join(columns[i].key === 'telefon' ? ' / ' : ' ')))
+              ]
+            }
+          ]
+    if (await window.api.exportTable(`${fileName}.xlsx`, sheets)) toast('Exportiert.')
   }
 
   const exportPdf = async () => {
-    const ok = await window.api.exportPdf(
-      `${fileName}.pdf`,
-      true,
-      [state.settings.vereinsname, heading, `Stand ${formatDate(today)}`].filter(Boolean).join(' · ')
-    )
-    if (ok) toast('PDF gespeichert.')
+    const footer = [verein, title, `Stand ${stand}`].filter(Boolean).join(' · ')
+    if (await window.api.exportPdf(`${fileName}.pdf`, landscape, footer)) toast('PDF gespeichert.')
   }
+
+  const head = (extra?: ReactNode) => (
+    <div className="sheet-head">
+      {state.logo && <img src={state.logo} alt="" />}
+      <div className="sheet-title">
+        <h1>{title}</h1>
+        <div>{verein}</div>
+      </div>
+      <div className="sheet-meta">
+        <div>Stand: {stand}</div>
+        {extra}
+      </div>
+    </div>
+  )
 
   return (
     <>
+      {/* Seitenformat je Dokument: Listen mit vielen Spalten quer, sonst hoch */}
+      <style>{`@page { size: A4 ${landscape ? 'landscape' : 'portrait'}; margin: 10mm; }`}</style>
       <Toolbar title="Listen & Druck">
         <Segmented
-          value={preset}
-          onChange={setPreset}
+          value={doc}
+          onChange={setDoc}
           options={[
-            { value: 'intern', label: 'Intern' },
-            { value: 'weitergabe', label: 'Zur Weitergabe' }
+            { value: 'liste', label: 'Mitgliederliste' },
+            { value: 'intern', label: 'Interne Liste' },
+            { value: 'statistik', label: 'Vereinsstatistik' }
           ]}
         />
         <div className="spacer" />
@@ -124,82 +392,137 @@ export function Lists() {
         <button className="btn" onClick={exportPdf}>
           PDF…
         </button>
-        <button className="btn primary" onClick={() => window.api.print(true)}>
+        <button className="btn primary" onClick={() => window.api.print(landscape)}>
           Drucken…
         </button>
       </Toolbar>
       <div className="content flush">
-        <div className="no-print" style={{ padding: '14px 20px', borderBottom: '1px solid var(--border)' }}>
-          <div className="inline" style={{ gap: 16 }}>
-            <b style={{ fontWeight: 550 }}>Status</b>
-            {STATUS.map((s) => (
-              <label className="check" key={s}>
-                <input type="checkbox" checked={statuses.has(s)} onChange={() => setStatuses(toggle(statuses, s))} />
-                {STATUS_LABEL[s]}
-              </label>
-            ))}
-          </div>
-          <div className="inline" style={{ gap: '6px 16px', marginTop: 10 }}>
-            <b style={{ fontWeight: 550 }}>Spalten</b>
-            {COLUMNS.filter((c) => preset === 'intern' || !c.internOnly).map((c) => (
-              <label className="check" key={c.key}>
-                <input type="checkbox" checked={!hidden.has(c.key)} onChange={() => setHidden(toggle(hidden, c.key))} />
-                {c.label}
-              </label>
-            ))}
-          </div>
-          {preset === 'weitergabe' && (
+        {doc !== 'statistik' && (
+          <div className="no-print" style={{ padding: '14px 20px', borderBottom: '1px solid var(--border)' }}>
+            <div className="inline" style={{ gap: 16 }}>
+              <b style={{ fontWeight: 550 }}>Status</b>
+              {STATUS.map((s) => (
+                <label className="check" key={s}>
+                  <input type="checkbox" checked={statuses.has(s)} onChange={() => setStatuses(toggle(statuses, s))} />
+                  {STATUS_LABEL[s]}
+                </label>
+              ))}
+            </div>
+            <div className="inline" style={{ gap: '6px 16px', marginTop: 10 }}>
+              <b style={{ fontWeight: 550 }}>Spalten</b>
+              {available.map((c) => (
+                <label className="check" key={c.key}>
+                  <input type="checkbox" checked={!hidden.has(c.key)} onChange={() => setHidden(toggle(hidden, c.key))} />
+                  {c.label.split('\n')[0].replace(/-(?=[a-zäöü])/g, '')}
+                </label>
+              ))}
+            </div>
             <div className="muted" style={{ marginTop: 10 }}>
-              Bei anonymen Mitgliedern bleiben Geburtsdatum, Alter, Adresse und Rufnummern leer. Die E-Mail-Adresse
-              wird ausgegeben.
+              {doc === 'liste' ? 'Hochformat.' : 'Querformat.'} Bei anonymen Mitgliedern bleiben Adresse und Rufnummern
+              leer, die E-Mail-Adresse wird ausgegeben.
+            </div>
+          </div>
+        )}
+        <div className="sheet-wrap">
+          {doc === 'statistik' ? (
+            <div className="sheet narrow">
+              {head()}
+              <table className="sheet-table stat">
+                <tbody>
+                  {statRows.slice(0, 2).map((r) => (
+                    <tr key={r[0]}>
+                      <th>{r[0]}</th>
+                      <td colSpan={r[2] ? 1 : 3}>{r[1]}</td>
+                      {r[2] && <td>{r[2]}</td>}
+                      {r[3] && <td>{r[3]}</td>}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div className="sheet-chart">
+                <h2>Altersstruktur aktive und passive Mitglieder{verein && ` - ${verein}`}</h2>
+                <AgeChart counts={stats.altersstruktur.map((a) => a.count)} />
+              </div>
+              <table className="sheet-table stat">
+                <tbody>
+                  {statRows.slice(2).map((r) => (
+                    <tr key={r[0]}>
+                      <th>{r[0]}</th>
+                      <td colSpan={r[2] ? 1 : 3}>{r[1]}</td>
+                      {r[2] && <td>{r[2]}</td>}
+                      {r[3] && <td>{r[3]}</td>}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div className="jubilee-grid">
+                {jubilees.map(([heading, items]) => (
+                  <JubileeTable key={heading} title={heading} items={items} />
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className={'sheet' + (doc === 'liste' ? ' narrow' : '')}>
+              {head(<div>{rows.length} Mitglieder</div>)}
+              <table className={'sheet-table members' + (doc === 'intern' ? ' with-dot' : '')}>
+                <thead>
+                  <tr>
+                    {columns.map((c) => {
+                      const [main, sub] = c.label.split('\n')
+                      return (
+                        <th key={c.key} className={(c.align === 'left' ? 'left' : '') + (c.gruppe ? ' gruppe' : '')}>
+                          {main.replace(/-(?=[a-zäöü])/g, '\u00AD')}
+                          {sub && <small>{sub}</small>}
+                        </th>
+                      )
+                    })}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.id}>
+                      {r.cells.map((lines, i) => {
+                        const c = columns[i]
+                        return (
+                          <td
+                            key={c.key}
+                            className={`col-${c.key}` + (c.align === 'left' ? ' left' : '') + (c.gruppe ? ' gruppe' : '')}
+                          >
+                            {c.key === 'einsaetze' && doc === 'intern' && r.dot && lines.length > 0 && (
+                              <i className="dot" style={{ background: r.dot }} />
+                            )}
+                            {lines.map((line, n) => (
+                              <div key={n}>{line}</div>
+                            ))}
+                          </td>
+                        )
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {doc === 'intern' && columns.some((c) => c.key === 'einsaetze') && (
+                <div className="sheet-legend">
+                  Letzter Mannschaftskampf aktiver Mitglieder:
+                  <span>
+                    <i className="dot" style={{ background: activityColor(0)! }} /> in den letzten 5 Jahren
+                  </span>
+                  <span>
+                    <i className="dot" style={{ background: activityColor(6)! }} /> vor 6 bis 10 Jahren
+                  </span>
+                  <span>
+                    <i className="dot" style={{ background: activityColor(11)! }} /> vor mehr als 10 Jahren
+                  </span>
+                </div>
+              )}
+              {rows.length === 0 && (
+                <div className="empty no-print">
+                  <p>Keine Mitglieder für diese Auswahl.</p>
+                </div>
+              )}
             </div>
           )}
         </div>
-        <div className="sheet-wrap">
-          <div className="sheet">
-            <div className="sheet-head">
-              {state.logo && <img src={state.logo} alt="" />}
-              <div className="sheet-title">
-                <h1>{heading}</h1>
-                <div>{state.settings.vereinsname}</div>
-              </div>
-              <div className="sheet-meta">
-                <div>Stand {formatDate(today)}</div>
-                <div>
-                  {rows.length} Einträge{summary && ` · ${summary}`}
-                </div>
-                {preset === 'intern' && <div className="sheet-flag">Nur für den internen Gebrauch</div>}
-              </div>
-            </div>
-            <table className="sheet-table">
-              <thead>
-                <tr>
-                  {columns.map((c) => (
-                    <th key={c.key} className={c.num ? 'num' : ''}>
-                      {c.label}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => (
-                  <tr key={r.id}>
-                    {r.cells.map((cell, i) => (
-                      <td key={columns[i].key} className={(columns[i].num ? 'num ' : '') + `col-${columns[i].key}`}>
-                        {cell}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-        {rows.length === 0 && (
-          <div className="empty no-print">
-            <p>Keine Mitglieder für diese Auswahl.</p>
-          </div>
-        )}
       </div>
     </>
   )

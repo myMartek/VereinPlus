@@ -18,8 +18,10 @@ Alle Daten bleiben lokal auf dem eigenen Rechner; es gibt keinen Server und kein
   Mannschaft). Ergebnisse und Aufstellung lassen sich aus Excel oder CSV übernehmen. Für Vereine in Hessen ruft die
   App neue Einzelergebnisse auf Knopfdruck aus dem Ergebnisdienst des Verbands (nuLiga) ab und legt sie zur
   Prüfung vor; gespeichert wird erst nach der Bestätigung.
-- **Listen & Druck**: interne Liste und Liste zur Weitergabe (Kontaktdaten anonymer Mitglieder bleiben leer),
-  als PDF, Excel, CSV oder direkt auf den Drucker – auf Wunsch mit dem eigenen Vereinslogo.
+- **Listen & Druck**: drei fertige Dokumente als PDF, Excel, CSV oder direkt auf den Drucker – die Mitgliederliste
+  mit Kontaktdaten (Hochformat), die interne Liste mit Alter und Vereinszugehörigkeit (Querformat) und die
+  Vereinsstatistik mit Altersstruktur und Jubiläen. Auf Wunsch mit dem eigenen Vereinslogo; bei anonymen
+  Mitgliedern bleiben Adresse und Rufnummern leer.
 - **Import** aus Excel und CSV, zum Beispiel aus einer bisherigen Excel-Mitgliederliste oder dem Export der
   Mitgliederverwaltung des Verbands. Die Spalten sind frei wählbar; vor dem Import zeigt eine Vorschau jede
   Änderung, einzelne Zeilen lassen sich ausschließen.

@@ -281,10 +281,14 @@ function registerIpc(): void {
     return true
   })
   handle('exportPdf', async (defaultName: string, landscape: boolean, footer: string) => {
-    const result = await dialog.showSaveDialog(win!, {
-      defaultPath: path.join(app.getPath('documents'), defaultName),
-      filters: [{ name: 'PDF', extensions: ['pdf'] }]
-    })
+    // Nur für automatisierte Tests der Entwicklungsversion: ohne Dialog in einen Ordner schreiben
+    const testDir = !app.isPackaged ? process.env.MV_TEST_PDF_DIR : undefined
+    const result = testDir
+      ? { canceled: false, filePath: path.join(testDir, defaultName) }
+      : await dialog.showSaveDialog(win!, {
+          defaultPath: path.join(app.getPath('documents'), defaultName),
+          filters: [{ name: 'PDF', extensions: ['pdf'] }]
+        })
     if (result.canceled || !result.filePath) return false
     const pdf = await win!.webContents.printToPDF({
       landscape,
@@ -298,7 +302,7 @@ function registerIpc(): void {
       margins: { top: 0.4, bottom: 0.55, left: 0.4, right: 0.4 }
     })
     fs.writeFileSync(result.filePath, pdf)
-    void shell.openPath(result.filePath)
+    if (!testDir) void shell.openPath(result.filePath)
     return true
   })
   handle('print', (landscape: boolean) => {
