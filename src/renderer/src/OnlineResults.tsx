@@ -137,6 +137,21 @@ export function OnlineResultsDialog({ onClose }: { onClose: () => void }) {
             : `Quelle: Ergebnisdienst ${onlineSource(state)?.name ?? 'des Verbands'}`}
         </span>
         <div style={{ flex: 1 }} />
+        {data?.ok && open.length > 0 && (
+          <>
+            <button
+              className="btn small"
+              disabled={chosen === open.length}
+              title="Alle neuen und abweichenden Ergebnisse auswählen"
+              onClick={() => setSelected(new Set(open.map((r) => r.key)))}
+            >
+              Alle auswählen
+            </button>
+            <button className="btn small" disabled={chosen === 0} onClick={() => setSelected(new Set())}>
+              Keine
+            </button>
+          </>
+        )}
         {data?.ok && count('vorhanden') > 0 && (
           <label className="check">
             <input type="checkbox" checked={showKnown} onChange={(e) => setShowKnown(e.target.checked)} />
