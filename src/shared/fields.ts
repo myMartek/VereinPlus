@@ -155,3 +155,35 @@ export function displayName(m: { nachname: string; vorname: string }): string {
   if (!m.nachname) return m.vorname
   return m.vorname ? `${m.nachname}, ${m.vorname}` : m.nachname
 }
+
+/** Ein Mitglied kann mehrere Funktionen haben; gespeichert werden sie durch Komma getrennt. */
+export function splitFunktionen(value: string): string[] {
+  const seen = new Set<string>()
+  const list: string[] = []
+  for (const part of String(value ?? '').split(',')) {
+    const name = part.replace(/\s+/g, ' ').trim()
+    const key = normalize(name)
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    list.push(name)
+  }
+  return list
+}
+
+export function joinFunktionen(list: string[]): string {
+  return splitFunktionen(list.join(',')).join(', ')
+}
+
+/** Ergänzt die Auswahlliste um neue Funktionen; vorhandene Schreibweisen bleiben erhalten. */
+export function mergeFunktionen(list: string[], values: string[]): string[] {
+  const known = new Set(list.map((f) => normalize(f)))
+  const result = [...list]
+  for (const value of values) {
+    for (const name of splitFunktionen(value)) {
+      if (known.has(normalize(name))) continue
+      known.add(normalize(name))
+      result.push(name)
+    }
+  }
+  return result
+}

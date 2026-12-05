@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell, systemPreferences } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
+import { mergeFunktionen } from '../shared/fields'
 import { applyLineup, newResults } from '../shared/teamstats'
 import type {
   AppState,
@@ -153,6 +154,12 @@ function registerIpc(): void {
   handle('readImportSheet', (fileId: string, sheet: string) => readImportSheet(fileId, sheet))
   handle('applyImport', (data: ImportApply) => {
     store.applyImport(data.creates, data.updates)
+    // Funktionen aus der Datei, die noch nicht zur Auswahl stehen, in die Liste aufnehmen
+    const funktionen = mergeFunktionen(store.settings.funktionen, [
+      ...data.creates.map((m) => m.funktion ?? ''),
+      ...data.updates.map((u) => u.changes.funktion ?? '')
+    ])
+    if (funktionen.length !== store.settings.funktionen.length) store.saveSettings({ funktionen })
     if (data.teamResultsFrom) {
       const results = importedTeamResults(data.teamResultsFrom)
       if (results.length) store.setTeamResults(results)

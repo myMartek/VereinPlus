@@ -60,7 +60,7 @@ export function ImportPage() {
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [rowFilter, setRowFilter] = useState<RowFilter>('alle')
   const [busy, setBusy] = useState(false)
-  const [summary, setSummary] = useState({ neu: 0, geaendert: 0, teams: 0 })
+  const [summary, setSummary] = useState({ neu: 0, geaendert: 0, teams: 0, funktionen: 0 })
 
   const loadSheet = async (info: ImportFileInfo, name: string) => {
     const rows = await window.api.readImportSheet(info.fileId, name)
@@ -149,15 +149,19 @@ export function ImportPage() {
     setBusy(true)
     try {
       const { creates, updates } = planToApply(plan, selected, defaultStatus)
-      setState(
-        await window.api.applyImport({
-          creates,
-          updates,
-          teamResultsFrom: importTeams ? file.fileId : undefined,
-          gruendung: importGruendung ? gruendung : undefined
-        })
-      )
-      setSummary({ neu: creates.length, geaendert: updates.length, teams: importTeams ? teamCount : 0 })
+      const next = await window.api.applyImport({
+        creates,
+        updates,
+        teamResultsFrom: importTeams ? file.fileId : undefined,
+        gruendung: importGruendung ? gruendung : undefined
+      })
+      setSummary({
+        neu: creates.length,
+        geaendert: updates.length,
+        teams: importTeams ? teamCount : 0,
+        funktionen: next.settings.funktionen.length - state.settings.funktionen.length
+      })
+      setState(next)
       setStep('fertig')
     } catch (e) {
       toast(`Der Import ist fehlgeschlagen: ${e instanceof Error ? e.message : e}`, 'error')
@@ -501,7 +505,8 @@ export function ImportPage() {
             <h2>Import abgeschlossen</h2>
             <p>
               {summary.neu} Mitglieder neu angelegt, {summary.geaendert} aktualisiert
-              {summary.teams > 0 && `, ${summary.teams.toLocaleString('de-DE')} Einzelergebnisse übernommen`}. Vor dem
+              {summary.teams > 0 && `, ${summary.teams.toLocaleString('de-DE')} Einzelergebnisse übernommen`}
+              {summary.funktionen > 0 && `, ${summary.funktionen} neue Funktionen in die Auswahl aufgenommen`}. Vor dem
               Import wurde eine Sicherung im Datenordner abgelegt.
             </p>
             <div className="inline">

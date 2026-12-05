@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { formatAuswertung, formatDate } from '../../shared/dates'
-import { displayName } from '../../shared/fields'
+import { displayName, joinFunktionen, mergeFunktionen, normalize, splitFunktionen } from '../../shared/fields'
 import { ageOf, membershipYears, summarizeTeamResults, teamKey, teamSummaryText } from '../../shared/stats'
 import { normalizeTeam } from '../../shared/teamstats'
 import { STATUS, STATUS_LABEL, type Member, type Status } from '../../shared/types'
@@ -9,6 +9,85 @@ import { Modal, dwzText, useApp } from './ui'
 type TextKey = {
   [K in keyof Member]: Member[K] extends string ? K : never
 }[keyof Member]
+
+/** Auswahl der Funktionen: mehrere möglich, neue lassen sich direkt anlegen. */
+function FunktionPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const { state, setState } = useApp()
+  const [adding, setAdding] = useState(false)
+  const [text, setText] = useState('')
+  const selected = splitFunktionen(value)
+  const chosen = new Set(selected.map((s) => normalize(s)))
+  const options = state.settings.funktionen.filter((o) => !chosen.has(normalize(o)))
+
+  const addNew = async () => {
+    const names = splitFunktionen(text)
+    if (names.length) {
+      const funktionen = mergeFunktionen(state.settings.funktionen, names)
+      if (funktionen.length !== state.settings.funktionen.length) {
+        setState(await window.api.saveSettings({ funktionen }))
+      }
+      onChange(joinFunktionen([...selected, ...names]))
+    }
+    setText('')
+    setAdding(false)
+  }
+
+  return (
+    <div className="chips">
+      {selected.map((s) => (
+        <span className="chip" key={s}>
+          {s}
+          <button
+            type="button"
+            aria-label={`${s} entfernen`}
+            onClick={() => onChange(joinFunktionen(selected.filter((x) => x !== s)))}
+          >
+            ×
+          </button>
+        </span>
+      ))}
+      {adding ? (
+        <input
+          className="input"
+          style={{ width: 220 }}
+          autoFocus
+          placeholder="Neue Funktion, Enter zum Übernehmen"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onBlur={addNew}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              void addNew()
+            } else if (e.key === 'Escape') {
+              e.stopPropagation()
+              setText('')
+              setAdding(false)
+            }
+          }}
+        />
+      ) : (
+        <select
+          className="select"
+          style={{ width: 220 }}
+          value=""
+          onChange={(e) => {
+            if (e.target.value === '__neu') setAdding(true)
+            else if (e.target.value) onChange(joinFunktionen([...selected, e.target.value]))
+          }}
+        >
+          <option value="">{selected.length ? 'Weitere Funktion …' : 'Keine Funktion'}</option>
+          {options.map((o) => (
+            <option key={o} value={o}>
+              {o}
+            </option>
+          ))}
+          <option value="__neu">Neue Funktion anlegen …</option>
+        </select>
+      )}
+    </div>
+  )
+}
 
 export function MemberDialog({ member, hint, onClose }: { member: Member; hint?: string; onClose: () => void }) {
   const { state, setState, today, toast, openPlayer } = useApp()
@@ -123,7 +202,10 @@ export function MemberDialog({ member, hint, onClose }: { member: Member; hint?:
           </select>
         </label>
         {text('mitgliedsnummer', 'Mitgliedsnummer (Pass-Nr.)')}
-        {text('funktion', 'Funktion im Verein')}
+        <div className="field w6">
+          <span>Funktion im Verein</span>
+          <FunktionPicker value={m.funktion} onChange={(v) => set('funktion', v)} />
+        </div>
         {text('eintritt', 'Eintritt', 'w3', 'date')}
         {text('austritt', 'Austritt', 'w3', 'date')}
         {text('wiedereintritt', 'Wiedereintritt', 'w3', 'date')}

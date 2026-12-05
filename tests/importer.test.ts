@@ -89,3 +89,18 @@ describe('Import', () => {
     expect(plan[0].changes.some((c) => c.field === 'email')).toBe(false)
   })
 })
+
+describe('Funktionen', () => {
+  it('trennt, verbindet und ergänzt die Auswahlliste', async () => {
+    const { splitFunktionen, joinFunktionen, mergeFunktionen } = await import('../src/shared/fields')
+    expect(splitFunktionen('2. Vorsitzender,  Jugendleiter, jugendleiter')).toEqual(['2. Vorsitzender', 'Jugendleiter'])
+    expect(splitFunktionen('')).toEqual([])
+    expect(joinFunktionen(['Kassenwart', 'Pressewart', 'Kassenwart'])).toBe('Kassenwart, Pressewart')
+    // vorhandene Schreibweise bleibt, nur wirklich Neues kommt dazu
+    expect(mergeFunktionen(['Kassenwart'], ['kassenwart, Materialwart', '', 'Spielleiter/Mitgliederverwaltung'])).toEqual([
+      'Kassenwart',
+      'Materialwart',
+      'Spielleiter/Mitgliederverwaltung'
+    ])
+  })
+})

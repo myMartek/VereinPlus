@@ -157,6 +157,8 @@ export interface Settings {
   dwzZeitplan: DwzSchedule
   /** Dateiname des Vereinslogos im Datenordner */
   logo: string
+  /** Auswahlliste der Funktionen im Verein */
+  funktionen: string[]
   /** Beim Start und regelmäßig nach neuen Versionen suchen */
   autoUpdate: boolean
   /** Spieler der Verbandsliste, die nicht mehr vorgeschlagen werden sollen */
@@ -170,6 +172,19 @@ export const DEFAULT_SETTINGS: Settings = {
   gruendung: '',
   dwzZeitplan: 'woechentlich',
   logo: '',
+  funktionen: [
+    '1. Vorsitzender',
+    '2. Vorsitzender',
+    'Kassenwart',
+    'Schriftführer',
+    'Spielleiter',
+    'Jugendleiter',
+    'Materialwart',
+    'Pressewart',
+    'Kassenprüfer',
+    'Mannschaftsführer',
+    'Ehrenvorsitzender'
+  ],
   autoUpdate: true,
   ignorierteVorschlaege: []
 }

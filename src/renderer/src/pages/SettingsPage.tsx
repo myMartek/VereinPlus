@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { formatDate } from '../../../shared/dates'
+import { mergeFunktionen, normalize, splitFunktionen } from '../../../shared/fields'
 import type { Club, DataDirCheck, DwzSchedule, Settings } from '../../../shared/types'
 import { Modal, Toolbar, useApp } from '../ui'
 
@@ -67,6 +68,20 @@ export function SettingsPage() {
       toast(`Der Speicherort konnte nicht geändert werden: ${e instanceof Error ? e.message : e}`, 'error')
     }
     setPending(null)
+  }
+
+  const [neueFunktion, setNeueFunktion] = useState('')
+  // Funktionen, die Mitglieder haben, die aber noch nicht zur Auswahl stehen
+  const fehlendeFunktionen = mergeFunktionen(
+    settings.funktionen,
+    state.members.map((m) => m.funktion)
+  ).slice(settings.funktionen.length)
+  const benutzt = new Set(state.members.flatMap((m) => splitFunktionen(m.funktion)).map((f) => normalize(f)))
+
+  const addFunktion = async () => {
+    const funktionen = mergeFunktionen(settings.funktionen, [neueFunktion])
+    setNeueFunktion('')
+    if (funktionen.length !== settings.funktionen.length) await save({ funktionen })
   }
 
   const pickLogo = async () => {
@@ -174,6 +189,56 @@ export function SettingsPage() {
                   </button>
                 )}
               </div>
+            </div>
+          </div>
+
+          <div className="card">
+            <h2>Funktionen im Verein</h2>
+            <div className="muted" style={{ marginBottom: 10 }}>
+              Diese Einträge stehen beim Mitglied zur Auswahl. Ein Mitglied kann mehrere Funktionen haben. Beim Import
+              kommen neue Funktionen aus der Datei von selbst dazu.
+            </div>
+            <div className="chips">
+              {settings.funktionen.map((f) => (
+                <span className="chip" key={f}>
+                  {f}
+                  <button
+                    type="button"
+                    aria-label={`${f} entfernen`}
+                    title={
+                      benutzt.has(normalize(f))
+                        ? 'Aus der Auswahl entfernen. Mitglieder mit dieser Funktion behalten sie.'
+                        : 'Aus der Auswahl entfernen'
+                    }
+                    onClick={() => save({ funktionen: settings.funktionen.filter((x) => x !== f) })}
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+              {settings.funktionen.length === 0 && <span className="faint">Noch keine Einträge</span>}
+            </div>
+            <div className="inline" style={{ marginTop: 12 }}>
+              <input
+                className="input"
+                style={{ width: 260 }}
+                placeholder="Neue Funktion"
+                value={neueFunktion}
+                onChange={(e) => setNeueFunktion(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && addFunktion()}
+              />
+              <button className="btn" onClick={addFunktion} disabled={!neueFunktion.trim()}>
+                Hinzufügen
+              </button>
+              {fehlendeFunktionen.length > 0 && (
+                <button
+                  className="btn"
+                  title={fehlendeFunktionen.join(', ')}
+                  onClick={() => save({ funktionen: [...settings.funktionen, ...fehlendeFunktionen] })}
+                >
+                  {fehlendeFunktionen.length} aus den Mitgliedern übernehmen
+                </button>
+              )}
             </div>
           </div>
 

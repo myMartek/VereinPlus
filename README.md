@@ -6,7 +6,7 @@ Alle Daten bleiben lokal auf dem eigenen Rechner; es gibt keinen Server und kein
 ## Funktionen
 
 - **Mitglieder** verwalten: Status (aktiv, passiv, anmelden, abmelden, abgemeldet), Kontaktdaten, Ein- und Austritte,
-  Funktion im Verein, Mitgliedsnummer, FIDE-ID. Alter und Vereinszugehörigkeit werden berechnet.
+  Funktionen im Verein (Auswahlliste, erweiterbar in den Einstellungen und beim Import), Mitgliedsnummer, FIDE-ID. Alter und Vereinszugehörigkeit werden berechnet.
 - **Übersicht** mit Mitgliederzahlen, Durchschnittsalter, Altersstruktur, Zu- und Abgängen, Geburtstagen im Monat,
   runden Geburtstagen und Vereinsjubiläen im laufenden und im nächsten Jahr.
 - **DWZ-Abgleich** mit der Liste des Deutschen Schachbunds (schachbund.de): manuell oder nach Zeitplan.
