@@ -1,0 +1,27 @@
+appId: io.github.mymartek.schachverein-mitgliederverwaltung
+productName: Schachverein Mitgliederverwaltung
+copyright: Copyright © 2026 myMartek
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**
+  - package.json
+mac:
+  category: public.app-category.productivity
+  # Ohne Apple-Entwicklerzertifikat: Ad-hoc-Signatur, damit die App auf Apple Silicon startet
+  identity: "-"
+  target:
+    - target: dmg
+  artifactName: Schachverein-Mitgliederverwaltung-${version}-mac-${arch}.${ext}
+win:
+  target:
+    - target: msi
+  artifactName: Schachverein-Mitgliederverwaltung-${version}-windows-${arch}.${ext}
+msi:
+  oneClick: false
+  perMachine: false
+  runAfterFinish: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+publish: null

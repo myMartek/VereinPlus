@@ -1,0 +1,94 @@
+# Schachverein Mitgliederverwaltung
+
+Desktop-App für die Mitgliederverwaltung eines Schachvereins – für **macOS** und **Windows**.
+Alle Daten bleiben lokal auf dem eigenen Rechner; es gibt keinen Server und kein Konto.
+
+## Funktionen
+
+- **Mitglieder** verwalten: Status (aktiv, passiv, anmelden, abmelden, abgemeldet), Kontaktdaten, Ein- und Austritte,
+  Funktion im Verein, Mitgliedsnummer, FIDE-ID. Alter und Vereinszugehörigkeit werden berechnet.
+- **Übersicht** mit Mitgliederzahlen, Durchschnittsalter, Altersstruktur, Zu- und Abgängen, Geburtstagen im Monat,
+  runden Geburtstagen und Vereinsjubiläen im laufenden und im nächsten Jahr.
+- **DWZ-Abgleich** mit der Liste des Deutschen Schachbunds (schachbund.de): manuell oder nach Zeitplan.
+  Spieler, die beim Verband für den Verein gemeldet, in der App aber noch nicht erfasst sind, werden als neue
+  Mitglieder vorgeschlagen.
+- **Mannschaftskämpfe**: Einzelergebnisse je Spieler und Jahr, mit Auswertung je Spieler.
+- **Listen & Druck**: interne Liste und Liste zur Weitergabe (Kontaktdaten anonymer Mitglieder bleiben leer),
+  als PDF, Excel, CSV oder direkt auf den Drucker.
+- **Import** aus Excel und CSV, zum Beispiel aus einer bisherigen Excel-Mitgliederliste oder dem Export der
+  Mitgliederverwaltung des Verbands. Die Spalten sind frei wählbar; vor dem Import zeigt eine Vorschau jede
+  Änderung, einzelne Zeilen lassen sich ausschließen.
+- **Speicherort** frei wählbar, etwa ein Ordner auf einem verschlüsselten Laufwerk.
+
+## Installation
+
+Unter [Releases](../../releases) gibt es fertige Installer:
+
+- **macOS**: `…-mac-arm64.dmg` (Apple Silicon) oder `…-mac-x64.dmg` (Intel)
+- **Windows**: `…-windows-x64.msi`
+
+Die Installer sind nicht mit einem kostenpflichtigen Entwicklerzertifikat signiert. Beim ersten Start warnt das
+Betriebssystem deshalb:
+
+- macOS: App einmal öffnen, die Meldung schließen, dann unter *Systemeinstellungen → Datenschutz & Sicherheit* auf
+  „Dennoch öffnen“ klicken.
+- Windows: im SmartScreen-Hinweis „Weitere Informationen“ und dann „Trotzdem ausführen“ wählen.
+
+## Erste Schritte
+
+1. Unter **Einstellungen** den eigenen Verein suchen und übernehmen. Damit sind Vereinsnummer (ZPS) und
+   Landesverband gesetzt.
+2. Unter **Import** die bisherige Mitgliederliste (Excel oder CSV) übernehmen – oder Mitglieder von Hand anlegen.
+3. Unter **DWZ** die aktuelle Liste laden.
+
+## Daten und Datenschutz
+
+- Die App speichert ihre Daten als JSON-Dateien in einem Ordner auf dem eigenen Rechner. Der Ordner steht in den
+  Einstellungen und kann dort verschoben werden.
+- Vor jedem Import, jedem DWZ-Abgleich mit Änderungen und jedem Löschen wird eine Sicherung im Unterordner
+  `backups` abgelegt.
+- Die App verbindet sich nur mit `schachbund.de`, um die öffentliche DWZ-Liste und die Vereinsliste zu laden.
+  Mitgliederdaten werden nirgendwohin übertragen.
+- Dieses Repository enthält keine Mitgliederdaten. Tests und Beispieldaten verwenden erfundene Namen.
+
+## Entwicklung
+
+Voraussetzung: Node.js 22.
+
+```bash
+npm install
+npm run dev          # App im Entwicklungsmodus starten
+npm test             # Tests
+npm run typecheck    # Typprüfung
+npm run dist:mac     # dmg bauen (auf macOS)
+npm run dist:win     # msi bauen (auf Windows)
+```
+
+Erfundene Beispieldaten zum Ausprobieren:
+
+```bash
+node scripts/demo-data.mjs ~/Desktop/demo-verein
+```
+
+Danach den Ordner in den Einstellungen als Speicherort wählen („Vorhandene verwenden“).
+
+Den Import mit eigenen Dateien prüfen, ohne dass diese ins Repository gelangen (ausgegeben werden nur Zählwerte):
+
+```bash
+MV_FILES="/pfad/liste.xlsx:/pfad/export.csv" npm test
+```
+
+### Aufbau
+
+| Ordner          | Inhalt                                                                   |
+| --------------- | ------------------------------------------------------------------------ |
+| `src/shared`    | Fachlogik ohne Abhängigkeiten: Import, Statistik, DWZ-Abgleich, CSV      |
+| `src/main`      | Electron-Hauptprozess: Speicherung, Dateien, Download, Fenster           |
+| `src/preload`   | Schmale, typisierte Brücke zwischen Oberfläche und Hauptprozess          |
+| `src/renderer`  | Oberfläche (React)                                                       |
+
+Ein Release entsteht automatisch, sobald ein Tag `v*` gepusht wird (`.github/workflows/release.yml`).
+
+## Lizenz
+
+[MIT](LICENSE)

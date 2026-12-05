@@ -1,0 +1,195 @@
+import { app } from 'electron'
+import { randomUUID } from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+import {
+  DEFAULT_SETTINGS,
+  emptyMember,
+  type DwzData,
+  type Member,
+  type Settings,
+  type TeamResult
+} from '../shared/types'
+
+const FILES = {
+  members: 'mitglieder.json',
+  teamResults: 'mannschaftskaempfe.json',
+  settings: 'einstellungen.json',
+  dwz: 'dwz.json'
+} as const
+
+const BACKUP_DIR = 'backups'
+const MAX_BACKUPS = 30
+
+interface Config {
+  dataDir: string
+}
+
+function configPath(): string {
+  return path.join(app.getPath('userData'), 'config.json')
+}
+
+function defaultDataDir(): string {
+  return path.join(app.getPath('userData'), 'daten')
+}
+
+function readJson<T>(file: string, fallback: T): T {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8')) as T
+  } catch {
+    return fallback
+  }
+}
+
+/** Schreibt erst in eine temporäre Datei und benennt dann um, damit nie eine halbe Datei entsteht. */
+function writeJson(file: string, data: unknown): void {
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  const tmp = `${file}.tmp`
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8')
+  fs.renameSync(tmp, file)
+}
+
+export class Store {
+  dataDir: string
+  members: Member[] = []
+  teamResults: TeamResult[] = []
+  settings: Settings = { ...DEFAULT_SETTINGS }
+  dwz: DwzData | null = null
+
+  constructor() {
+    const config = readJson<Partial<Config>>(configPath(), {})
+    this.dataDir = config.dataDir && fs.existsSync(config.dataDir) ? config.dataDir : defaultDataDir()
+    this.load()
+  }
+
+  private file(name: keyof typeof FILES): string {
+    return path.join(this.dataDir, FILES[name])
+  }
+
+  load(): void {
+    fs.mkdirSync(this.dataDir, { recursive: true })
+    const members = readJson<{ members?: Partial<Member>[] }>(this.file('members'), {})
+    this.members = (members.members ?? []).map((m) => ({ ...emptyMember(), ...m }))
+    this.teamResults = readJson<{ results?: TeamResult[] }>(this.file('teamResults'), {}).results ?? []
+    this.settings = { ...DEFAULT_SETTINGS, ...readJson<Partial<Settings>>(this.file('settings'), {}) }
+    this.dwz = readJson<DwzData | null>(this.file('dwz'), null)
+  }
+
+  private saveMembers(): void {
+    writeJson(this.file('members'), { version: 1, members: this.members })
+  }
+
+  private saveTeamResults(): void {
+    writeJson(this.file('teamResults'), { version: 1, results: this.teamResults })
+  }
+
+  /** Sichert die Mitgliederdatei vor größeren Änderungen (Import, DWZ-Abgleich). */
+  backup(reason: string): void {
+    const source = this.file('members')
+    if (!fs.existsSync(source)) return
+    const dir = path.join(this.dataDir, BACKUP_DIR)
+    fs.mkdirSync(dir, { recursive: true })
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+    fs.copyFileSync(source, path.join(dir, `mitglieder-${stamp}-${reason}.json`))
+    const old = fs
+      .readdirSync(dir)
+      .filter((f) => f.startsWith('mitglieder-'))
+      .sort()
+    for (const f of old.slice(0, Math.max(0, old.length - MAX_BACKUPS))) fs.rmSync(path.join(dir, f))
+  }
+
+  upsertMember(input: Member): void {
+    const now = new Date().toISOString()
+    const member = { ...emptyMember(), ...input, updatedAt: now }
+    if (!member.id) {
+      member.id = randomUUID()
+      member.createdAt = now
+      this.members.push(member)
+    } else {
+      const i = this.members.findIndex((m) => m.id === member.id)
+      if (i === -1) this.members.push(member)
+      else this.members[i] = member
+    }
+    this.saveMembers()
+  }
+
+  replaceMembers(changed: Member[]): void {
+    const byId = new Map(changed.map((m) => [m.id, m]))
+    const now = new Date().toISOString()
+    this.members = this.members.map((m) => (byId.has(m.id) ? { ...byId.get(m.id)!, updatedAt: now } : m))
+    this.saveMembers()
+  }
+
+  deleteMember(id: string): void {
+    this.backup('loeschen')
+    this.members = this.members.filter((m) => m.id !== id)
+    this.saveMembers()
+  }
+
+  applyImport(creates: Member[], updates: { id: string; changes: Partial<Member> }[]): void {
+    this.backup('import')
+    const now = new Date().toISOString()
+    for (const u of updates) {
+      const i = this.members.findIndex((m) => m.id === u.id)
+      if (i !== -1) this.members[i] = { ...this.members[i], ...u.changes, id: u.id, updatedAt: now }
+    }
+    for (const c of creates) {
+      this.members.push({ ...emptyMember(), ...c, id: randomUUID(), createdAt: now, updatedAt: now })
+    }
+    this.saveMembers()
+  }
+
+  setTeamResults(results: TeamResult[]): void {
+    this.teamResults = results.map((r) => ({ ...r, id: r.id || randomUUID() }))
+    this.saveTeamResults()
+  }
+
+  upsertTeamResult(input: TeamResult): void {
+    if (!input.id) this.teamResults.push({ ...input, id: randomUUID() })
+    else this.teamResults = this.teamResults.map((r) => (r.id === input.id ? input : r))
+    this.saveTeamResults()
+  }
+
+  deleteTeamResult(id: string): void {
+    this.teamResults = this.teamResults.filter((r) => r.id !== id)
+    this.saveTeamResults()
+  }
+
+  saveSettings(partial: Partial<Settings>): void {
+    this.settings = { ...this.settings, ...partial }
+    writeJson(this.file('settings'), this.settings)
+  }
+
+  saveDwz(data: DwzData): void {
+    this.dwz = data
+    writeJson(this.file('dwz'), data)
+  }
+
+  static hasData(dir: string): boolean {
+    return fs.existsSync(path.join(dir, FILES.members))
+  }
+
+  /**
+   * Wechselt den Speicherort. 'move' nimmt die aktuellen Daten mit,
+   * 'use' übernimmt die Daten, die im Zielordner bereits liegen.
+   */
+  changeDataDir(target: string, mode: 'move' | 'use'): void {
+    const from = this.dataDir
+    if (path.resolve(target) === path.resolve(from)) return
+    fs.mkdirSync(target, { recursive: true })
+    if (mode === 'move') {
+      const entries = [...Object.values(FILES), BACKUP_DIR].filter((e) => fs.existsSync(path.join(from, e)))
+      for (const entry of entries) {
+        fs.cpSync(path.join(from, entry), path.join(target, entry), { recursive: true, force: true })
+      }
+      // Erst löschen, wenn alles sicher im Ziel liegt
+      for (const entry of entries) {
+        if (!fs.existsSync(path.join(target, entry))) throw new Error(`Kopieren fehlgeschlagen: ${entry}`)
+      }
+      for (const entry of entries) fs.rmSync(path.join(from, entry), { recursive: true, force: true })
+    }
+    this.dataDir = target
+    writeJson(configPath(), { dataDir: target } satisfies Config)
+    this.load()
+  }
+}

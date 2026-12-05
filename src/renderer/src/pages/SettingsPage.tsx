@@ -1,0 +1,244 @@
+import { useEffect, useState } from 'react'
+import { formatDate } from '../../../shared/dates'
+import type { Club, DataDirCheck, DwzSchedule, Settings } from '../../../shared/types'
+import { Modal, Toolbar, useApp } from '../ui'
+
+const REPO_URL = 'https://github.com/myMartek/schachverein-mitgliederverwaltung'
+
+export function SettingsPage() {
+  const { state, setState, toast } = useApp()
+  const { settings } = state
+  const [draft, setDraft] = useState(settings)
+  const [query, setQuery] = useState('')
+  const [clubs, setClubs] = useState<Club[] | null>(null)
+  const [searching, setSearching] = useState(false)
+  const [pending, setPending] = useState<DataDirCheck | null>(null)
+
+  useEffect(() => setDraft(settings), [settings])
+
+  const save = async (patch: Partial<Settings>) => {
+    setDraft((d) => ({ ...d, ...patch }))
+    setState(await window.api.saveSettings(patch))
+  }
+
+  /** Textfelder werden beim Verlassen gespeichert */
+  const text = (key: 'vereinsname' | 'zps' | 'lv' | 'gruendung', props: { type?: string; width?: number } = {}) => (
+    <input
+      className="input"
+      style={{ width: props.width }}
+      type={props.type ?? 'text'}
+      value={draft[key]}
+      onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
+      onBlur={() => {
+        const value = draft[key].trim()
+        if (value === settings[key]) return
+        const patch: Partial<Settings> = { [key]: value }
+        // Die erste Stelle der Vereinsnummer ist der Landesverband
+        if (key === 'zps' && value) patch.lv = value.slice(0, 1).toUpperCase()
+        void save(patch)
+      }}
+    />
+  )
+
+  const search = async () => {
+    if (!query.trim()) return
+    setSearching(true)
+    try {
+      setClubs(await window.api.searchClubs(query))
+    } catch (e) {
+      toast(`Die Vereinsliste konnte nicht geladen werden: ${e instanceof Error ? e.message : e}`, 'error')
+    }
+    setSearching(false)
+  }
+
+  const choose = async (c: Club) => {
+    await save({ vereinsname: c.name, zps: c.zps, lv: c.lv })
+    setClubs(null)
+    setQuery('')
+    toast(`${c.name} übernommen.`)
+  }
+
+  const move = async (target: string, mode: 'move' | 'use') => {
+    try {
+      setState(await window.api.changeDataDir(target, mode))
+      toast(mode === 'move' ? 'Daten wurden verschoben.' : 'Speicherort gewechselt.')
+    } catch (e) {
+      toast(`Der Speicherort konnte nicht geändert werden: ${e instanceof Error ? e.message : e}`, 'error')
+    }
+    setPending(null)
+  }
+
+  const pickDir = async () => {
+    const check = await window.api.pickDataDir()
+    if (check.canceled || check.path === state.dataDir) return
+    if (check.hasData) setPending(check)
+    else await move(check.path, 'move')
+  }
+
+  return (
+    <>
+      <Toolbar title="Einstellungen" />
+      <div className="content">
+        <div className="content-narrow grid">
+          <div className="card">
+            <h2>Verein</h2>
+            <div className="setting">
+              <div className="setting-label">
+                Verein suchen
+                <small>Name oder Vereinsnummer, aus der Vereinsliste des Deutschen Schachbunds</small>
+              </div>
+              <div>
+                <div className="inline" style={{ flexWrap: 'nowrap' }}>
+                  <input
+                    className="input"
+                    type="search"
+                    placeholder="z. B. Schachclub Musterstadt"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && search()}
+                  />
+                  <button className="btn" onClick={search} disabled={searching || !query.trim()}>
+                    {searching && <span className="spinner" />}
+                    Suchen
+                  </button>
+                </div>
+                {clubs && (
+                  <div className="results">
+                    {clubs.length === 0 && <div style={{ padding: 10 }} className="muted">Kein Verein gefunden.</div>}
+                    {clubs.map((c) => (
+                      <button key={c.zps} onClick={() => choose(c)}>
+                        <span style={{ fontVariantNumeric: 'tabular-nums' }} className="muted">
+                          {c.zps}
+                        </span>
+                        <span style={{ flex: 1, fontWeight: 550 }}>{c.name}</span>
+                        <span className="muted">{c.verband}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+            <div className="setting">
+              <div className="setting-label">Vereinsname</div>
+              {text('vereinsname')}
+            </div>
+            <div className="setting">
+              <div className="setting-label">
+                Vereinsnummer
+                <small>ZPS-Nummer des Vereins beim Schachbund</small>
+              </div>
+              {text('zps', { width: 140 })}
+            </div>
+            <div className="setting">
+              <div className="setting-label">
+                Landesverband (LV)
+                <small>Kennung für den DWZ-Download, erste Stelle der Vereinsnummer</small>
+              </div>
+              {text('lv', { width: 80 })}
+            </div>
+            <div className="setting">
+              <div className="setting-label">Gründungsdatum</div>
+              {text('gruendung', { type: 'date', width: 180 })}
+            </div>
+          </div>
+
+          <div className="card">
+            <h2>DWZ-Aktualisierung</h2>
+            <div className="setting">
+              <div className="setting-label">
+                Zeitplan
+                <small>Läuft, während die App geöffnet ist. Überfälliges wird beim Start nachgeholt.</small>
+              </div>
+              <select
+                className="select"
+                style={{ width: 260 }}
+                value={draft.dwzZeitplan}
+                onChange={(e) => save({ dwzZeitplan: e.target.value as DwzSchedule })}
+              >
+                <option value="manuell">Nur manuell</option>
+                <option value="start">Bei jedem Programmstart</option>
+                <option value="taeglich">Täglich</option>
+                <option value="woechentlich">Wöchentlich</option>
+                <option value="monatlich">Monatlich</option>
+              </select>
+            </div>
+            <div className="setting">
+              <div className="setting-label">Letzter Abruf</div>
+              <div className="muted">
+                {state.dwz
+                  ? `${new Date(state.dwz.abgerufen).toLocaleString('de-DE')} · Stand der Liste ${formatDate(state.dwz.stand) || 'unbekannt'}`
+                  : 'Noch nicht abgerufen'}
+              </div>
+            </div>
+          </div>
+
+          <div className="card">
+            <h2>Daten</h2>
+            <div className="setting">
+              <div className="setting-label">
+                Speicherort
+                <small>Alle Daten liegen nur auf diesem Rechner in diesem Ordner.</small>
+              </div>
+              <div>
+                <div className="path">{state.dataDir}</div>
+                <div className="inline" style={{ marginTop: 8 }}>
+                  <button className="btn" onClick={pickDir}>
+                    Speicherort ändern…
+                  </button>
+                  <button className="btn" onClick={() => window.api.revealDataDir()}>
+                    Ordner öffnen
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div className="setting">
+              <div className="setting-label">Bestand</div>
+              <div className="muted">
+                {state.members.length} Mitglieder · {state.teamResults.length.toLocaleString('de-DE')} Einzelergebnisse
+              </div>
+            </div>
+          </div>
+
+          <div className="card">
+            <h2>Über</h2>
+            <div className="muted" style={{ lineHeight: 1.5 }}>
+              Schachverein Mitgliederverwaltung {state.version} · Open Source unter MIT-Lizenz
+              <br />
+              <button className="link" onClick={() => window.api.openExternal(REPO_URL)}>
+                Quelltext und neue Versionen auf GitHub
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {pending && (
+        <Modal
+          small
+          title="In diesem Ordner liegen schon Daten"
+          onClose={() => setPending(null)}
+          footer={
+            <>
+              <button className="btn" onClick={() => setPending(null)}>
+                Abbrechen
+              </button>
+              <div className="spacer" />
+              <button className="btn danger" onClick={() => move(pending.path, 'move')}>
+                Überschreiben
+              </button>
+              <button className="btn primary" onClick={() => move(pending.path, 'use')}>
+                Vorhandene verwenden
+              </button>
+            </>
+          }
+        >
+          <p style={{ lineHeight: 1.5, margin: '4px 0 10px' }}>
+            Im gewählten Ordner gibt es bereits eine Mitgliederdatei. Du kannst mit diesen Daten weiterarbeiten oder sie
+            mit deinem aktuellen Bestand überschreiben.
+          </p>
+          <div className="path">{pending.path}</div>
+        </Modal>
+      )}
+    </>
+  )
+}

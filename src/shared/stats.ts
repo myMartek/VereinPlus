@@ -1,0 +1,196 @@
+import { dayOf, fullYears, monthOf, yearOf } from './dates'
+import { displayName, normalize } from './fields'
+import type { Member, TeamResult } from './types'
+
+export function isMember(m: Member): boolean {
+  return m.status === 'aktiv' || m.status === 'passiv'
+}
+
+/** Alter in vollen Jahren; für abgemeldete Mitglieder wird kein Alter geführt. */
+export function ageOf(m: Member, today: string): number | null {
+  if (!m.geburtsdatum || m.status === 'abgemeldet') return null
+  return fullYears(m.geburtsdatum, today)
+}
+
+/** Vereinszugehörigkeit in Jahren (kalenderjahrgenau), Unterbrechungen werden abgezogen. */
+export function membershipYears(m: Member, today: string, year = yearOf(today)!): number | null {
+  if (m.status === 'abgemeldet') return null
+  const start = yearOf(m.eintritt)
+  if (start === null) return null
+  if (!m.austritt) return year - start
+  const end = yearOf(m.austritt)
+  const restart = yearOf(m.wiedereintritt)
+  if (end !== null && restart !== null) return end - start + (year - restart)
+  return null
+}
+
+export interface Jubilee {
+  member: Member
+  name: string
+  value: number
+  date: string
+}
+
+export interface ClubStats {
+  aktiv: number
+  passiv: number
+  gesamt: number
+  anmelden: number
+  abmelden: number
+  durchschnittsalter: number | null
+  aeltestes: number | null
+  juengstes: number | null
+  durchschnittZugehoerigkeit: number | null
+  laengsteZugehoerigkeit: number | null
+  zugaenge: number
+  abgaenge: number
+  geburtstageMonat: Jubilee[]
+  rundeGeburtstage: Jubilee[]
+  rundeGeburtstageNaechstesJahr: Jubilee[]
+  jubilaeen: Jubilee[]
+  jubilaeenNaechstesJahr: Jubilee[]
+  altersstruktur: { label: string; count: number }[]
+  entwicklung: { jahr: number; zugaenge: number; abgaenge: number }[]
+}
+
+const JUBILEE_YEARS = [10, 20, 25, 30, 40, 50, 60, 70, 75, 80]
+const AGE_GROUPS: [string, number, number][] = [
+  ['0–10', 0, 10],
+  ['11–20', 11, 20],
+  ['21–30', 21, 30],
+  ['31–40', 31, 40],
+  ['41–50', 41, 50],
+  ['51–60', 51, 60],
+  ['61–70', 61, 70],
+  ['71–80', 71, 80],
+  ['über 80', 81, 200]
+]
+
+function avg(values: number[]): number | null {
+  return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null
+}
+
+export function computeStats(members: Member[], today: string): ClubStats {
+  const year = yearOf(today)!
+  const month = monthOf(today)!
+  const current = members.filter(isMember)
+  const ages = current.map((m) => ageOf(m, today)).filter((a): a is number => a !== null)
+  const tenure = current.map((m) => membershipYears(m, today)).filter((a): a is number => a !== null)
+
+  const byDay = (a: Jubilee, b: Jubilee) => a.date.slice(5).localeCompare(b.date.slice(5))
+  const candidates = members.filter((m) => m.status !== 'abgemeldet' && m.status !== 'abmelden')
+
+  const geburtstageMonat: Jubilee[] = candidates
+    .filter((m) => monthOf(m.geburtsdatum) === month)
+    .map((m) => ({
+      member: m,
+      name: displayName(m),
+      value: year - yearOf(m.geburtsdatum)!,
+      date: m.geburtsdatum
+    }))
+    .sort((a, b) => dayOf(a.date)! - dayOf(b.date)!)
+
+  const round = (y: number): Jubilee[] =>
+    candidates
+      .filter((m) => {
+        const by = yearOf(m.geburtsdatum)
+        return by !== null && y - by > 0 && (y - by) % 10 === 0
+      })
+      .map((m) => ({ member: m, name: displayName(m), value: y - yearOf(m.geburtsdatum)!, date: m.geburtsdatum }))
+      .sort(byDay)
+
+  const jubilee = (y: number): Jubilee[] =>
+    current
+      .map((m) => ({ m, years: membershipYears(m, today, y) }))
+      .filter((x) => x.years !== null && JUBILEE_YEARS.includes(x.years))
+      .map((x) => ({
+        member: x.m,
+        name: displayName(x.m),
+        value: x.years!,
+        date: x.m.wiedereintritt || x.m.eintritt
+      }))
+      .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name, 'de'))
+
+  const perYear = new Map<number, { zugaenge: number; abgaenge: number }>()
+  const bump = (date: string, key: 'zugaenge' | 'abgaenge') => {
+    const y = yearOf(date)
+    if (y === null) return
+    const entry = perYear.get(y) ?? { zugaenge: 0, abgaenge: 0 }
+    entry[key]++
+    perYear.set(y, entry)
+  }
+  for (const m of members) {
+    bump(m.eintritt, 'zugaenge')
+    bump(m.wiedereintritt, 'zugaenge')
+    bump(m.austritt, 'abgaenge')
+    bump(m.wiederaustritt, 'abgaenge')
+  }
+
+  return {
+    aktiv: members.filter((m) => m.status === 'aktiv').length,
+    passiv: members.filter((m) => m.status === 'passiv').length,
+    gesamt: current.length,
+    anmelden: members.filter((m) => m.status === 'anmelden').length,
+    abmelden: members.filter((m) => m.status === 'abmelden').length,
+    durchschnittsalter: avg(ages),
+    aeltestes: ages.length ? Math.max(...ages) : null,
+    juengstes: ages.length ? Math.min(...ages) : null,
+    durchschnittZugehoerigkeit: avg(tenure),
+    laengsteZugehoerigkeit: tenure.length ? Math.max(...tenure) : null,
+    zugaenge: perYear.get(year)?.zugaenge ?? 0,
+    abgaenge: perYear.get(year)?.abgaenge ?? 0,
+    geburtstageMonat,
+    rundeGeburtstage: round(year),
+    rundeGeburtstageNaechstesJahr: round(year + 1),
+    jubilaeen: jubilee(year),
+    jubilaeenNaechstesJahr: jubilee(year + 1),
+    altersstruktur: AGE_GROUPS.map(([label, min, max]) => ({
+      label,
+      count: ages.filter((a) => a >= min && a <= max).length
+    })),
+    entwicklung: [...perYear.entries()]
+      .map(([jahr, v]) => ({ jahr, ...v }))
+      .filter((e) => e.jahr > year - 15 && e.jahr <= year)
+      .sort((a, b) => a.jahr - b.jahr)
+  }
+}
+
+export interface TeamSummary {
+  spieler: string
+  spiele: number
+  punkte: number
+  von: number | null
+  bis: number | null
+}
+
+/** Fasst die Mannschaftskämpfe je Spieler zusammen. Schlüssel ist der normalisierte Name. */
+export function summarizeTeamResults(results: TeamResult[]): Map<string, TeamSummary> {
+  const map = new Map<string, TeamSummary>()
+  for (const r of results) {
+    const key = normalize(r.spieler)
+    if (!key) continue
+    let s = map.get(key)
+    if (!s) {
+      s = { spieler: r.spieler, spiele: 0, punkte: 0, von: null, bis: null }
+      map.set(key, s)
+    }
+    s.spiele++
+    s.punkte += r.punkte ?? 0
+    if (r.jahr !== null) {
+      s.von = s.von === null ? r.jahr : Math.min(s.von, r.jahr)
+      s.bis = s.bis === null ? r.jahr : Math.max(s.bis, r.jahr)
+    }
+  }
+  return map
+}
+
+export function teamSummaryText(s: TeamSummary | undefined): string {
+  if (!s || s.spiele === 0) return ''
+  const games = s.spiele === 1 ? '1 Spiel' : `${s.spiele} Spiele`
+  if (s.von === null) return games
+  return s.von === s.bis ? `${games} ${s.von}` : `${games} ${s.von}–${s.bis}`
+}
+
+export function teamKey(m: { nachname: string; vorname: string }): string {
+  return normalize(displayName(m))
+}
