@@ -9,6 +9,7 @@ files:
   - package.json
 mac:
   category: public.app-category.productivity
+  icon: build/icon-mac.png
   # Ohne Apple-Entwicklerzertifikat: Ad-hoc-Signatur, damit die App auf Apple Silicon startet
   identity: "-"
   hardenedRuntime: false
@@ -16,6 +17,7 @@ mac:
     - target: dmg
   artifactName: Schachverein-Mitgliederverwaltung-${version}-mac-${arch}.${ext}
 win:
+  icon: build/icon.png
   target:
     - target: msi
   artifactName: Schachverein-Mitgliederverwaltung-${version}-windows-${arch}.${ext}

@@ -375,6 +375,8 @@ export function ImportPage() {
               {!hasName && (
                 <div className="note warn" style={{ marginTop: 12 }}>
                   Für den Import muss eine Spalte dem Feld „Nachname“ zugeordnet sein.
+                  {teamCount > 0 &&
+                    ' Enthält die Datei nur Mannschaftsergebnisse? Die übernimmst du unter „Mannschaftskämpfe“ über „Importieren…“.'}
                 </div>
               )}
             </div>

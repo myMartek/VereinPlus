@@ -6,7 +6,8 @@ import { Modal, Toolbar, useApp } from '../ui'
 const REPO_URL = 'https://github.com/myMartek/schachverein-mitgliederverwaltung'
 
 export function SettingsPage() {
-  const { state, setState, toast } = useApp()
+  const { state, setState, toast, update, updateProgress, checkUpdate, installUpdate } = useApp()
+  const [checking, setChecking] = useState(false)
   const { settings } = state
   const [draft, setDraft] = useState(settings)
   const [query, setQuery] = useState('')
@@ -66,6 +67,23 @@ export function SettingsPage() {
       toast(`Der Speicherort konnte nicht geändert werden: ${e instanceof Error ? e.message : e}`, 'error')
     }
     setPending(null)
+  }
+
+  const pickLogo = async () => {
+    try {
+      const next = await window.api.pickLogo()
+      if (next) setState(next)
+    } catch (e) {
+      toast(`Das Logo konnte nicht übernommen werden: ${e instanceof Error ? e.message : e}`, 'error')
+    }
+  }
+
+  const searchUpdate = async () => {
+    setChecking(true)
+    const info = await checkUpdate()
+    setChecking(false)
+    if (!info) toast('Die Suche nach Updates ist fehlgeschlagen. Besteht eine Internetverbindung?', 'error')
+    else if (!info.available) toast(`Version ${info.current} ist aktuell.`)
   }
 
   const pickDir = async () => {
@@ -140,6 +158,23 @@ export function SettingsPage() {
               <div className="setting-label">Gründungsdatum</div>
               {text('gruendung', { type: 'date', width: 180 })}
             </div>
+            <div className="setting">
+              <div className="setting-label">
+                Vereinslogo
+                <small>Erscheint in der Seitenleiste und auf gedruckten Listen. Liegt im Datenordner.</small>
+              </div>
+              <div className="inline">
+                {state.logo && <img className="logo-preview" src={state.logo} alt="Vereinslogo" />}
+                <button className="btn" onClick={pickLogo}>
+                  {state.logo ? 'Anderes Logo…' : 'Logo wählen…'}
+                </button>
+                {state.logo && (
+                  <button className="btn" onClick={async () => setState(await window.api.removeLogo())}>
+                    Entfernen
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
 
           <div className="card">
@@ -200,12 +235,56 @@ export function SettingsPage() {
           </div>
 
           <div className="card">
+            <h2>Updates</h2>
+            <div className="setting">
+              <div className="setting-label">
+                Automatisch suchen
+                <small>Beim Start und alle sechs Stunden auf GitHub nach einer neuen Version sehen</small>
+              </div>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={draft.autoUpdate}
+                  onChange={(e) => save({ autoUpdate: e.target.checked })}
+                />
+                Nach neuen Versionen suchen
+              </label>
+            </div>
+            <div className="setting">
+              <div className="setting-label">
+                Version {state.version}
+                <small>
+                  {update?.available ? `Version ${update.latest} ist verfügbar` : update ? 'Die App ist aktuell' : ''}
+                </small>
+              </div>
+              <div className="inline">
+                <button className="btn" onClick={searchUpdate} disabled={checking}>
+                  {checking && <span className="spinner" />}
+                  Jetzt suchen
+                </button>
+                {update?.available &&
+                  (updateProgress !== null ? (
+                    <span className="muted">Lade herunter … {updateProgress} %</span>
+                  ) : update.installable ? (
+                    <button className="btn primary" onClick={installUpdate}>
+                      Version {update.latest} installieren
+                    </button>
+                  ) : (
+                    <button className="btn" onClick={() => window.api.openExternal(update.url)}>
+                      Zur Download-Seite
+                    </button>
+                  ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="card">
             <h2>Über</h2>
             <div className="muted" style={{ lineHeight: 1.5 }}>
               Schachverein Mitgliederverwaltung {state.version} · Open Source unter MIT-Lizenz
               <br />
               <button className="link" onClick={() => window.api.openExternal(REPO_URL)}>
-                Quelltext und neue Versionen auf GitHub
+                Quelltext auf GitHub
               </button>
             </div>
           </div>

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { todayIso } from '../../shared/dates'
-import type { AppState, Member } from '../../shared/types'
+import type { AppState, Member, UpdateInfo } from '../../shared/types'
+import appIcon from './assets/app-icon.png'
 import { compareWithFederation } from './federation'
 import { MemberDialog } from './MemberDialog'
+import { PlayerStatsDialog } from './PlayerStats'
 import { Dashboard } from './pages/Dashboard'
 import { DwzPage } from './pages/Dwz'
 import { ImportPage } from './pages/Import'
@@ -32,6 +34,9 @@ export function App() {
   const [state, setStateRaw] = useState<AppState | null>(null)
   const [page, setPage] = useState<Page>('uebersicht')
   const [editing, setEditing] = useState<{ member: Member; hint?: string } | null>(null)
+  const [player, setPlayer] = useState<string | null>(null)
+  const [update, setUpdate] = useState<UpdateInfo | null>(null)
+  const [progress, setProgress] = useState<number | null>(null)
   const [toasts, setToasts] = useState<Toast[]>([])
 
   const setState = useCallback((s: AppState) => setStateRaw(s), [])
@@ -54,18 +59,65 @@ export function App() {
   }, [])
 
   const openMember = useCallback((member: Member, hint?: string) => setEditing({ member, hint }), [])
+  const openPlayer = useCallback((name: string) => setPlayer(name), [])
+
+  const checkUpdate = useCallback(async () => {
+    try {
+      const info = await window.api.checkForUpdate()
+      setUpdate(info)
+      return info
+    } catch {
+      return null
+    }
+  }, [])
+
+  // Nach neuen Versionen suchen: beim Start und danach alle sechs Stunden
+  const autoUpdate = state?.settings.autoUpdate
+  useEffect(() => {
+    if (!autoUpdate) return
+    void checkUpdate()
+    const timer = setInterval(() => void checkUpdate(), 6 * 3600_000)
+    return () => clearInterval(timer)
+  }, [autoUpdate, checkUpdate])
+
+  useEffect(() => window.api.onUpdateProgress(setProgress), [])
+
+  const install = useCallback(async () => {
+    setProgress(0)
+    try {
+      const result = await window.api.installUpdate()
+      toast(result.message, result.ok ? 'info' : 'error')
+    } catch (e) {
+      toast(`Das Update ist fehlgeschlagen: ${e instanceof Error ? e.message : e}`, 'error')
+    }
+    setProgress(null)
+  }, [toast])
 
   const suggestionCount = useMemo(() => (state ? compareWithFederation(state).suggestions.length : 0), [state])
 
   if (!state) return null
 
-  const ctx = { state, setState, today: todayIso(), page, navigate: setPage, openMember, toast }
+  const ctx = {
+    state,
+    setState,
+    today: todayIso(),
+    page,
+    navigate: setPage,
+    openMember,
+    openPlayer,
+    toast,
+    update,
+    updateProgress: progress,
+    checkUpdate,
+    installUpdate: install
+  }
 
   return (
     <Ctx.Provider value={ctx}>
       <div className="app">
         <aside className="sidebar">
           <div className="brand">
+            <img className={'brand-logo' + (state.logo ? '' : ' app')} src={state.logo || appIcon} alt="" />
             <div className="brand-name">{state.settings.vereinsname || 'Mitgliederverwaltung'}</div>
             <div className="brand-sub">
               {state.settings.zps ? `Vereinsnummer ${state.settings.zps}` : 'Noch kein Verein eingerichtet'}
@@ -82,7 +134,27 @@ export function App() {
               {n.page === 'dwz' && suggestionCount > 0 && <span className="nav-badge">{suggestionCount}</span>}
             </button>
           ))}
-          <div className="sidebar-foot">Version {state.version}</div>
+          <div className="sidebar-foot">
+            {update?.available && (
+              <div className="update-box">
+                <b>Version {update.latest} ist da</b>
+                {progress !== null ? (
+                  <div className="progress">
+                    <div style={{ width: `${progress}%` }} />
+                  </div>
+                ) : update.installable ? (
+                  <button className="btn small primary" onClick={install}>
+                    Jetzt aktualisieren
+                  </button>
+                ) : (
+                  <button className="btn small" onClick={() => window.api.openExternal(update.url)}>
+                    Zur Download-Seite
+                  </button>
+                )}
+              </div>
+            )}
+            Version {state.version}
+          </div>
         </aside>
         <main className="main">
           {page === 'uebersicht' && <Dashboard />}
@@ -94,6 +166,7 @@ export function App() {
           {page === 'einstellungen' && <SettingsPage />}
         </main>
       </div>
+      {player && <PlayerStatsDialog name={player} onClose={() => setPlayer(null)} />}
       {editing && <MemberDialog member={editing.member} hint={editing.hint} onClose={() => setEditing(null)} />}
       <div className="toasts">
         {toasts.map((t) => (

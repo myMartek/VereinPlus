@@ -1,10 +1,27 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell, systemPreferences } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
-import type { AppState, ExportSheet, ImportApply, Member, Settings, TeamResult } from '../shared/types'
+import { applyLineup, newResults } from '../shared/teamstats'
+import type {
+  AppState,
+  ExportSheet,
+  ImportApply,
+  Member,
+  ResultsApply,
+  Settings,
+  TeamResult
+} from '../shared/types'
 import { findClubs, isDwzDue, updateDwz } from './dwzService'
-import { importedTeamResults, openImportFile, readImportSheet, writeTable } from './files'
+import {
+  importedLineup,
+  importedTeamResults,
+  openImportFile,
+  readImportSheet,
+  resultsFileInfo,
+  writeTable
+} from './files'
 import { Store } from './store'
+import { checkForUpdate, installUpdate } from './updater'
 
 const isMac = process.platform === 'darwin'
 let store: Store
@@ -29,6 +46,7 @@ function state(): AppState {
     settings: store.settings,
     dwz: store.dwz,
     dataDir: store.dataDir,
+    logo: store.logoDataUrl(),
     platform: process.platform,
     version: app.getVersion(),
     accentColor: accentColor()
@@ -90,6 +108,10 @@ async function scheduledDwz(isStartup: boolean): Promise<void> {
   if (result.ok) pushState()
 }
 
+function escapeHtml(text: string): string {
+  return String(text ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+}
+
 function registerIpc(): void {
   const handle = <A extends unknown[], R>(channel: string, fn: (...args: A) => R | Promise<R>) =>
     ipcMain.handle(channel, (_e, ...args) => fn(...(args as A)))
@@ -138,6 +160,54 @@ function registerIpc(): void {
     return state()
   })
 
+  const pickFile = async (title: string, name: string, extensions: string[]): Promise<string | null> => {
+    const result = await dialog.showOpenDialog(win!, { title, properties: ['openFile'], filters: [{ name, extensions }] })
+    return result.canceled ? null : (result.filePaths[0] ?? null)
+  }
+
+  handle('openResultsFile', async () => {
+    const file =
+      !app.isPackaged && process.env.MV_TEST_RESULTS_FILE
+        ? process.env.MV_TEST_RESULTS_FILE
+        : await pickFile('Datei mit Mannschaftsergebnissen auswählen', 'Excel oder CSV', ['xlsx', 'xlsm', 'xls', 'csv', 'txt'])
+    return file ? resultsFileInfo(openImportFile(file), store.teamResults) : null
+  })
+  handle('applyResults', (data: ResultsApply) => {
+    const years = new Set(data.years)
+    const incoming = importedTeamResults(data.fileId).filter((r) => years.has(r.jahr))
+    if (data.mode === 'ersetzen') {
+      // Nur die gewählten Jahre werden ersetzt, alle anderen bleiben unberührt
+      store.setTeamResults([...store.teamResults.filter((r) => !years.has(r.jahr)), ...incoming])
+    } else {
+      store.addTeamResults(newResults(store.teamResults, incoming))
+    }
+    if (data.lineup) {
+      const changed = applyLineup(store.members, importedLineup(data.fileId))
+      if (changed.length) {
+        store.backup('aufstellung')
+        store.replaceMembers(changed)
+      }
+    }
+    return state()
+  })
+
+  handle('pickLogo', async () => {
+    const file =
+      !app.isPackaged && process.env.MV_TEST_LOGO_FILE
+        ? process.env.MV_TEST_LOGO_FILE
+        : await pickFile('Vereinslogo auswählen', 'Bilder', ['png', 'jpg', 'jpeg', 'svg', 'webp', 'gif'])
+    if (!file) return null
+    store.setLogo(file)
+    return state()
+  })
+  handle('removeLogo', () => {
+    store.removeLogo()
+    return state()
+  })
+
+  handle('checkForUpdate', () => checkForUpdate())
+  handle('installUpdate', () => installUpdate((percent) => win?.webContents.send('update-progress', percent)))
+
   handle('dwzUpdate', async () => {
     const result = await updateDwz(store)
     return { state: state(), result }
@@ -174,7 +244,7 @@ function registerIpc(): void {
     writeTable(result.filePath, sheets)
     return true
   })
-  handle('exportPdf', async (defaultName: string, landscape: boolean) => {
+  handle('exportPdf', async (defaultName: string, landscape: boolean, footer: string) => {
     const result = await dialog.showSaveDialog(win!, {
       defaultPath: path.join(app.getPath('documents'), defaultName),
       filters: [{ name: 'PDF', extensions: ['pdf'] }]
@@ -184,7 +254,12 @@ function registerIpc(): void {
       landscape,
       pageSize: 'A4',
       printBackground: true,
-      margins: { top: 0.4, bottom: 0.4, left: 0.4, right: 0.4 }
+      displayHeaderFooter: true,
+      headerTemplate: '<span></span>',
+      footerTemplate: `<div style="width:100%;padding:0 10mm;font:7pt -apple-system,'Segoe UI',sans-serif;color:#666;display:flex;justify-content:space-between"><span>${escapeHtml(
+        footer
+      )}</span><span>Seite <span class="pageNumber"></span> von <span class="totalPages"></span></span></div>`,
+      margins: { top: 0.4, bottom: 0.55, left: 0.4, right: 0.4 }
     })
     fs.writeFileSync(result.filePath, pdf)
     void shell.openPath(result.filePath)

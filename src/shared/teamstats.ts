@@ -1,0 +1,242 @@
+import { displayName, normalize } from './fields'
+import type { LineupEntry, Member, TeamResult } from './types'
+
+/**
+ * Wertungsdifferenz zum Gegnerschnitt je Prozentpunkt Erfolg (FIDE-Tabelle, 50 % bis 100 %).
+ * Unter 50 % gilt die Tabelle gespiegelt mit negativem Vorzeichen.
+ */
+const DP = [
+  0, 7, 14, 21, 29, 36, 43, 50, 57, 65, 72, 80, 87, 95, 102, 110, 117, 125, 133, 141, 149, 158, 166, 175, 184, 193,
+  202, 211, 220, 230, 240, 251, 262, 273, 284, 296, 309, 322, 336, 351, 366, 383, 401, 422, 444, 470, 501, 538, 589,
+  677, 800
+]
+
+function dp(score: number): number {
+  const percent = Math.max(0, Math.min(1, score)) * 100
+  const mirrored = percent < 50
+  const x = mirrored ? 100 - percent : percent
+  const low = Math.min(49, Math.floor(x - 50))
+  const value = DP[low] + (x - 50 - low) * (DP[low + 1] - DP[low])
+  return mirrored ? -value : value
+}
+
+export interface Tally {
+  spiele: number
+  siege: number
+  remis: number
+  niederlagen: number
+  punkte: number
+  /** Punkte / Spiele */
+  score: number | null
+  /** Durchschnittliche DWZ der Gegner (nur Partien mit bekannter Gegner-DWZ) */
+  gegnerDwz: number | null
+  /** Leistung: Gegnerschnitt plus Zuschlag nach Erfolgsquote, nur aus Partien mit bekannter Gegner-DWZ */
+  leistung: number | null
+  von: number | null
+  bis: number | null
+  spielzeiten: number
+}
+
+/** Mindestens so viele gewertete Partien, bevor eine Leistungszahl gezeigt wird */
+export const MIN_GAMES_FOR_RATING = 3
+
+export function tally(results: TeamResult[]): Tally {
+  let siege = 0
+  let remis = 0
+  let niederlagen = 0
+  let punkte = 0
+  let ratedGames = 0
+  let ratedPoints = 0
+  let ratingSum = 0
+  const years = new Set<number>()
+  for (const r of results) {
+    const p = r.punkte ?? 0
+    punkte += p
+    if (p === 1) siege++
+    else if (p === 0.5) remis++
+    else niederlagen++
+    if (r.gegnerDwz !== null && r.gegnerDwz > 0) {
+      ratedGames++
+      ratedPoints += p
+      ratingSum += r.gegnerDwz
+    }
+    if (r.jahr !== null) years.add(r.jahr)
+  }
+  const spiele = results.length
+  const gegnerDwz = ratedGames ? ratingSum / ratedGames : null
+  return {
+    spiele,
+    siege,
+    remis,
+    niederlagen,
+    punkte,
+    score: spiele ? punkte / spiele : null,
+    gegnerDwz,
+    leistung:
+      gegnerDwz !== null && ratedGames >= MIN_GAMES_FOR_RATING ? gegnerDwz + dp(ratedPoints / ratedGames) : null,
+    von: years.size ? Math.min(...years) : null,
+    bis: years.size ? Math.max(...years) : null,
+    spielzeiten: years.size
+  }
+}
+
+/** "3. Mannschaft" und "3" sind dieselbe Mannschaft */
+export function normalizeTeam(value: unknown): string {
+  const text = String(value ?? '').trim()
+  const m = /^(\d+)/.exec(text)
+  return m ? m[1] : text
+}
+
+export function playerKey(name: string): string {
+  return normalize(name)
+}
+
+export function seasonLabel(jahr: number | null): string {
+  if (jahr === null) return '–'
+  return `${jahr}/${String((jahr + 1) % 100).padStart(2, '0')}`
+}
+
+function groupBy<K>(results: TeamResult[], key: (r: TeamResult) => K): Map<K, TeamResult[]> {
+  const map = new Map<K, TeamResult[]>()
+  for (const r of results) {
+    const k = key(r)
+    const list = map.get(k)
+    if (list) list.push(r)
+    else map.set(k, [r])
+  }
+  return map
+}
+
+export interface PlayerRow extends Tally {
+  key: string
+  spieler: string
+  results: TeamResult[]
+}
+
+/** Auswertung je Spieler, absteigend nach Punkten */
+export function playerTable(results: TeamResult[]): PlayerRow[] {
+  return [...groupBy(results, (r) => playerKey(r.spieler))]
+    .filter(([key]) => key)
+    .map(([key, list]) => ({ key, spieler: list[0].spieler, results: list, ...tally(list) }))
+    .sort((a, b) => b.punkte - a.punkte || a.spieler.localeCompare(b.spieler, 'de'))
+}
+
+export interface PlayerStats {
+  gesamt: Tally
+  jahre: ({ jahr: number | null; mannschaften: string[] } & Tally)[]
+  bretter: ({ brett: number | null } & Tally)[]
+  mannschaften: ({ mannschaft: string } & Tally)[]
+}
+
+export function playerStats(results: TeamResult[]): PlayerStats {
+  const sortNum = (a: number | null, b: number | null) => (a ?? 9999) - (b ?? 9999)
+  return {
+    gesamt: tally(results),
+    jahre: [...groupBy(results, (r) => r.jahr)]
+      .map(([jahr, list]) => ({
+        jahr,
+        mannschaften: [...new Set(list.map((r) => r.mannschaft).filter(Boolean))].sort(),
+        ...tally(list)
+      }))
+      .sort((a, b) => sortNum(a.jahr, b.jahr)),
+    bretter: [...groupBy(results, (r) => r.brett)]
+      .map(([brett, list]) => ({ brett, ...tally(list) }))
+      .sort((a, b) => sortNum(a.brett, b.brett)),
+    mannschaften: [...groupBy(results, (r) => r.mannschaft)]
+      .map(([mannschaft, list]) => ({ mannschaft, ...tally(list) }))
+      .sort((a, b) => a.mannschaft.localeCompare(b.mannschaft, 'de', { numeric: true }))
+  }
+}
+
+export interface TeamSeason extends Tally {
+  jahr: number | null
+  mannschaft: string
+  spieler: number
+}
+
+/** Bilanz je Mannschaft und Saison */
+export function teamSeasons(results: TeamResult[]): TeamSeason[] {
+  return [...groupBy(results, (r) => `${r.jahr}|${r.mannschaft}`).values()]
+    .map((list) => ({
+      jahr: list[0].jahr,
+      mannschaft: list[0].mannschaft,
+      spieler: new Set(list.map((r) => playerKey(r.spieler))).size,
+      ...tally(list)
+    }))
+    .sort(
+      (a, b) =>
+        (b.jahr ?? 0) - (a.jahr ?? 0) || a.mannschaft.localeCompare(b.mannschaft, 'de', { numeric: true })
+    )
+}
+
+export function latestSeason(results: TeamResult[]): number | null {
+  let max: number | null = null
+  for (const r of results) if (r.jahr !== null && (max === null || r.jahr > max)) max = r.jahr
+  return max
+}
+
+export interface LineupRow {
+  member: Member
+  name: string
+  brett: number | null
+  saison: Tally
+  gesamt: Tally
+}
+
+/** Aktuelle Aufstellung je Mannschaft mit Bilanz der laufenden Saison */
+export function lineup(members: Member[], results: TeamResult[], saison: number | null): Map<string, LineupRow[]> {
+  const byPlayer = groupBy(results, (r) => playerKey(r.spieler))
+  const teams = new Map<string, LineupRow[]>()
+  for (const m of members) {
+    if (!m.mannschaft || m.status === 'abgemeldet') continue
+    const all = byPlayer.get(playerKey(displayName(m))) ?? []
+    const row: LineupRow = {
+      member: m,
+      name: displayName(m),
+      brett: m.brett,
+      saison: tally(all.filter((r) => r.jahr === saison)),
+      gesamt: tally(all)
+    }
+    const list = teams.get(m.mannschaft)
+    if (list) list.push(row)
+    else teams.set(m.mannschaft, [row])
+  }
+  for (const list of teams.values()) {
+    list.sort((a, b) => (a.brett ?? 99) - (b.brett ?? 99) || a.name.localeCompare(b.name, 'de'))
+  }
+  return new Map([...teams].sort((a, b) => a[0].localeCompare(b[0], 'de', { numeric: true })))
+}
+
+function resultKey(r: TeamResult): string {
+  return [playerKey(r.spieler), r.jahr, r.mannschaft, r.brett, r.punkte, r.gegnerDwz].join('|')
+}
+
+/**
+ * Ergebnisse aus einer Datei, die in der App noch fehlen. Gleiche Ergebnisse können mehrfach vorkommen,
+ * deshalb wird gezählt statt nur auf Vorhandensein geprüft.
+ */
+export function newResults(existing: TeamResult[], incoming: TeamResult[]): TeamResult[] {
+  const have = new Map<string, number>()
+  for (const r of existing) have.set(resultKey(r), (have.get(resultKey(r)) ?? 0) + 1)
+  const fresh: TeamResult[] = []
+  for (const r of incoming) {
+    const key = resultKey(r)
+    const left = have.get(key) ?? 0
+    if (left > 0) have.set(key, left - 1)
+    else fresh.push(r)
+  }
+  return fresh
+}
+
+/** Überträgt eine importierte Aufstellung auf die Mitglieder; gibt nur geänderte Mitglieder zurück. */
+export function applyLineup(members: Member[], entries: LineupEntry[]): Member[] {
+  const byName = new Map(entries.map((e) => [normalize(e.nachname) + '|' + normalize(e.vorname), e]))
+  const changed: Member[] = []
+  for (const m of members) {
+    const e = m.status === 'abgemeldet' ? undefined : byName.get(normalize(m.nachname) + '|' + normalize(m.vorname))
+    const mannschaft = e?.mannschaft ?? ''
+    const brett = e?.brett ?? null
+    if (m.mannschaft !== mannschaft || m.brett !== brett) changed.push({ ...m, mannschaft, brett })
+  }
+  return changed
+}

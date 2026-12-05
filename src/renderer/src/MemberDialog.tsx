@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { formatAuswertung, formatDate } from '../../shared/dates'
 import { displayName } from '../../shared/fields'
 import { ageOf, membershipYears, summarizeTeamResults, teamKey, teamSummaryText } from '../../shared/stats'
+import { normalizeTeam } from '../../shared/teamstats'
 import { STATUS, STATUS_LABEL, type Member, type Status } from '../../shared/types'
 import { Modal, dwzText, useApp } from './ui'
 
@@ -10,7 +11,7 @@ type TextKey = {
 }[keyof Member]
 
 export function MemberDialog({ member, hint, onClose }: { member: Member; hint?: string; onClose: () => void }) {
-  const { state, setState, today, toast } = useApp()
+  const { state, setState, today, toast, openPlayer } = useApp()
   const [m, setM] = useState<Member>(member)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const isNew = !member.id
@@ -36,7 +37,14 @@ export function MemberDialog({ member, hint, onClose }: { member: Member; hint?:
       toast('Bitte einen Nachnamen eintragen.', 'error')
       return
     }
-    setState(await window.api.saveMember({ ...m, nachname: m.nachname.trim(), vorname: m.vorname.trim() }))
+    setState(
+      await window.api.saveMember({
+        ...m,
+        nachname: m.nachname.trim(),
+        vorname: m.vorname.trim(),
+        mannschaft: normalizeTeam(m.mannschaft)
+      })
+    )
     toast(isNew ? `${displayName(m)} wurde angelegt.` : 'Änderungen gespeichert.')
     onClose()
   }
@@ -143,6 +151,17 @@ export function MemberDialog({ member, hint, onClose }: { member: Member; hint?:
         {text('fideId', 'FIDE-ID')}
         {text('spielgenehmigung', 'Spielgenehmigung')}
         {text('spielgenehmigungVon', 'Spielgenehmigung von', '', 'date')}
+        {text('mannschaft', 'Aufstellung: Mannschaft', 'w3')}
+        <label className="field w3">
+          <span>Aufstellung: Brett</span>
+          <input
+            className="input"
+            type="number"
+            min={1}
+            value={m.brett ?? ''}
+            onChange={(e) => set('brett', e.target.value === '' ? null : Number(e.target.value))}
+          />
+        </label>
         <div className="field w6">
           <div className="readonly-box selectable">
             <span>
@@ -156,6 +175,14 @@ export function MemberDialog({ member, hint, onClose }: { member: Member; hint?:
             </span>
             <span>
               Mannschaftskämpfe: <b>{team || '–'}</b>
+              {team && (
+                <>
+                  {' '}
+                  <button className="link" onClick={() => openPlayer(displayName(m))}>
+                    Statistik
+                  </button>
+                </>
+              )}
             </span>
             <span>
               Alter: <b>{age ?? '–'}</b>

@@ -12,6 +12,8 @@ export type ImportField = Exclude<
   | 'fideTitel'
   | 'dsbId'
   | 'dwzVerlauf'
+  | 'mannschaft'
+  | 'brett'
   | 'createdAt'
   | 'updatedAt'
 >

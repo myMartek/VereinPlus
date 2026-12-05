@@ -1,7 +1,10 @@
 import { useMemo } from 'react'
 import { formatDate, fullYears, yearOf } from '../../../shared/dates'
 import { computeStats, type Jubilee } from '../../../shared/stats'
-import { Toolbar, fmt, useApp } from '../ui'
+import { latestSeason, lineup, playerTable, seasonLabel, teamSeasons } from '../../../shared/teamstats'
+import { LineChart } from '../charts'
+import { percent } from '../PlayerStats'
+import { Toolbar, dwzText, fmt, useApp } from '../ui'
 
 const MONTHS = [
   'Januar',
@@ -67,8 +70,13 @@ function JubileeCard({
 }
 
 export function Dashboard() {
-  const { state, today, navigate } = useApp()
+  const { state, today, navigate, openMember, openPlayer } = useApp()
   const stats = useMemo(() => computeStats(state.members, today), [state.members, today])
+  const season = useMemo(() => latestSeason(state.teamResults), [state.teamResults])
+  const teams = useMemo(() => lineup(state.members, state.teamResults, season), [state.members, state.teamResults, season])
+  const seasonResults = useMemo(() => state.teamResults.filter((r) => r.jahr === season), [state.teamResults, season])
+  const seasonTeams = useMemo(() => teamSeasons(seasonResults), [seasonResults])
+  const topScorers = useMemo(() => playerTable(seasonResults).slice(0, 5), [seasonResults])
   const year = yearOf(today)!
   const month = MONTHS[Number(today.slice(5, 7)) - 1]
 
@@ -123,6 +131,9 @@ export function Dashboard() {
             sub={stats.laengsteZugehoerigkeit === null ? undefined : `längste ${stats.laengsteZugehoerigkeit} Jahre`}
           />
           <Tile label={`Zugänge ${year}`} value={fmt(stats.zugaenge)} sub={`${stats.abgaenge} Abgänge`} />
+          {stats.dwzSchnitt !== null && (
+            <Tile label="DWZ-Schnitt" value={fmt(stats.dwzSchnitt)} sub={`${stats.dwzAnzahl} Mitglieder mit DWZ`} />
+          )}
           {(stats.anmelden > 0 || stats.abmelden > 0) && (
             <Tile
               label="Beim Verband offen"
@@ -183,6 +194,136 @@ export function Dashboard() {
             )}
           </div>
         </div>
+
+        <div className="grid cols-2" style={{ marginTop: 14 }}>
+          <div className="card">
+            <h2>Mitgliederbestand zum Jahresende</h2>
+            <LineChart
+              labels={stats.bestand.map((b) => String(b.jahr).slice(2))}
+              series={[{ label: 'Mitglieder', color: 'var(--accent)', values: stats.bestand.map((b) => b.count) }]}
+              height={150}
+            />
+          </div>
+          <div className="card">
+            <h2>Zusammensetzung</h2>
+            <div className="split">
+              <div className="rows">
+                {stats.orte.slice(0, 6).map((o) => (
+                  <div className="row" key={o.label}>
+                    <span className="grow">{o.label}</span>
+                    <span>{o.count}</span>
+                  </div>
+                ))}
+                {stats.orte.length > 6 && (
+                  <div className="row muted">
+                    <span className="grow">{stats.orte.length - 6} weitere Orte</span>
+                    <span>{stats.orte.slice(6).reduce((n, o) => n + o.count, 0)}</span>
+                  </div>
+                )}
+              </div>
+              <div className="rows">
+                {stats.geschlecht.map((g) => (
+                  <div className="row" key={g.label}>
+                    <span className="grow">{g.label}</span>
+                    <span>{g.count}</span>
+                  </div>
+                ))}
+                <div className="row">
+                  <span className="grow">aktiv</span>
+                  <span>{stats.aktiv}</span>
+                </div>
+                <div className="row">
+                  <span className="grow">passiv</span>
+                  <span>{stats.passiv}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {(teams.size > 0 || seasonTeams.length > 0 || stats.dwzBeste.length > 0) && (
+          <div className="grid cols-2" style={{ marginTop: 14 }}>
+            {[...teams].map(([team, rows]) => (
+              <div className="card" key={team}>
+                <h2>
+                  Aufstellung {team}. Mannschaft <span className="muted">· {rows.length}</span>
+                </h2>
+                <div className="rows">
+                  {rows.map((r) => (
+                    <div className="row" key={r.member.id}>
+                      <span className="muted" style={{ width: 18, textAlign: 'right' }}>
+                        {r.brett ?? ''}
+                      </span>
+                      <button className="link grow" style={{ textAlign: 'left' }} onClick={() => openMember(r.member)}>
+                        {r.name}
+                      </button>
+                      {r.saison.spiele > 0 && (
+                        <span className="muted">
+                          {fmt(r.saison.punkte, 1)}/{r.saison.spiele}
+                        </span>
+                      )}
+                      <span style={{ fontVariantNumeric: 'tabular-nums', minWidth: 70, textAlign: 'right' }}>
+                        {dwzText(r.member)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+            {seasonTeams.length > 0 && (
+              <div className="card">
+                <h2>Saison {seasonLabel(season)}</h2>
+                <div className="rows">
+                  {seasonTeams.map((t) => (
+                    <div className="row" key={t.mannschaft}>
+                      <span className="grow">{t.mannschaft}. Mannschaft</span>
+                      <span className="muted">
+                        {fmt(t.punkte, 1)} aus {t.spiele} · {percent(t.score)}
+                      </span>
+                      <span style={{ minWidth: 50, textAlign: 'right' }}>
+                        {t.leistung === null ? '' : fmt(t.leistung)}
+                      </span>
+                    </div>
+                  ))}
+                  {topScorers.map((p) => (
+                    <div className="row" key={p.key}>
+                      <button className="link grow" style={{ textAlign: 'left' }} onClick={() => openPlayer(p.spieler)}>
+                        {p.spieler}
+                      </button>
+                      <span className="muted">
+                        {fmt(p.punkte, 1)} aus {p.spiele}
+                      </span>
+                      <span style={{ minWidth: 50, textAlign: 'right' }}>
+                        {p.leistung === null ? '' : fmt(p.leistung)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <button className="link" style={{ marginTop: 8 }} onClick={() => navigate('mannschaft')}>
+                  Alle Auswertungen
+                </button>
+              </div>
+            )}
+            {stats.dwzBeste.length > 0 && (
+              <div className="card">
+                <h2>Beste DWZ</h2>
+                <div className="rows">
+                  {stats.dwzBeste.map((m, i) => (
+                    <div className="row" key={m.id}>
+                      <span className="muted" style={{ width: 18, textAlign: 'right' }}>
+                        {i + 1}
+                      </span>
+                      <button className="link grow" style={{ textAlign: 'left' }} onClick={() => openMember(m)}>
+                        {m.nachname}, {m.vorname}
+                      </button>
+                      <span style={{ fontVariantNumeric: 'tabular-nums' }}>{dwzText(m)}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="grid cols-2" style={{ marginTop: 14 }}>
           <JubileeCard title={`Geburtstage im ${month}`} items={stats.geburtstageMonat} unit="Jahre" showDate />

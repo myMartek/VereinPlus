@@ -2,6 +2,7 @@ import { app } from 'electron'
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { normalizeTeam } from '../shared/teamstats'
 import {
   DEFAULT_SETTINGS,
   emptyMember,
@@ -70,7 +71,17 @@ export class Store {
     fs.mkdirSync(this.dataDir, { recursive: true })
     const members = readJson<{ members?: Partial<Member>[] }>(this.file('members'), {})
     this.members = (members.members ?? []).map((m) => ({ ...emptyMember(), ...m }))
-    this.teamResults = readJson<{ results?: TeamResult[] }>(this.file('teamResults'), {}).results ?? []
+    // Ältere Dateien führten die Gegner-DWZ unter "dwz"
+    type Stored = TeamResult & { dwz?: number | null }
+    this.teamResults = (readJson<{ results?: Stored[] }>(this.file('teamResults'), {}).results ?? []).map((r) => ({
+      id: r.id,
+      spieler: r.spieler,
+      jahr: r.jahr,
+      mannschaft: normalizeTeam(r.mannschaft),
+      brett: r.brett,
+      punkte: r.punkte,
+      gegnerDwz: r.gegnerDwz ?? r.dwz ?? null
+    }))
     this.settings = { ...DEFAULT_SETTINGS, ...readJson<Partial<Settings>>(this.file('settings'), {}) }
     this.dwz = readJson<DwzData | null>(this.file('dwz'), null)
   }
@@ -144,6 +155,11 @@ export class Store {
     this.saveTeamResults()
   }
 
+  addTeamResults(results: TeamResult[]): void {
+    this.teamResults = [...this.teamResults, ...results.map((r) => ({ ...r, id: r.id || randomUUID() }))]
+    this.saveTeamResults()
+  }
+
   upsertTeamResult(input: TeamResult): void {
     if (!input.id) this.teamResults.push({ ...input, id: randomUUID() })
     else this.teamResults = this.teamResults.map((r) => (r.id === input.id ? input : r))
@@ -165,6 +181,38 @@ export class Store {
     writeJson(this.file('dwz'), data)
   }
 
+  /** Vereinslogo als Data-URL für die Oberfläche */
+  logoDataUrl(): string {
+    if (!this.settings.logo) return ''
+    try {
+      const file = path.join(this.dataDir, path.basename(this.settings.logo))
+      const ext = path.extname(file).slice(1).toLowerCase()
+      const mime = ext === 'svg' ? 'image/svg+xml' : ext === 'jpg' ? 'image/jpeg' : `image/${ext}`
+      return `data:${mime};base64,${fs.readFileSync(file).toString('base64')}`
+    } catch {
+      return ''
+    }
+  }
+
+  /** Kopiert die Bilddatei als Vereinslogo in den Datenordner. */
+  setLogo(source: string): void {
+    const ext = path.extname(source).toLowerCase()
+    if (!['.png', '.jpg', '.jpeg', '.svg', '.webp', '.gif'].includes(ext)) {
+      throw new Error('Bitte ein Bild im Format PNG, JPG, SVG, WebP oder GIF wählen.')
+    }
+    if (fs.statSync(source).size > 5 * 1024 * 1024) throw new Error('Das Bild ist größer als 5 MB.')
+    this.removeLogo()
+    const name = `logo${ext === '.jpeg' ? '.jpg' : ext}`
+    fs.copyFileSync(source, path.join(this.dataDir, name))
+    this.saveSettings({ logo: name })
+  }
+
+  removeLogo(): void {
+    if (!this.settings.logo) return
+    fs.rmSync(path.join(this.dataDir, path.basename(this.settings.logo)), { force: true })
+    this.saveSettings({ logo: '' })
+  }
+
   static hasData(dir: string): boolean {
     return fs.existsSync(path.join(dir, FILES.members))
   }
@@ -178,7 +226,8 @@ export class Store {
     if (path.resolve(target) === path.resolve(from)) return
     fs.mkdirSync(target, { recursive: true })
     if (mode === 'move') {
-      const entries = [...Object.values(FILES), BACKUP_DIR].filter((e) => fs.existsSync(path.join(from, e)))
+      const logo = this.settings.logo ? [path.basename(this.settings.logo)] : []
+      const entries = [...Object.values(FILES), BACKUP_DIR, ...logo].filter((e) => fs.existsSync(path.join(from, e)))
       for (const entry of entries) {
         fs.cpSync(path.join(from, entry), path.join(target, entry), { recursive: true, force: true })
       }

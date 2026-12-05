@@ -12,13 +12,16 @@ Alle Daten bleiben lokal auf dem eigenen Rechner; es gibt keinen Server und kein
 - **DWZ-Abgleich** mit der Liste des Deutschen Schachbunds (schachbund.de): manuell oder nach Zeitplan.
   Spieler, die beim Verband für den Verein gemeldet, in der App aber noch nicht erfasst sind, werden als neue
   Mitglieder vorgeschlagen.
-- **Mannschaftskämpfe**: Einzelergebnisse je Spieler und Jahr, mit Auswertung je Spieler.
+- **Mannschaftskämpfe**: Einzelergebnisse mit DWZ des Gegners, aktuelle Aufstellung, Saison- und ewige Rangliste,
+  Bilanz je Mannschaft und eine Statistik je Spieler (Quote, Gegnerschnitt, Leistung je Saison, Brett und
+  Mannschaft). Ergebnisse und Aufstellung lassen sich aus Excel oder CSV übernehmen.
 - **Listen & Druck**: interne Liste und Liste zur Weitergabe (Kontaktdaten anonymer Mitglieder bleiben leer),
-  als PDF, Excel, CSV oder direkt auf den Drucker.
+  als PDF, Excel, CSV oder direkt auf den Drucker – auf Wunsch mit dem eigenen Vereinslogo.
 - **Import** aus Excel und CSV, zum Beispiel aus einer bisherigen Excel-Mitgliederliste oder dem Export der
   Mitgliederverwaltung des Verbands. Die Spalten sind frei wählbar; vor dem Import zeigt eine Vorschau jede
   Änderung, einzelne Zeilen lassen sich ausschließen.
 - **Speicherort** frei wählbar, etwa ein Ordner auf einem verschlüsselten Laufwerk.
+- **Updates**: Die App sucht auf GitHub nach neuen Versionen und installiert sie auf Knopfdruck.
 
 ## Installation
 
@@ -47,8 +50,9 @@ Betriebssystem deshalb:
   Einstellungen und kann dort verschoben werden.
 - Vor jedem Import, jedem DWZ-Abgleich mit Änderungen und jedem Löschen wird eine Sicherung im Unterordner
   `backups` abgelegt.
-- Die App verbindet sich nur mit `schachbund.de`, um die öffentliche DWZ-Liste und die Vereinsliste zu laden.
-  Mitgliederdaten werden nirgendwohin übertragen.
+- Die App verbindet sich mit `schachbund.de`, um die öffentliche DWZ-Liste und die Vereinsliste zu laden, und mit
+  `github.com`, um nach neuen Versionen zu suchen (abschaltbar). Mitgliederdaten werden nirgendwohin übertragen.
+- Das Vereinslogo liegt wie alle anderen Daten im Datenordner, nicht in diesem Repository.
 - Dieses Repository enthält keine Mitgliederdaten. Tests und Beispieldaten verwenden erfundene Namen.
 
 ## Entwicklung

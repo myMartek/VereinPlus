@@ -56,6 +56,9 @@ export interface Member {
   fideTitel: string
   dsbId: string
   dwzVerlauf: DwzPoint[]
+  /** Aktuelle Aufstellung: Mannschaft und Brett, leer wenn nicht aufgestellt */
+  mannschaft: string
+  brett: number | null
   createdAt: string
   updatedAt: string
 }
@@ -98,6 +101,8 @@ export function emptyMember(): Member {
     fideTitel: '',
     dsbId: '',
     dwzVerlauf: [],
+    mannschaft: '',
+    brett: null,
     createdAt: '',
     updatedAt: ''
   }
@@ -111,8 +116,33 @@ export interface TeamResult {
   mannschaft: string
   brett: number | null
   punkte: number | null
-  dwz: number | null
-  wertung: string
+  /** DWZ des Gegners */
+  gegnerDwz: number | null
+}
+
+/** Eintrag der aktuellen Aufstellung aus einer Importdatei */
+export interface LineupEntry {
+  nachname: string
+  vorname: string
+  mannschaft: string
+  brett: number | null
+}
+
+export interface ResultsFileInfo {
+  fileId: string
+  name: string
+  /** Anzahl Einzelergebnisse je Jahr: in der Datei und davon noch nicht in der App */
+  years: { jahr: number | null; total: number; neu: number }[]
+  total: number
+  lineup: LineupEntry[]
+}
+
+export interface ResultsApply {
+  fileId: string
+  mode: 'ergaenzen' | 'ersetzen'
+  /** Jahre, die übernommen werden */
+  years: (number | null)[]
+  lineup: boolean
 }
 
 export type DwzSchedule = 'manuell' | 'start' | 'taeglich' | 'woechentlich' | 'monatlich'
@@ -125,6 +155,10 @@ export interface Settings {
   lv: string
   gruendung: string
   dwzZeitplan: DwzSchedule
+  /** Dateiname des Vereinslogos im Datenordner */
+  logo: string
+  /** Beim Start und regelmäßig nach neuen Versionen suchen */
+  autoUpdate: boolean
   /** Spieler der Verbandsliste, die nicht mehr vorgeschlagen werden sollen */
   ignorierteVorschlaege: string[]
 }
@@ -135,6 +169,8 @@ export const DEFAULT_SETTINGS: Settings = {
   lv: '',
   gruendung: '',
   dwzZeitplan: 'woechentlich',
+  logo: '',
+  autoUpdate: true,
   ignorierteVorschlaege: []
 }
 
@@ -179,6 +215,8 @@ export interface AppState {
   settings: Settings
   dwz: DwzData | null
   dataDir: string
+  /** Vereinslogo als Data-URL, leer wenn keines gesetzt ist */
+  logo: string
   platform: string
   version: string
   accentColor: string
@@ -227,6 +265,16 @@ export interface DataDirCheck {
   hasData: boolean
 }
 
+export interface UpdateInfo {
+  current: string
+  latest: string
+  available: boolean
+  /** Seite des Releases auf GitHub */
+  url: string
+  /** false, wenn es für dieses System keinen passenden Installer gibt */
+  installable: boolean
+}
+
 export interface Api {
   getState(): Promise<AppState>
   saveMember(m: Member): Promise<AppState>
@@ -237,14 +285,21 @@ export interface Api {
   openImportFile(): Promise<ImportFileInfo | null>
   readImportSheet(fileId: string, sheet: string): Promise<unknown[][]>
   applyImport(data: ImportApply): Promise<AppState>
+  openResultsFile(): Promise<ResultsFileInfo | null>
+  applyResults(data: ResultsApply): Promise<AppState>
+  pickLogo(): Promise<AppState | null>
+  removeLogo(): Promise<AppState>
   dwzUpdate(): Promise<{ state: AppState; result: DwzUpdateResult }>
   searchClubs(query: string): Promise<Club[]>
   pickDataDir(): Promise<DataDirCheck>
   changeDataDir(path: string, mode: 'move' | 'use'): Promise<AppState>
   revealDataDir(): Promise<void>
   exportTable(defaultName: string, sheets: ExportSheet[]): Promise<boolean>
-  exportPdf(defaultName: string, landscape: boolean): Promise<boolean>
+  exportPdf(defaultName: string, landscape: boolean, footer: string): Promise<boolean>
   print(landscape: boolean): Promise<void>
+  checkForUpdate(): Promise<UpdateInfo>
+  installUpdate(): Promise<{ ok: boolean; message: string }>
+  onUpdateProgress(cb: (percent: number) => void): () => void
   openExternal(url: string): Promise<void>
   onStateChanged(cb: (s: AppState) => void): () => void
 }

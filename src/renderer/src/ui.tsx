@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, type ReactNode } from 'react'
-import type { AppState, Member, Status } from '../../shared/types'
+import type { AppState, Member, Status, UpdateInfo } from '../../shared/types'
 
 export type Page = 'uebersicht' | 'mitglieder' | 'dwz' | 'mannschaft' | 'listen' | 'import' | 'einstellungen'
 
@@ -11,7 +11,14 @@ export interface AppContext {
   navigate: (p: Page) => void
   /** Öffnet den Bearbeitungsdialog; hint erscheint als Hinweis über dem Formular */
   openMember: (m: Member, hint?: string) => void
+  /** Öffnet die Statistik eines Spielers (Name wie in den Mannschaftskämpfen) */
+  openPlayer: (name: string) => void
   toast: (text: string, kind?: 'info' | 'error') => void
+  update: UpdateInfo | null
+  /** Fortschritt des Update-Downloads in Prozent, sonst null */
+  updateProgress: number | null
+  checkUpdate: () => Promise<UpdateInfo | null>
+  installUpdate: () => void
 }
 
 export const Ctx = createContext<AppContext>(null as unknown as AppContext)
@@ -54,13 +61,15 @@ export function Modal({
   onClose,
   children,
   footer,
-  small
+  small,
+  wide
 }: {
   title: string
   onClose: () => void
   children: ReactNode
   footer?: ReactNode
   small?: boolean
+  wide?: boolean
 }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
@@ -69,7 +78,7 @@ export function Modal({
   }, [onClose])
   return (
     <div className="overlay no-print" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={'dialog' + (small ? ' small' : '')} role="dialog" aria-label={title}>
+      <div className={'dialog' + (small ? ' small' : '') + (wide ? ' wide' : '')} role="dialog" aria-label={title}>
         <div className="dialog-head">
           <h2>{title}</h2>
           <button className="btn ghost small" onClick={onClose} aria-label="Schließen">

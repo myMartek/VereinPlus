@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest'
+import { applyLineup, lineup, newResults, normalizeTeam, playerStats, playerTable, tally, teamSeasons } from '../src/shared/teamstats'
+import { emptyMember, type Member, type TeamResult } from '../src/shared/types'
+import { compareVersions, pickAsset } from '../src/shared/update'
+
+let n = 0
+function result(patch: Partial<TeamResult>): TeamResult {
+  return { id: String(++n), spieler: 'Muster, Max', jahr: 2025, mannschaft: '1', brett: 1, punkte: 1, gegnerDwz: 1600, ...patch }
+}
+
+describe('Mannschaftsstatistik', () => {
+  it('zählt Ergebnisse und berechnet die Leistung aus der Gegner-DWZ', () => {
+    const t = tally([
+      result({ punkte: 1, gegnerDwz: 1500 }),
+      result({ punkte: 0.5, gegnerDwz: 1600 }),
+      result({ punkte: 0, gegnerDwz: 1700 }),
+      result({ punkte: 1, gegnerDwz: null })
+    ])
+    expect(t).toMatchObject({ spiele: 4, siege: 2, remis: 1, niederlagen: 1, punkte: 2.5, gegnerDwz: 1600 })
+    // 50 % gegen einen Schnitt von 1600 ergibt eine Leistung von 1600
+    expect(t.leistung).toBe(1600)
+    expect(tally([result({}), result({})]).leistung).toBeNull()
+    const strong = tally([result({}), result({}), result({ punkte: 0.5 }), result({ punkte: 0 })])
+    // 62,5 % entsprechen laut Tabelle einem Zuschlag zwischen 87 und 95 Punkten
+    expect(strong.leistung).toBeGreaterThan(1687)
+    expect(strong.leistung).toBeLessThan(1695)
+    const weak = tally([result({ punkte: 0 }), result({ punkte: 0 }), result({ punkte: 0.5 }), result({})])
+    expect(weak.leistung! + strong.leistung!).toBeCloseTo(3200)
+  })
+
+  it('wertet je Spieler, Saison, Brett und Mannschaft aus', () => {
+    const results = [
+      result({ jahr: 2024, brett: 2 }),
+      result({ jahr: 2025, mannschaft: '2', brett: 1, punkte: 0 }),
+      result({ spieler: 'Neu, Nora', jahr: 2025, punkte: 0.5 })
+    ]
+    const table = playerTable(results)
+    expect(table.map((r) => [r.spieler, r.spiele, r.punkte])).toEqual([
+      ['Muster, Max', 2, 1],
+      ['Neu, Nora', 1, 0.5]
+    ])
+    const stats = playerStats(table[0].results)
+    expect(stats.jahre.map((j) => j.jahr)).toEqual([2024, 2025])
+    expect(stats.bretter.map((b) => b.brett)).toEqual([1, 2])
+    expect(stats.gesamt).toMatchObject({ von: 2024, bis: 2025, spielzeiten: 2 })
+    expect(teamSeasons(results).map((s) => [s.jahr, s.mannschaft, s.spiele])).toEqual([
+      [2025, '1', 1],
+      [2025, '2', 1],
+      [2024, '1', 1]
+    ])
+    expect(normalizeTeam('3. Mannschaft')).toBe('3')
+  })
+
+  it('erkennt beim Import, welche Ergebnisse noch fehlen', () => {
+    const have = [result({}), result({ brett: 2 })]
+    const file = [result({}), result({}), result({ brett: 2 }), result({ brett: 3 })]
+    const fresh = newResults(have, file)
+    // ein gleiches Ergebnis kommt in der Datei zweimal vor, in der App erst einmal
+    expect(fresh.map((r) => r.brett)).toEqual([1, 3])
+  })
+
+  it('übernimmt und zeigt die Aufstellung', () => {
+    const members: Member[] = [
+      { ...emptyMember(), id: 'a', nachname: 'Muster', vorname: 'Max', dwz: 1800 },
+      { ...emptyMember(), id: 'b', nachname: 'Alt', vorname: 'Anna', mannschaft: '1', brett: 3 }
+    ]
+    const changed = applyLineup(members, [{ nachname: 'Muster', vorname: 'Max', mannschaft: '1', brett: 2 }])
+    expect(changed.map((m) => [m.id, m.mannschaft, m.brett])).toEqual([
+      ['a', '1', 2],
+      ['b', '', null]
+    ])
+    const teams = lineup(changed, [result({ jahr: 2025 }), result({ jahr: 2020 })], 2025)
+    const row = teams.get('1')![0]
+    expect(row).toMatchObject({ name: 'Muster, Max', brett: 2 })
+    expect(row.saison.spiele).toBe(1)
+    expect(row.gesamt.spiele).toBe(2)
+  })
+})
+
+describe('Update', () => {
+  it('vergleicht Versionen und wählt den passenden Installer', () => {
+    expect(compareVersions('v0.10.0', '0.9.3')).toBeGreaterThan(0)
+    expect(compareVersions('1.0.0', 'v1.0.0')).toBe(0)
+    expect(compareVersions('0.2.0', '0.2.1')).toBeLessThan(0)
+    const assets = ['App-1.0.0-mac-arm64.dmg', 'App-1.0.0-mac-x64.dmg', 'App-1.0.0-windows-x64.msi'].map((name) => ({
+      name,
+      browser_download_url: `https://github.com/x/y/releases/download/v1.0.0/${name}`,
+      size: 1
+    }))
+    expect(pickAsset(assets, 'darwin', 'arm64')?.name).toBe('App-1.0.0-mac-arm64.dmg')
+    expect(pickAsset(assets, 'darwin', 'x64')?.name).toBe('App-1.0.0-mac-x64.dmg')
+    expect(pickAsset(assets, 'win32', 'x64')?.name).toBe('App-1.0.0-windows-x64.msi')
+    expect(pickAsset(assets, 'linux', 'x64')).toBeNull()
+  })
+})

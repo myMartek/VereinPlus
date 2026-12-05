@@ -75,6 +75,8 @@ for (let i = 0; i < 46; i++) {
     fideTitel: '',
     dsbId: status === 'abgemeldet' ? '' : `DEMO${1000 + i}`,
     dwzVerlauf: [],
+    mannschaft: i < 8 ? '1' : i < 16 ? '2' : '',
+    brett: i < 16 ? (i % 8) + 1 : null,
     createdAt: now,
     updatedAt: now
   })
@@ -93,8 +95,7 @@ for (let year = YEAR - 12; year < YEAR; year++) {
           mannschaft: team,
           brett: board,
           punkte: pick([1, 1, 0.5, 0.5, 0]),
-          dwz: m.dwz,
-          wertung: ''
+          gegnerDwz: rnd() < 0.85 ? int(1000, 2100) : null
         })
       }
     }
@@ -128,7 +129,7 @@ fs.mkdirSync(target, { recursive: true })
 const write = (name, data) => fs.writeFileSync(path.join(target, name), JSON.stringify(data, null, 2))
 write('mitglieder.json', { version: 1, members })
 write('mannschaftskaempfe.json', { version: 1, results })
-write('einstellungen.json', { vereinsname: 'SC Musterstadt', zps: '99001', lv: '9', gruendung: '1978-05-25', dwzZeitplan: 'manuell', ignorierteVorschlaege: [] })
+write('einstellungen.json', { vereinsname: 'SC Musterstadt', zps: '99001', lv: '9', gruendung: '1978-05-25', dwzZeitplan: 'manuell', logo: '', autoUpdate: true, ignorierteVorschlaege: [] })
 write('dwz.json', { stand: now.slice(0, 10), abgerufen: now, lv: '9', zps: '99001', spieler: players })
 
 // Beispiel-CSV im Format des Verbandsexports, zum Ausprobieren des Imports

@@ -6,12 +6,14 @@ import { decodeText, parseCsv } from '../shared/csv'
 import { parseDate } from '../shared/dates'
 import { normalize } from '../shared/fields'
 import { findHeaderRow } from '../shared/importer'
-import type { ExportSheet, ImportFileInfo, TeamResult } from '../shared/types'
+import { newResults, normalizeTeam } from '../shared/teamstats'
+import type { ExportSheet, ImportFileInfo, LineupEntry, ResultsFileInfo, TeamResult } from '../shared/types'
 
 interface OpenFile {
   name: string
   sheets: Map<string, unknown[][]>
   teamResults: TeamResult[]
+  lineup: LineupEntry[]
   gruendung: string
 }
 
@@ -33,31 +35,66 @@ function toNumber(v: unknown): number | null {
 function readTeamResults(rows: unknown[][]): TeamResult[] {
   for (let h = 0; h < Math.min(rows.length, 5); h++) {
     const header = (rows[h] ?? []).map((c) => normalize(c))
+    const raw = (rows[h] ?? []).map((c) => String(c ?? '').trim())
     const col = (...names: string[]) => header.findIndex((x) => names.includes(x))
-    const spieler = col('spielername', 'spieler')
+    const spieler = col('spielername', 'spieler', 'name')
     const jahr = col('jahr', 'saison')
-    const punkte = col('punkte')
-    if (spieler === -1 || jahr === -1 || punkte === -1) continue
+    const punkte = col('punkte', 'ergebnis')
+    const siege = raw.indexOf('+')
+    const remis = raw.findIndex((x) => x === '1/2' || x === '=' || x === '½')
+    if (spieler === -1 || jahr === -1 || (punkte === -1 && siege === -1)) continue
     const mannschaft = col('mannschaft')
     const brett = col('brett')
-    const dwz = col('dwz')
-    const wertung = col('wertung')
+    const dwz = col('gegnerdwz', 'dwzgegner', 'dwz')
     const results: TeamResult[] = []
     for (const row of rows.slice(h + 1)) {
       const name = String(row?.[spieler] ?? '').trim()
       if (!name) continue
+      let points = punkte === -1 ? null : toNumber(row[punkte])
+      if (points === null && siege !== -1) {
+        points = (toNumber(row[siege]) ?? 0) + (remis === -1 ? 0 : (toNumber(row[remis]) ?? 0) * 0.5)
+      }
+      const rating = dwz === -1 ? null : toNumber(row[dwz])
       results.push({
         id: randomUUID(),
         spieler: name,
         jahr: toNumber(row[jahr]),
-        mannschaft: mannschaft === -1 ? '' : String(row[mannschaft] ?? '').trim(),
+        mannschaft: mannschaft === -1 ? '' : normalizeTeam(row[mannschaft]),
         brett: brett === -1 ? null : toNumber(row[brett]),
-        punkte: toNumber(row[punkte]),
-        dwz: dwz === -1 ? null : toNumber(row[dwz]),
-        wertung: wertung === -1 ? '' : String(row[wertung] ?? '').trim()
+        punkte: points,
+        gegnerDwz: rating && rating > 0 ? rating : null
       })
     }
     return results
+  }
+  return []
+}
+
+/** Erkennt ein Blatt mit der aktuellen Aufstellung (Name, Vorname, Mannschaft, Brett). */
+function readLineup(rows: unknown[][]): LineupEntry[] {
+  for (let h = 0; h < Math.min(rows.length, 5); h++) {
+    const header = (rows[h] ?? []).map((c) => normalize(c))
+    const col = (...names: string[]) => header.findIndex((x) => names.includes(x))
+    const nachname = col('name', 'nachname')
+    const vorname = col('vorname')
+    const mannschaft = col('mannschaft')
+    const brett = col('brett')
+    if (nachname === -1 || vorname === -1 || mannschaft === -1 || brett === -1) continue
+    // Ein Ergebnisblatt hat zusätzlich Jahr und Punkte und ist keine Aufstellung
+    if (col('jahr') !== -1 || col('punkte') !== -1) continue
+    const entries: LineupEntry[] = []
+    for (const row of rows.slice(h + 1)) {
+      const team = normalizeTeam(row?.[mannschaft])
+      const name = String(row?.[nachname] ?? '').trim()
+      if (!team || !name) continue
+      entries.push({
+        nachname: name,
+        vorname: String(row[vorname] ?? '').trim(),
+        mannschaft: team,
+        brett: toNumber(row[brett])
+      })
+    }
+    return entries
   }
   return []
 }
@@ -83,9 +120,11 @@ function knownHeaders(rows: unknown[][]): number {
 export function openImportFile(filePath: string): ImportFileInfo {
   const name = path.basename(filePath)
   const bytes = fs.readFileSync(filePath)
-  const file: OpenFile = { name, sheets: new Map(), teamResults: [], gruendung: '' }
+  const file: OpenFile = { name, sheets: new Map(), teamResults: [], lineup: [], gruendung: '' }
   if (/\.(csv|txt)$/i.test(name)) {
-    file.sheets.set(name, parseCsv(decodeText(bytes)))
+    const rows = parseCsv(decodeText(bytes))
+    file.teamResults = readTeamResults(rows)
+    file.sheets.set(name, rows)
   } else {
     const wb = XLSX.read(bytes, { type: 'buffer', cellDates: false, cellFormula: false, cellHTML: false })
     for (const sheetName of wb.SheetNames) {
@@ -95,6 +134,8 @@ export function openImportFile(filePath: string): ImportFileInfo {
       if (rows.length === 0) continue
       const results = readTeamResults(rows)
       if (results.length > file.teamResults.length) file.teamResults = results
+      const entries = readLineup(rows)
+      if (entries.length > file.lineup.length) file.lineup = entries
       if (!file.gruendung) file.gruendung = readGruendung(rows)
       file.sheets.set(sheetName, rows)
     }
@@ -126,6 +167,31 @@ export function readImportSheet(fileId: string, sheet: string): unknown[][] {
 
 export function importedTeamResults(fileId: string): TeamResult[] {
   return open.get(fileId)?.teamResults ?? []
+}
+
+export function importedLineup(fileId: string): LineupEntry[] {
+  return open.get(fileId)?.lineup ?? []
+}
+
+/** Fasst zusammen, welche Einzelergebnisse eine Datei enthält und welche davon in der App noch fehlen. */
+export function resultsFileInfo(info: ImportFileInfo, existing: TeamResult[]): ResultsFileInfo {
+  const results = importedTeamResults(info.fileId)
+  const fresh = newResults(existing, results)
+  const years = new Map<number | null, { total: number; neu: number }>()
+  const entry = (jahr: number | null) => {
+    let e = years.get(jahr)
+    if (!e) years.set(jahr, (e = { total: 0, neu: 0 }))
+    return e
+  }
+  for (const r of results) entry(r.jahr).total++
+  for (const r of fresh) entry(r.jahr).neu++
+  return {
+    fileId: info.fileId,
+    name: info.name,
+    years: [...years].map(([jahr, v]) => ({ jahr, ...v })).sort((a, b) => (b.jahr ?? 0) - (a.jahr ?? 0)),
+    total: results.length,
+    lineup: importedLineup(info.fileId)
+  }
 }
 
 export function writeTable(filePath: string, sheets: ExportSheet[]): void {

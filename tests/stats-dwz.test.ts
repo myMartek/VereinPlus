@@ -41,8 +41,8 @@ describe('Statistik', () => {
 
   it('fasst Mannschaftskämpfe zusammen', () => {
     const map = summarizeTeamResults([
-      { id: '1', spieler: 'Muster, Max', jahr: 1998, mannschaft: '1', brett: 1, punkte: 1, dwz: null, wertung: '' },
-      { id: '2', spieler: 'Muster, Max', jahr: 2024, mannschaft: '1', brett: 2, punkte: 0.5, dwz: null, wertung: '' }
+      { id: '1', spieler: 'Muster, Max', jahr: 1998, mannschaft: '1', brett: 1, punkte: 1, gegnerDwz: null },
+      { id: '2', spieler: 'Muster, Max', jahr: 2024, mannschaft: '1', brett: 2, punkte: 0.5, gegnerDwz: null }
     ])
     expect(teamSummaryText(map.get('mustermax'))).toBe('2 Spiele 1998–2024')
   })

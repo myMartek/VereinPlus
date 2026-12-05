@@ -50,6 +50,13 @@ export interface ClubStats {
   jubilaeen: Jubilee[]
   jubilaeenNaechstesJahr: Jubilee[]
   altersstruktur: { label: string; count: number }[]
+  /** Mitgliederbestand jeweils zum Jahresende */
+  bestand: { jahr: number; count: number }[]
+  orte: { label: string; count: number }[]
+  geschlecht: { label: string; count: number }[]
+  dwzSchnitt: number | null
+  dwzAnzahl: number
+  dwzBeste: Member[]
   entwicklung: { jahr: number; zugaenge: number; abgaenge: number }[]
 }
 
@@ -126,7 +133,41 @@ export function computeStats(members: Member[], today: string): ClubStats {
     bump(m.wiederaustritt, 'abgaenge')
   }
 
+  // Mitglied am Jahresende: eingetreten und nicht (mehr) ausgetreten
+  const memberAt = (m: Member, y: number): boolean => {
+    const start = yearOf(m.eintritt)
+    if (start === null || start > y) return false
+    const end = yearOf(m.austritt)
+    if (end === null || end > y) return true
+    const restart = yearOf(m.wiedereintritt)
+    if (restart === null || restart > y) return false
+    const end2 = yearOf(m.wiederaustritt)
+    return end2 === null || end2 > y
+  }
+  const firstYear = Math.max(year - 24, Math.min(year, ...members.map((m) => yearOf(m.eintritt) ?? year)))
+  const bestand: { jahr: number; count: number }[] = []
+  for (let y = firstYear; y <= year; y++) {
+    bestand.push({ jahr: y, count: y === year ? current.length : members.filter((m) => memberAt(m, y)).length })
+  }
+
+  const countBy = (value: (m: Member) => string): { label: string; count: number }[] => {
+    const map = new Map<string, number>()
+    for (const m of current) {
+      const v = value(m)
+      if (v) map.set(v, (map.get(v) ?? 0) + 1)
+    }
+    return [...map].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count)
+  }
+  const GENDER: Record<string, string> = { maennlich: 'männlich', weiblich: 'weiblich', divers: 'divers' }
+  const rated = current.filter((m) => m.dwz !== null).sort((a, b) => b.dwz! - a.dwz!)
+
   return {
+    bestand,
+    orte: countBy((m) => m.ort.trim()),
+    geschlecht: countBy((m) => GENDER[m.geschlecht] ?? ''),
+    dwzSchnitt: avg(rated.map((m) => m.dwz!)),
+    dwzAnzahl: rated.length,
+    dwzBeste: rated.slice(0, 8),
     aktiv: members.filter((m) => m.status === 'aktiv').length,
     passiv: members.filter((m) => m.status === 'passiv').length,
     gesamt: current.length,

@@ -40,14 +40,15 @@ const COLUMNS: Column[] = [
     privat: true,
     value: (m) => [m.telefon, m.mobil].filter(Boolean).join(' · ')
   },
-  { key: 'email', label: 'E-Mail', privat: true, value: (m) => m.email },
+  // Die E-Mail-Adresse bleibt auch bei anonymen Mitgliedern in der Liste
+  { key: 'email', label: 'E-Mail', value: (m) => m.email },
   { key: 'alter', label: 'Alter', num: true, privat: true, value: (_m, x) => x.alter ?? '' },
   { key: 'jahre', label: 'Im Verein', num: true, value: (_m, x) => x.jahre ?? '' }
 ]
 
 export function Lists() {
   const { state, today, toast } = useApp()
-  const [preset, setPreset] = useState<Preset>('intern')
+  const [preset, setPreset] = useState<Preset>('weitergabe')
   const [statuses, setStatuses] = useState<Set<Status>>(new Set(['aktiv', 'passiv']))
   const [hidden, setHidden] = useState<Set<string>>(new Set())
 
@@ -73,9 +74,13 @@ export function Lists() {
     [state.members, statuses, columns, preset, team, today]
   )
 
-  const title =
-    (preset === 'intern' ? 'Interne Mitgliederliste' : 'Mitgliederliste') +
-    (state.settings.vereinsname ? ` – ${state.settings.vereinsname}` : '')
+  const heading = preset === 'intern' ? 'Interne Mitgliederliste' : 'Mitgliederliste'
+  const shown = state.members.filter((m) => statuses.has(m.status))
+  const summary = STATUS.filter((s) => statuses.has(s))
+    .map((s) => [shown.filter((m) => m.status === s).length, STATUS_LABEL[s].toLowerCase()] as const)
+    .filter(([n]) => n > 0)
+    .map(([n, label]) => `${n} ${label}`)
+    .join(' · ')
   const fileName = `${preset === 'intern' ? 'Mitgliederliste-intern' : 'Mitgliederliste'}-${today}`
 
   const toggle = <T,>(set: Set<T>, value: T): Set<T> => {
@@ -93,7 +98,11 @@ export function Lists() {
   }
 
   const exportPdf = async () => {
-    const ok = await window.api.exportPdf(`${fileName}.pdf`, true)
+    const ok = await window.api.exportPdf(
+      `${fileName}.pdf`,
+      true,
+      [state.settings.vereinsname, heading, `Stand ${formatDate(today)}`].filter(Boolean).join(' · ')
+    )
     if (ok) toast('PDF gespeichert.')
   }
 
@@ -141,38 +150,51 @@ export function Lists() {
           </div>
           {preset === 'weitergabe' && (
             <div className="muted" style={{ marginTop: 10 }}>
-              Bei anonymen Mitgliedern bleiben Geburtsdatum, Alter, Adresse, Rufnummern und E-Mail leer.
+              Bei anonymen Mitgliedern bleiben Geburtsdatum, Alter, Adresse und Rufnummern leer. Die E-Mail-Adresse
+              wird ausgegeben.
             </div>
           )}
         </div>
-        <div className="print-head">
-          <h1>{title}</h1>
-          <span>
-            Stand: {formatDate(today)} · {rows.length} Einträge
-          </span>
-        </div>
-        <table className="table">
-          <thead>
-            <tr>
-              {columns.map((c) => (
-                <th key={c.key} className={c.num ? 'num' : ''}>
-                  {c.label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.id}>
-                {r.cells.map((cell, i) => (
-                  <td key={columns[i].key} className={columns[i].num ? 'num' : ''}>
-                    {cell}
-                  </td>
+        <div className="sheet-wrap">
+          <div className="sheet">
+            <div className="sheet-head">
+              {state.logo && <img src={state.logo} alt="" />}
+              <div className="sheet-title">
+                <h1>{heading}</h1>
+                <div>{state.settings.vereinsname}</div>
+              </div>
+              <div className="sheet-meta">
+                <div>Stand {formatDate(today)}</div>
+                <div>
+                  {rows.length} Einträge{summary && ` · ${summary}`}
+                </div>
+                {preset === 'intern' && <div className="sheet-flag">Nur für den internen Gebrauch</div>}
+              </div>
+            </div>
+            <table className="sheet-table">
+              <thead>
+                <tr>
+                  {columns.map((c) => (
+                    <th key={c.key} className={c.num ? 'num' : ''}>
+                      {c.label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.id}>
+                    {r.cells.map((cell, i) => (
+                      <td key={columns[i].key} className={(columns[i].num ? 'num ' : '') + `col-${columns[i].key}`}>
+                        {cell}
+                      </td>
+                    ))}
+                  </tr>
                 ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+              </tbody>
+            </table>
+          </div>
+        </div>
         {rows.length === 0 && (
           <div className="empty no-print">
             <p>Keine Mitglieder für diese Auswahl.</p>
