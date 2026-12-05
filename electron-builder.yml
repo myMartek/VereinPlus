@@ -11,6 +11,7 @@ mac:
   category: public.app-category.productivity
   # Ohne Apple-Entwicklerzertifikat: Ad-hoc-Signatur, damit die App auf Apple Silicon startet
   identity: "-"
+  hardenedRuntime: false
   target:
     - target: dmg
   artifactName: Schachverein-Mitgliederverwaltung-${version}-mac-${arch}.${ext}
