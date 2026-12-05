@@ -14,13 +14,24 @@ import { STATUS, STATUS_LABEL, type ImportFileInfo, type Status } from '../../..
 import { Segmented, Toolbar, useApp } from '../ui'
 
 type Step = 'datei' | 'spalten' | 'vorschau' | 'fertig'
-type RowFilter = 'alle' | 'neu' | 'aenderung' | 'unveraendert' | 'fehler'
+type Kind = 'neu' | 'ergaenzung' | 'aenderung' | 'unveraendert' | 'fehler'
+type RowFilter = 'alle' | Kind
 
-const ACTION_BADGE: Record<PlanRow['action'], [string, string]> = {
+const KIND_BADGE: Record<Kind, [string, string]> = {
   neu: ['green', 'neu'],
-  aenderung: ['blue', 'Änderung'],
+  ergaenzung: ['blue', 'Ergänzung'],
+  aenderung: ['orange', 'Änderung'],
   unveraendert: ['', 'unverändert'],
   fehler: ['red', 'Fehler']
+}
+
+/**
+ * Unterscheidet bei vorhandenen Mitgliedern, ob nur bisher leere Felder gefüllt werden (Ergänzung)
+ * oder ob ein vorhandener Wert ersetzt wird (Änderung).
+ */
+function kindOf(r: PlanRow): Kind {
+  if (r.action !== 'aenderung') return r.action
+  return r.changes.some((c) => c.from !== '') ? 'aenderung' : 'ergaenzung'
 }
 
 function Steps({ step }: { step: Step }) {
@@ -113,12 +124,12 @@ export function ImportPage() {
   }
 
   const counts = useMemo(() => {
-    const c = { alle: plan.length, neu: 0, aenderung: 0, unveraendert: 0, fehler: 0 }
-    for (const r of plan) c[r.action]++
+    const c = { alle: plan.length, neu: 0, ergaenzung: 0, aenderung: 0, unveraendert: 0, fehler: 0 }
+    for (const r of plan) c[kindOf(r)]++
     return c
   }, [plan])
 
-  const visible = useMemo(() => plan.filter((r) => rowFilter === 'alle' || r.action === rowFilter), [plan, rowFilter])
+  const visible = useMemo(() => plan.filter((r) => rowFilter === 'alle' || kindOf(r) === rowFilter), [plan, rowFilter])
   const selectable = (r: PlanRow) => r.action === 'neu' || r.action === 'aenderung'
   const selectedCount = plan.filter((r) => selected.has(r.key) && selectable(r)).length
 
@@ -407,6 +418,7 @@ export function ImportPage() {
                 options={[
                   { value: 'alle', label: 'Alle', count: counts.alle },
                   { value: 'neu', label: 'Neu', count: counts.neu },
+                  { value: 'ergaenzung', label: 'Ergänzungen', count: counts.ergaenzung },
                   { value: 'aenderung', label: 'Änderungen', count: counts.aenderung },
                   { value: 'unveraendert', label: 'Unverändert', count: counts.unveraendert },
                   ...(counts.fehler ? [{ value: 'fehler' as const, label: 'Fehler', count: counts.fehler }] : [])
@@ -419,6 +431,11 @@ export function ImportPage() {
               <button className="btn small" onClick={() => toggleVisible(false)}>
                 Keine
               </button>
+            </div>
+            <div className="muted" style={{ padding: '0 20px 12px', lineHeight: 1.5 }}>
+              <span className="badge blue">Ergänzung</span> füllt nur Felder, die beim Mitglied bisher leer sind.{' '}
+              <span className="badge orange">Änderung</span> ersetzt außerdem einen vorhandenen Wert – der alte steht
+              durchgestrichen davor.
             </div>
             <table className="table">
               <thead>
@@ -433,7 +450,9 @@ export function ImportPage() {
               <tbody>
                 {visible.map((r) => {
                   const on = selected.has(r.key) && selectable(r)
-                  const [color, label] = ACTION_BADGE[r.action]
+                  const [color, label] = KIND_BADGE[kindOf(r)]
+                  const ersetzt = r.changes.filter((c) => c.from !== '')
+                  const gefuellt = r.changes.filter((c) => c.from === '')
                   return (
                     <tr key={r.key} className={on || !selectable(r) ? '' : 'off'}>
                       <td style={{ width: 36 }}>
@@ -452,14 +471,32 @@ export function ImportPage() {
                         <span className={`badge ${color}`}>{label}</span>
                       </td>
                       <td>
-                        {r.changes.map((c) => (
-                          <span className="change" key={c.field}>
-                            <span className="muted">{c.label}: </span>
-                            {c.from && <span className="old">{c.from}</span>}
-                            {c.from && ' → '}
-                            <span className={c.from ? 'new' : ''}>{c.to}</span>
-                          </span>
-                        ))}
+                        {ersetzt.length > 0 && (
+                          <div className="change-group">
+                            <span className="change-title replace">Wird ersetzt</span>
+                            {ersetzt.map((c) => (
+                              <span className="change" key={c.field}>
+                                <span className="muted">{c.label}: </span>
+                                <span className="old">{c.from}</span>
+                                {' → '}
+                                <span className="new">{c.to}</span>
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        {gefuellt.length > 0 && (
+                          <div className="change-group">
+                            <span className="change-title">
+                              {r.action === 'neu' ? 'Neues Mitglied' : 'Bisher leer, wird ergänzt'}
+                            </span>
+                            {gefuellt.map((c) => (
+                              <span className="change" key={c.field}>
+                                <span className="muted">{c.label}: </span>
+                                {c.to}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                         {r.warnings.map((w) => (
                           <div key={w} style={{ color: 'var(--orange)' }}>
                             ⚠ {w}
@@ -482,7 +519,7 @@ export function ImportPage() {
               Zurück
             </button>
             <span className="muted">
-              {selectedCount} von {counts.neu + counts.aenderung} Zeilen ausgewählt
+              {selectedCount} von {counts.neu + counts.ergaenzung + counts.aenderung} Zeilen ausgewählt
               {importTeams && ` · ${teamCount.toLocaleString('de-DE')} Einzelergebnisse`}
               {importGruendung && ' · Gründungsdatum'}
             </span>

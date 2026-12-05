@@ -938,6 +938,24 @@ body.win .dialog {
   line-height: 1.5;
 }
 
+.change-group + .change-group {
+  margin-top: 4px;
+}
+
+.change-title {
+  display: inline-block;
+  margin-right: 10px;
+  color: var(--text-2);
+  font-size: calc(var(--fs) - 2px);
+  font-weight: 650;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.change-title.replace {
+  color: var(--orange);
+}
+
 .change .old {
   color: var(--text-3);
   text-decoration: line-through;
