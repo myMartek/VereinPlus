@@ -1009,6 +1009,76 @@ tr.off td {
 
 /* ───────── Ergänzungen: Dialoge, Karten, Logo, Update ───────── */
 
+.chart {
+  position: relative;
+}
+
+.chart-tip {
+  position: absolute;
+  top: 6px;
+  z-index: 5;
+  display: grid;
+  gap: 3px;
+  min-width: 150px;
+  padding: 8px 10px;
+  border-radius: var(--radius-s);
+  background: var(--bg);
+  box-shadow: var(--shadow);
+  font-size: calc(var(--fs) - 1px);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.chart-tip b {
+  font-weight: 650;
+}
+
+.chart-tip > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chart-tip i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.chart-tip span {
+  margin-left: auto;
+  padding-left: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hover-Info für Balken: erscheint sofort, ohne die Wartezeit des System-Tooltips */
+[data-tip] {
+  position: relative;
+}
+
+[data-tip]:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% - 4px);
+  left: 50%;
+  z-index: 5;
+  transform: translateX(-50%);
+  padding: 6px 9px;
+  border-radius: var(--radius-s);
+  background: var(--bg);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-size: calc(var(--fs) - 1px);
+  font-weight: 550;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.bar-col[data-tip]:hover .bar {
+  filter: brightness(1.15);
+}
+
 .chips {
   display: flex;
   flex-wrap: wrap;

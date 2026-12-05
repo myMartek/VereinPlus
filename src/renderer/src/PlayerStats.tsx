@@ -114,6 +114,8 @@ export function PlayerStatsDialog({ name, onClose }: { name: string; onClose: ()
               <h2>Leistung je Saison</h2>
               <LineChart
                 labels={years.map((j) => String(j.jahr).slice(2))}
+                titles={years.map((j) => `Saison ${seasonLabel(j.jahr)}`)}
+                details={years.map((j) => `${fmt(j.punkte, 1)} Punkte aus ${j.spiele} Spielen · ${percent(j.score)}`)}
                 series={[
                   { label: 'Leistung', color: 'var(--accent)', values: years.map((j) => j.leistung) },
                   { label: 'Ø Gegner-DWZ', color: 'var(--text-3)', dashed: true, values: years.map((j) => j.gegnerDwz) }

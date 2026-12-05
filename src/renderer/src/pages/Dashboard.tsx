@@ -156,7 +156,11 @@ export function Dashboard() {
             <h2>Altersstruktur</h2>
             <div className="bars">
               {stats.altersstruktur.map((a) => (
-                <div className="bar-col" key={a.label}>
+                <div
+                  className="bar-col"
+                  key={a.label}
+                  data-tip={`${a.label} Jahre: ${a.count} ${a.count === 1 ? 'Mitglied' : 'Mitglieder'}`}
+                >
                   <span className="bar-value">{a.count || ''}</span>
                   <div className="bar" style={{ height: `${(a.count / maxAge) * 100}%` }} />
                   <span className="bar-label">{a.label}</span>
@@ -172,7 +176,11 @@ export function Dashboard() {
               <>
                 <div className="bars">
                   {stats.entwicklung.map((e) => (
-                    <div className="bar-col" key={e.jahr} title={`${e.jahr}: +${e.zugaenge} / −${e.abgaenge}`}>
+                    <div
+                      className="bar-col"
+                      key={e.jahr}
+                      data-tip={`${e.jahr}: ${e.zugaenge} ${e.zugaenge === 1 ? 'Zugang' : 'Zugänge'}, ${e.abgaenge} ${e.abgaenge === 1 ? 'Abgang' : 'Abgänge'}`}
+                    >
                       <div className="pair">
                         <div className="bar" style={{ height: `${(e.zugaenge / maxFlow) * 100}%` }} />
                         <div className="bar out" style={{ height: `${(e.abgaenge / maxFlow) * 100}%` }} />
@@ -201,6 +209,7 @@ export function Dashboard() {
             <h2>Mitgliederbestand zum Jahresende</h2>
             <LineChart
               labels={stats.bestand.map((b) => String(b.jahr).slice(2))}
+              titles={stats.bestand.map((b) => (b.jahr === year ? `Heute (${b.jahr})` : `Ende ${b.jahr}`))}
               series={[{ label: 'Mitglieder', color: 'var(--accent)', values: stats.bestand.map((b) => b.count) }]}
               height={150}
             />

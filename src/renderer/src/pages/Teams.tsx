@@ -438,6 +438,7 @@ export function Teams() {
     const names = [...new Set(seasons.map((s) => s.mannschaft))].sort((a, b) => a.localeCompare(b, 'de', { numeric: true }))
     return {
       labels: chartYears.map((y) => String(y).slice(2)),
+      titles: chartYears.map((y) => `Saison ${seasonLabel(y)}`),
       series: names.slice(0, 4).map((name, i) => ({
         label: `${name}. Mannschaft`,
         color: TEAM_COLORS[i],
@@ -671,7 +672,7 @@ export function Teams() {
           <div className="grid">
             <div className="card">
               <h2>Leistung der Mannschaften je Saison</h2>
-              <LineChart labels={chart.labels} series={chart.series} height={190} />
+              <LineChart labels={chart.labels} titles={chart.titles} series={chart.series} height={190} />
             </div>
             <div className="card flush">
               <h2>Bilanz je Saison</h2>
