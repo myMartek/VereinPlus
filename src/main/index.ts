@@ -2,13 +2,14 @@ import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell, systemPreferen
 import fs from 'node:fs'
 import path from 'node:path'
 import { mergeFunktionen } from '../shared/fields'
-import { applyLineup, newResults } from '../shared/teamstats'
+import { applyLineup, newResults, normalizeTeam } from '../shared/teamstats'
 import type {
   AppState,
   ExportSheet,
   ImportApply,
   LineupEntry,
   Member,
+  OnlineApply,
   ResultsApply,
   Settings,
   TeamResult
@@ -22,6 +23,7 @@ import {
   resultsFileInfo,
   writeTable
 } from './files'
+import { fetchOnlineResults } from './nuligaService'
 import { Store } from './store'
 import { checkForUpdate, installUpdate } from './updater'
 
@@ -219,6 +221,23 @@ function registerIpc(): void {
   })
   handle('removeLogo', () => {
     store.removeLogo()
+    return state()
+  })
+
+  handle('fetchOnlineResults', (jahr: number) =>
+    fetchOnlineResults(store, jahr, (done, total) => win?.webContents.send('online-progress', done, total))
+  )
+  handle('applyOnlineResults', (data: OnlineApply) => {
+    const clean = ({ id, spieler, jahr, mannschaft, brett, punkte, gegnerDwz }: TeamResult): TeamResult => ({
+      id,
+      spieler: String(spieler).trim(),
+      jahr,
+      mannschaft: normalizeTeam(mannschaft),
+      brett,
+      punkte,
+      gegnerDwz
+    })
+    store.mergeTeamResults(data.add.map(clean), data.replace.map(clean))
     return state()
   })
 

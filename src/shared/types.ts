@@ -290,6 +290,53 @@ export interface UpdateInfo {
   installable: boolean
 }
 
+/** Einzelergebnis aus dem Ergebnisdienst des Verbands, das zur Prüfung angeboten wird */
+export interface OnlineResult {
+  /** Ergebnis in der Form der App, noch ohne id */
+  result: TeamResult
+  /** Name des Gegners, nur zur Anzeige */
+  gegner: string
+  /** 'abweichend': in der App steht vermutlich dieselbe Partie mit anderem Brett, Ergebnis oder anderer Gegner-DWZ */
+  status: 'neu' | 'vorhanden' | 'abweichend'
+  /** Bei 'abweichend' der Eintrag in der App */
+  vorhanden?: TeamResult
+}
+
+export interface OnlineMeeting {
+  id: string
+  /** ISO-Datum */
+  datum: string
+  liga: string
+  heim: string
+  gast: string
+  /** Brettpunkte, z. B. "4,5:3,5" */
+  ergebnis: string
+  /** Spielbericht vom Staffelleiter bestätigt */
+  genehmigt: boolean
+  /** Kampflose Partien der eigenen Mannschaft; sie werden nicht übernommen */
+  kampflos: number
+  url: string
+  results: OnlineResult[]
+}
+
+export interface OnlineResults {
+  ok: boolean
+  error?: string
+  /** Name des Verbands, dessen Ergebnisdienst gelesen wurde */
+  quelle: string
+  verein: string
+  /** Startjahr der Saison */
+  jahr: number
+  meetings: OnlineMeeting[]
+}
+
+export interface OnlineApply {
+  /** Neue Ergebnisse */
+  add: TeamResult[]
+  /** Korrigierte Ergebnisse; die id nennt den Eintrag, der ersetzt wird */
+  replace: TeamResult[]
+}
+
 export interface Api {
   getState(): Promise<AppState>
   saveMember(m: Member): Promise<AppState>
@@ -303,6 +350,9 @@ export interface Api {
   openResultsFile(): Promise<ResultsFileInfo | null>
   applyResults(data: ResultsApply): Promise<AppState>
   setLineup(entries: LineupEntry[]): Promise<AppState>
+  fetchOnlineResults(jahr: number): Promise<OnlineResults>
+  applyOnlineResults(data: OnlineApply): Promise<AppState>
+  onOnlineProgress(cb: (done: number, total: number) => void): () => void
   pickLogo(): Promise<AppState | null>
   removeLogo(): Promise<AppState>
   dwzUpdate(): Promise<{ state: AppState; result: DwzUpdateResult }>

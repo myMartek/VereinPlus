@@ -160,6 +160,16 @@ export class Store {
     this.saveTeamResults()
   }
 
+  /** Übernimmt geprüfte Ergebnisse in einem Schritt: neue anhängen, korrigierte anhand der id ersetzen. */
+  mergeTeamResults(add: TeamResult[], replace: TeamResult[]): void {
+    const byId = new Map(replace.filter((r) => r.id).map((r) => [r.id, r]))
+    this.teamResults = [
+      ...this.teamResults.map((r) => byId.get(r.id) ?? r),
+      ...add.map((r) => ({ ...r, id: randomUUID() }))
+    ]
+    this.saveTeamResults()
+  }
+
   upsertTeamResult(input: TeamResult): void {
     if (!input.id) this.teamResults.push({ ...input, id: randomUUID() })
     else this.teamResults = this.teamResults.map((r) => (r.id === input.id ? input : r))

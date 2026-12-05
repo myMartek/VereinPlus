@@ -19,6 +19,8 @@ const channels = [
   'openResultsFile',
   'applyResults',
   'setLineup',
+  'fetchOnlineResults',
+  'applyOnlineResults',
   'pickLogo',
   'removeLogo',
   'checkForUpdate',
@@ -46,6 +48,12 @@ api.onUpdateProgress = (cb: (percent: number) => void) => {
   const listener = (_e: unknown, percent: number) => cb(percent)
   ipcRenderer.on('update-progress', listener)
   return () => ipcRenderer.removeListener('update-progress', listener)
+}
+
+api.onOnlineProgress = (cb: (done: number, total: number) => void) => {
+  const listener = (_e: unknown, done: number, total: number) => cb(done, total)
+  ipcRenderer.on('online-progress', listener)
+  return () => ipcRenderer.removeListener('online-progress', listener)
 }
 
 contextBridge.exposeInMainWorld('api', api)

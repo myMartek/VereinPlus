@@ -15,7 +15,9 @@ Alle Daten bleiben lokal auf dem eigenen Rechner; es gibt keinen Server und kein
 - **Mannschaftskämpfe**: Einzelergebnisse mit DWZ des Gegners, aktuelle Aufstellung (festgelegt oder aus den
   Ergebnissen einer Saison abgeleitet), Saison- und ewige Rangliste,
   Bilanz je Mannschaft und eine Statistik je Spieler (Quote, Gegnerschnitt, Leistung je Saison, Brett und
-  Mannschaft). Ergebnisse und Aufstellung lassen sich aus Excel oder CSV übernehmen.
+  Mannschaft). Ergebnisse und Aufstellung lassen sich aus Excel oder CSV übernehmen. Für Vereine in Hessen ruft die
+  App neue Einzelergebnisse auf Knopfdruck aus dem Ergebnisdienst des Verbands (nuLiga) ab und legt sie zur
+  Prüfung vor; gespeichert wird erst nach der Bestätigung.
 - **Listen & Druck**: interne Liste und Liste zur Weitergabe (Kontaktdaten anonymer Mitglieder bleiben leer),
   als PDF, Excel, CSV oder direkt auf den Drucker – auf Wunsch mit dem eigenen Vereinslogo.
 - **Import** aus Excel und CSV, zum Beispiel aus einer bisherigen Excel-Mitgliederliste oder dem Export der

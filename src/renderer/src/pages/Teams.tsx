@@ -14,6 +14,7 @@ import {
 } from '../../../shared/teamstats'
 import type { ResultsFileInfo, TeamResult } from '../../../shared/types'
 import { LineChart } from '../charts'
+import { OnlineResultsDialog, onlineSource } from '../OnlineResults'
 import { percent } from '../PlayerStats'
 import { Icon, Modal, Segmented, Toolbar, dwzText, fmt, useApp } from '../ui'
 
@@ -369,6 +370,8 @@ export function Teams() {
   const [limit, setLimit] = useState(PAGE_SIZE)
   const [editing, setEditing] = useState<TeamResult | null>(null)
   const [importing, setImporting] = useState<ResultsFileInfo | null>(null)
+  const [online, setOnline] = useState(false)
+  const verband = onlineSource(state)
   const currentYear = Number(today.slice(0, 4))
 
   const latest = useMemo(() => latestSeason(state.teamResults), [state.teamResults])
@@ -463,6 +466,16 @@ export function Teams() {
           ]}
         />
         <div className="spacer" />
+        {verband && (
+          <button
+            className="btn"
+            title={`Neue Ergebnisse beim ${verband.name} abrufen und prüfen`}
+            onClick={() => setOnline(true)}
+          >
+            <Icon name="refresh" size={14} />
+            Abrufen…
+          </button>
+        )}
         <button className="btn" onClick={startImport}>
           <Icon name="import" size={14} />
           Importieren…
@@ -750,6 +763,7 @@ export function Teams() {
       </div>
       {editing && <ResultDialog result={editing} onClose={() => setEditing(null)} />}
       {importing && <ImportDialog info={importing} onClose={() => setImporting(null)} />}
+      {online && <OnlineResultsDialog onClose={() => setOnline(false)} />}
     </>
   )
 }

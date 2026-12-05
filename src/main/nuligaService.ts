@@ -1,0 +1,55 @@
+import { app, net } from 'electron'
+import { displayName } from '../shared/fields'
+import { loadOnlineResults, type NuligaRequest } from '../shared/nuliga'
+import type { OnlineResults } from '../shared/types'
+import type { Store } from './store'
+
+async function fetchPage({ url, form }: NuligaRequest): Promise<string> {
+  const response = await net.fetch(url, {
+    method: form ? 'POST' : 'GET',
+    headers: {
+      'User-Agent': `Mozilla/5.0 Mitgliederverwaltung/${app.getVersion()}`,
+      ...(form ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {})
+    },
+    body: form ? new URLSearchParams(form).toString() : undefined,
+    signal: AbortSignal.timeout(20_000)
+  })
+  if (!response.ok) throw new Error(`Der Ergebnisdienst antwortet mit Status ${response.status}`)
+  return response.text()
+}
+
+/**
+ * Liest die Spielberichte einer Saison aus dem Ergebnisdienst des Verbands und stellt sie den Ergebnissen
+ * in der App gegenüber. Gespeichert wird hier nichts; übernommen wird erst nach der Prüfung im Dialog.
+ */
+export async function fetchOnlineResults(
+  store: Store,
+  jahr: number,
+  onProgress: (done: number, total: number) => void
+): Promise<OnlineResults> {
+  const { zps, lv } = store.settings
+  try {
+    return await loadOnlineResults({
+      zps,
+      lv,
+      jahr,
+      existing: store.teamResults,
+      // Die Schreibweise der Mitgliederliste hat Vorrang vor der aus älteren Ergebnissen
+      knownNames: [...store.teamResults.map((r) => r.spieler), ...store.members.map(displayName)],
+      fetchPage,
+      onProgress
+    })
+  } catch (e) {
+    const timeout = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')
+    return {
+      ok: false,
+      error: timeout
+        ? 'Der Ergebnisdienst hat nicht rechtzeitig geantwortet.'
+        : `Der Ergebnisdienst ist nicht erreichbar: ${e instanceof Error ? e.message : String(e)}`,
+      quelle: '',
+      verein: '',
+      jahr,
+      meetings: []
+    }
+  }
+}

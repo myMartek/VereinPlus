@@ -1,0 +1,358 @@
+import { matchResults, normalizeTeam, playerKey } from './teamstats'
+import type { OnlineMeeting, OnlineResult, OnlineResults, TeamResult } from './types'
+
+/**
+ * Ergebnisdienst der Landesverbände, die ihren Ligabetrieb über nuLiga führen.
+ * Gelesen werden die öffentlichen Seiten; eine offene Schnittstelle gibt es nicht.
+ */
+export const NULIGA_FEDERATIONS: Record<string, { origin: string; federation: string; name: string }> = {
+  '5': { origin: 'https://hsv-schach.liga.nu', federation: 'LV5 Hessen', name: 'Hessischer Schachverband' }
+}
+
+const APP = '/cgi-bin/WebObjects/nuLigaSCHACHDE.woa/wa'
+
+const ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+  frac12: '½',
+  auml: 'ä',
+  ouml: 'ö',
+  uuml: 'ü',
+  Auml: 'Ä',
+  Ouml: 'Ö',
+  Uuml: 'Ü',
+  szlig: 'ß'
+}
+
+export function decodeHtml(text: string): string {
+  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z0-9]+);/gi, (all, code: string) => {
+    if (code[0] !== '#') return ENTITIES[code] ?? all
+    const n = code[1].toLowerCase() === 'x' ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10)
+    return n === 160 ? ' ' : String.fromCodePoint(n)
+  })
+}
+
+function plain(html: string): string {
+  return decodeHtml(html.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, '').replace(/<[^>]+>/g, ' '))
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+interface Row {
+  cells: string[]
+  html: string
+}
+
+/**
+ * Tabellenzeilen einer Seite. Geteilt wird an jedem öffnenden <tr>, damit eine äußere Layout-Tabelle
+ * die Zeilen der inneren Tabelle nicht verschluckt.
+ */
+function tableRows(html: string): Row[] {
+  return html
+    .split(/<tr\b[^>]*>/i)
+    .slice(1)
+    .map((part) => {
+      const row = part.split(/<\/tr>/i)[0]
+      return { html: row, cells: [...row.matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map((m) => plain(m[1])) }
+    })
+}
+
+function isoDate(text: string): string {
+  const m = /(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(text)
+  return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : ''
+}
+
+/** Startjahr der Saison, in die ein Tag fällt; die Saison läuft von Juli bis Juni. */
+export function seasonOf(date: Date): number {
+  return date.getMonth() >= 6 ? date.getFullYear() : date.getFullYear() - 1
+}
+
+export interface NuligaClub {
+  id: string
+  name: string
+}
+
+/** Vereinsseite: liefert die interne Vereinsnummer, wenn die Seite wirklich zur ZPS gehört. */
+export function parseClub(html: string, zps: string): NuligaClub | null {
+  const number = /VNr\.:\s*([0-9A-Za-z]+)/.exec(plain(html))?.[1] ?? ''
+  const id = /clubMeetings\?club=(\d+)/.exec(html)?.[1]
+  if (!id || number.toLowerCase() !== zps.trim().toLowerCase()) return null
+  const heading = /<h1\b[^>]*>([\s\S]*?)<\/h1>/i.exec(html)?.[1] ?? ''
+  // Die Überschrift nennt erst den Verband, dann den Verein
+  const lines = heading
+    .split(/<br\s*\/?>/i)
+    .map(plain)
+    .filter(Boolean)
+  return { id, name: lines[lines.length - 1] ?? '' }
+}
+
+export interface NuligaMeeting {
+  id: string
+  championship: string
+  group: string
+  datum: string
+  liga: string
+  heim: string
+  gast: string
+  ergebnis: string
+  /** Interne Nummer des Heimvereins, soweit die Seite sie nennt */
+  heimClub: string
+  /** Pfad des Spielberichts */
+  path: string
+}
+
+/** Begegnungen eines Vereins in einem Zeitraum; nur solche, zu denen es einen Spielbericht gibt. */
+export function parseMeetings(html: string): NuligaMeeting[] {
+  const rows = tableRows(html)
+  const head = rows.findIndex((r) => r.cells.includes('Heimmannschaft') && r.cells.includes('Gastmannschaft'))
+  if (head === -1) return []
+  const col = (name: string) => rows[head].cells.indexOf(name)
+  const [cDatum, cLiga, cHeim, cGast, cErgebnis] = ['Datum', 'Liga', 'Heimmannschaft', 'Gastmannschaft', 'Brettpunkte'].map(col)
+  const meetings: NuligaMeeting[] = []
+  let datum = ''
+  for (const row of rows.slice(head + 1)) {
+    // Mehrere Begegnungen am selben Tag nennen das Datum nur in der ersten Zeile
+    datum = isoDate(row.cells[cDatum] ?? '') || datum
+    const link = /href="([^"]*clubMeetingReport\?[^"]*)"/i.exec(row.html)
+    if (!link) continue
+    const path = decodeHtml(link[1])
+    const params = new URLSearchParams(path.slice(path.indexOf('?') + 1))
+    const id = params.get('meeting')
+    if (!id) continue
+    meetings.push({
+      id,
+      championship: params.get('championship') ?? '',
+      group: params.get('group') ?? '',
+      datum,
+      liga: row.cells[cLiga] ?? '',
+      heim: row.cells[cHeim] ?? '',
+      gast: row.cells[cGast] ?? '',
+      ergebnis: (row.cells[cErgebnis] ?? '').replace(/\s+/g, ''),
+      heimClub: /clubInfoDisplay\?club=(\d+)/.exec(row.html)?.[1] ?? '',
+      path
+    })
+  }
+  return meetings
+}
+
+export interface NuligaSide {
+  /** Leer, wenn das Brett nicht besetzt war */
+  name: string
+  dwz: number | null
+}
+
+export interface NuligaBoard {
+  brett: number
+  heim: NuligaSide
+  gast: NuligaSide
+  ergebnis: string
+}
+
+export interface NuligaReport {
+  heim: string
+  gast: string
+  bretter: NuligaBoard[]
+  genehmigt: boolean
+}
+
+function side(name: string, dwz: string): NuligaSide {
+  const absent = !name || /nicht anwesend/i.test(name)
+  // Vorn steht die DWZ zur Aufstellung, in Klammern die heutige; gewertet wird mit der vorderen
+  const rating = /^\d{3,4}\b/.exec(dwz)?.[0]
+  return { name: absent ? '' : name, dwz: !absent && rating ? Number(rating) : null }
+}
+
+export function parseReport(html: string): NuligaReport | null {
+  const rows = tableRows(html)
+  const head = rows.findIndex((r) => r.cells[0] === 'Brett' && r.cells.length >= 3)
+  if (head === -1) return null
+  const bretter: NuligaBoard[] = []
+  for (const { cells } of rows.slice(head + 1)) {
+    if (cells.length < 6 || !/^\d+$/.test(cells[0])) continue
+    bretter.push({
+      brett: Number(cells[0]),
+      heim: side(cells[1], cells[2]),
+      gast: side(cells[3], cells[4]),
+      ergebnis: cells[5].replace(/\s+/g, '')
+    })
+  }
+  return {
+    heim: rows[head].cells[1] ?? '',
+    gast: rows[head].cells[2] ?? '',
+    bretter,
+    genehmigt: /Spielbericht durch \S+ genehmigt/i.test(plain(html))
+  }
+}
+
+const POINTS: Record<string, number> = { '1': 1, '0': 0, '½': 0.5, '0,5': 0.5, '0.5': 0.5, '1/2': 0.5 }
+
+/** Punkte beider Seiten, 'kampflos' bei einer Partie ohne Spiel, null solange kein Ergebnis eingetragen ist. */
+export function boardPoints(ergebnis: string): { heim: number; gast: number } | 'kampflos' | null {
+  const parts = ergebnis.split(':')
+  if (parts.length !== 2) return null
+  if (parts.some((p) => p === '+' || p === '-')) return 'kampflos'
+  const [heim, gast] = parts.map((p) => POINTS[p])
+  return heim === undefined || gast === undefined ? null : { heim, gast }
+}
+
+function ownTeam(team: string, club: string): boolean {
+  return team === club || team.startsWith(club + ' ')
+}
+
+/** Mannschaft wie in der App geführt: "SC Musterstadt 2" wird zu "2", Jugend und Senioren bekommen einen Zusatz. */
+export function teamLabel(team: string, club: string, championship: string): string {
+  const rest = ownTeam(team, club) ? team.slice(club.length).trim() : team
+  const nr = normalizeTeam(rest) || '1'
+  const kind = /jugend/i.test(championship) ? 'Jugend' : /senior/i.test(championship) ? 'Senioren' : ''
+  return kind ? `${kind} ${nr}` : nr
+}
+
+export type RawOnlineResult = Omit<OnlineResult, 'status' | 'vorhanden'>
+
+/**
+ * Einzelergebnisse der eigenen Mannschaft aus einem Spielbericht. Kampflose Partien werden nur gezählt,
+ * weil sie in der Statistik nicht als gespielte Partie geführt werden.
+ */
+export function ownResults(
+  meeting: NuligaMeeting,
+  report: NuligaReport,
+  club: NuligaClub,
+  jahr: number,
+  spelling: (name: string) => string = (name) => name
+): { results: RawOnlineResult[]; kampflos: number } {
+  const heimOwn = meeting.heimClub ? meeting.heimClub === club.id : ownTeam(report.heim, club.name)
+  // Die Begegnung steht in der Liste des Vereins, also gehört mindestens eine Seite dazu
+  const gastOwn = ownTeam(report.gast, club.name) || !heimOwn
+  const sides = [
+    ...(heimOwn ? [{ me: 'heim', opp: 'gast', team: report.heim } as const] : []),
+    ...(gastOwn ? [{ me: 'gast', opp: 'heim', team: report.gast } as const] : [])
+  ]
+  const results: RawOnlineResult[] = []
+  let kampflos = 0
+  for (const board of report.bretter) {
+    const points = boardPoints(board.ergebnis)
+    if (points === null) continue
+    for (const s of sides) {
+      if (points === 'kampflos') {
+        kampflos++
+        continue
+      }
+      if (!board[s.me].name) continue
+      results.push({
+        gegner: board[s.opp].name,
+        result: {
+          id: '',
+          spieler: spelling(board[s.me].name),
+          jahr,
+          mannschaft: teamLabel(s.team, club.name, meeting.championship),
+          brett: board.brett,
+          punkte: points[s.me],
+          gegnerDwz: board[s.opp].dwz
+        }
+      })
+    }
+  }
+  return { results, kampflos }
+}
+
+export interface NuligaRequest {
+  url: string
+  /** Formularfelder; ist der Wert gesetzt, wird die Seite per POST abgerufen */
+  form?: Record<string, string>
+}
+
+export interface LoadOptions {
+  zps: string
+  lv: string
+  /** Startjahr der Saison */
+  jahr: number
+  existing: TeamResult[]
+  /** Schreibweisen, die in der App schon vorkommen (Mitglieder und bisherige Ergebnisse) */
+  knownNames: string[]
+  fetchPage: (request: NuligaRequest) => Promise<string>
+  onProgress?: (done: number, total: number) => void
+  /** Pause zwischen zwei Abrufen in Millisekunden, um den Server zu schonen */
+  pause?: number
+}
+
+/** Ruft alle Spielberichte einer Saison ab und stellt sie den vorhandenen Ergebnissen gegenüber. Speichert nichts. */
+export async function loadOnlineResults(options: LoadOptions): Promise<OnlineResults> {
+  const { zps, jahr } = options
+  const lv = (options.lv || zps.slice(0, 1)).toUpperCase()
+  const fed = NULIGA_FEDERATIONS[lv]
+  const base: OnlineResults = { ok: false, quelle: fed?.name ?? '', verein: '', jahr, meetings: [] }
+  if (!zps) return { ...base, error: 'Bitte zuerst die Vereinsnummer in den Einstellungen eintragen.' }
+  if (!fed) return { ...base, error: `Für den Landesverband „${lv}“ ist kein Ergebnisdienst hinterlegt.` }
+  const url = (page: string) => `${fed.origin}${APP}/${page}`
+  const wait = () => new Promise((resolve) => setTimeout(resolve, options.pause ?? 250))
+
+  const club = parseClub(
+    await options.fetchPage({
+      url: url('clubSearch'),
+      form: { federations: fed.federation, federation: fed.federation, searchFor: zps }
+    }),
+    zps
+  )
+  if (!club) return { ...base, error: `Der Verein ${zps} wurde beim ${fed.name} nicht gefunden.` }
+  base.verein = club.name
+
+  await wait()
+  const list = parseMeetings(
+    await options.fetchPage({
+      url: url('clubMeetings'),
+      form: {
+        searchType: '1',
+        searchTimeRangeFrom: `01.07.${jahr}`,
+        searchTimeRangeTo: `30.06.${jahr + 1}`,
+        selectedTeamId: 'WONoSelectionString',
+        club: club.id,
+        searchMeetings: 'Suchen'
+      }
+    })
+  ).sort((a, b) => a.datum.localeCompare(b.datum))
+
+  const known = new Map(options.knownNames.map((name) => [playerKey(name), name]))
+  const spelling = (name: string) => known.get(playerKey(name)) ?? name
+  const meetings: (OnlineMeeting & { raw: RawOnlineResult[] })[] = []
+  options.onProgress?.(0, list.length)
+  for (const [i, meeting] of list.entries()) {
+    await wait()
+    const report = parseReport(await options.fetchPage({ url: fed.origin + meeting.path }))
+    options.onProgress?.(i + 1, list.length)
+    if (!report) continue
+    const { results, kampflos } = ownResults(meeting, report, club, jahr, spelling)
+    meetings.push({
+      id: meeting.id,
+      datum: meeting.datum,
+      liga: meeting.liga,
+      heim: report.heim || meeting.heim,
+      gast: report.gast || meeting.gast,
+      ergebnis: meeting.ergebnis,
+      genehmigt: report.genehmigt,
+      kampflos,
+      url: fed.origin + meeting.path,
+      results: [],
+      raw: results
+    })
+  }
+
+  // Über alle Begegnungen gemeinsam abgleichen, damit jedes vorhandene Ergebnis nur einmal zählt
+  const all = meetings.flatMap((m) => m.raw)
+  const matches = matchResults(
+    options.existing,
+    all.map((r) => r.result)
+  )
+  let next = 0
+  return {
+    ...base,
+    ok: true,
+    meetings: meetings.map(({ raw, ...meeting }) => ({
+      ...meeting,
+      results: raw.map((r) => ({ ...r, ...matches[next++] }))
+    }))
+  }
+}

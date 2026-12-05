@@ -306,6 +306,57 @@ export function newResults(existing: TeamResult[], incoming: TeamResult[]): Team
   return fresh
 }
 
+export interface ResultMatch {
+  status: 'neu' | 'vorhanden' | 'abweichend'
+  /** Bei 'abweichend' der vorhandene Eintrag, der vermutlich dieselbe Partie meint */
+  vorhanden?: TeamResult
+}
+
+/**
+ * Stellt abgerufene Ergebnisse den vorhandenen gegenüber. Was genau so schon da ist, gilt als vorhanden.
+ * Bleibt für denselben Spieler in derselben Saison und Mannschaft ein Eintrag übrig, der in Brett, Ergebnis
+ * oder Gegner-DWZ übereinstimmt, ist es vermutlich dieselbe Partie mit einem Tippfehler: abweichend.
+ */
+export function matchResults(existing: TeamResult[], incoming: TeamResult[]): ResultMatch[] {
+  const exact = new Map<string, TeamResult[]>()
+  for (const r of existing) {
+    const list = exact.get(resultKey(r))
+    if (list) list.push(r)
+    else exact.set(resultKey(r), [r])
+  }
+  const matches: (ResultMatch | null)[] = incoming.map((r) =>
+    exact.get(resultKey(r))?.pop() ? { status: 'vorhanden' } : null
+  )
+  const group = (r: TeamResult) => [playerKey(r.spieler), r.jahr, r.mannschaft].join('|')
+  const left = new Map<string, TeamResult[]>()
+  for (const list of exact.values()) {
+    for (const r of list) {
+      const rest = left.get(group(r))
+      if (rest) rest.push(r)
+      else left.set(group(r), [r])
+    }
+  }
+  const pairs: { i: number; old: TeamResult; score: number }[] = []
+  incoming.forEach((r, i) => {
+    if (matches[i]) return
+    for (const old of left.get(group(r)) ?? []) {
+      const score =
+        (old.brett === r.brett ? 1 : 0) +
+        (old.punkte === r.punkte ? 1 : 0) +
+        (old.gegnerDwz !== null && old.gegnerDwz === r.gegnerDwz ? 2 : 0)
+      if (score > 0) pairs.push({ i, old, score })
+    }
+  })
+  // Die ähnlichsten Paare zuerst, jeder vorhandene Eintrag wird nur einmal vergeben
+  const taken = new Set<TeamResult>()
+  for (const pair of pairs.sort((a, b) => b.score - a.score)) {
+    if (matches[pair.i] || taken.has(pair.old)) continue
+    taken.add(pair.old)
+    matches[pair.i] = { status: 'abweichend', vorhanden: pair.old }
+  }
+  return matches.map((m) => m ?? { status: 'neu' })
+}
+
 /** Überträgt eine importierte Aufstellung auf die Mitglieder; gibt nur geänderte Mitglieder zurück. */
 export function applyLineup(members: Member[], entries: LineupEntry[]): Member[] {
   const byName = new Map(entries.map((e) => [normalize(e.nachname) + '|' + normalize(e.vorname), e]))
