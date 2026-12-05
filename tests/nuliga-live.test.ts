@@ -1,6 +1,6 @@
 /**
  * Prüft den Abruf gegen den echten Ergebnisdienst, ohne dass Vereinsdaten ins Repository gelangen:
- *   MV_NULIGA_ZPS=56022 MV_NULIGA_JAHR=2026 MV_NULIGA_DATEN=/pfad/mannschaftskaempfe.json npx vitest run tests/nuliga-live
+ *   MV_NULIGA_ZPS=<Vereinsnummer> MV_NULIGA_JAHR=2026 MV_NULIGA_DATEN=/pfad/mannschaftskaempfe.json npx vitest run tests/nuliga-live
  * Ausgegeben werden nur Zählwerte, keine Personendaten.
  */
 import fs from 'node:fs'
