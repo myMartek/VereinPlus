@@ -1,5 +1,5 @@
 import { parseDate } from './dates'
-import { FIELDS, FIELD_BY_KEY, normalize, type ImportField } from './fields'
+import { FIELDS, FIELD_BY_KEY, normalize, parseFunktionen, type ImportField } from './fields'
 import { STATUS, emptyMember, type Member, type Status } from './types'
 
 export interface ImportColumn {
@@ -110,6 +110,7 @@ export function convertValue(field: ImportField, raw: unknown): string | boolean
   }
   if (field === 'plz' && /^\d{4}$/.test(text)) return '0' + text
   if (field === 'email') return text.replace(/\s/g, '')
+  if (field === 'funktion') return parseFunktionen(raw instanceof Date ? '' : raw)
   return text
 }
 

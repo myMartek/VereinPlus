@@ -104,3 +104,35 @@ describe('Funktionen', () => {
     ])
   })
 })
+
+describe('Funktionen beim Import', () => {
+  it('liest mehrere Funktionen aus einer Zelle', async () => {
+    const { parseFunktionen } = await import('../src/shared/fields')
+    expect(parseFunktionen('2. Vorsitzender, Jugendleiter')).toBe('2. Vorsitzender, Jugendleiter')
+    expect(parseFunktionen('Spielleiter/Mitglieder-verwaltung')).toBe('Spielleiter, Mitgliederverwaltung')
+    expect(parseFunktionen('Kassenwart;Pressewart\nMaterialwart')).toBe('Kassenwart, Pressewart, Materialwart')
+    expect(parseFunktionen('Mannschafts-\nführer')).toBe('Mannschaftsführer')
+    // was keine Aufzählung ist, bleibt zusammen
+    expect(parseFunktionen('Mannschaftsführer  - 3. Mannschaft')).toBe('Mannschaftsführer - 3. Mannschaft')
+    expect(parseFunktionen('Kassenwart/in')).toBe('Kassenwart/in')
+    expect(parseFunktionen('Presse- und Öffentlichkeitsarbeit')).toBe('Presse- und Öffentlichkeitsarbeit')
+    expect(parseFunktionen('')).toBe('')
+  })
+
+  it('zeigt getrennte Funktionen in der Vorschau und nimmt sie in die Auswahl', async () => {
+    const { mergeFunktionen } = await import('../src/shared/fields')
+    const rows: unknown[][] = [
+      ['Nachname', 'Vorname', 'Funktion'],
+      ['Muster', 'Max', 'Spielleiter/Mitglieder-verwaltung'],
+      ['Neu', 'Nora', '2. Vorsitzender, Jugendleiter']
+    ]
+    const plan = buildPlan(analyzeTable(rows), [], 'ueberschreiben')
+    expect(plan.map((r) => r.values.funktion)).toEqual(['Spielleiter, Mitgliederverwaltung', '2. Vorsitzender, Jugendleiter'])
+    expect(mergeFunktionen(['Spielleiter'], plan.map((r) => String(r.values.funktion)))).toEqual([
+      'Spielleiter',
+      'Mitgliederverwaltung',
+      '2. Vorsitzender',
+      'Jugendleiter'
+    ])
+  })
+})

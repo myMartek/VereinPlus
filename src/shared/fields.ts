@@ -174,6 +174,35 @@ export function joinFunktionen(list: string[]): string {
   return splitFunktionen(list.join(',')).join(', ')
 }
 
+const letters = (s: string) => s.replace(/[^A-Za-zÄÖÜäöüß]/g, '').length
+
+/**
+ * Liest Funktionen aus einer Importzelle. Mehrere Funktionen dürfen durch Komma, Semikolon,
+ * Schrägstrich oder Zeilenumbruch getrennt sein; Trennstriche mitten im Wort (aus schmalen
+ * Tabellenspalten) werden entfernt.
+ */
+export function parseFunktionen(raw: unknown): string {
+  const text = String(raw ?? '')
+    .replace(/-[ \t]*\r?\n\s*/g, '')
+    .replace(/([a-zäöüß])-([a-zäöüß])/g, '$1$2')
+    .replace(/[\r\n;]+/g, ',')
+  const parts: string[] = []
+  for (const piece of text.split(',')) {
+    const sub = piece.split('/')
+    let current = sub[0]
+    for (const next of sub.slice(1)) {
+      // "Kassenwart/in" bleibt zusammen, "Spielleiter/Pressewart" sind zwei Funktionen
+      if (letters(next) < 4 || letters(current) < 4) current += '/' + next
+      else {
+        parts.push(current)
+        current = next
+      }
+    }
+    parts.push(current)
+  }
+  return joinFunktionen(parts)
+}
+
 /** Ergänzt die Auswahlliste um neue Funktionen; vorhandene Schreibweisen bleiben erhalten. */
 export function mergeFunktionen(list: string[], values: string[]): string[] {
   const known = new Set(list.map((f) => normalize(f)))
