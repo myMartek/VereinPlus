@@ -23,7 +23,7 @@ import {
   resultsFileInfo,
   writeTable
 } from './files'
-import { fetchOnlineResults } from './nuligaService'
+import { fetchMatchReport, fetchOnlineResults, fetchSchedule } from './nuligaService'
 import { Store } from './store'
 import { checkForUpdate, installUpdate } from './updater'
 
@@ -49,6 +49,7 @@ function state(): AppState {
     teamResults: store.teamResults,
     settings: store.settings,
     dwz: store.dwz,
+    schedule: store.schedule,
     dataDir: store.dataDir,
     logo: store.logoDataUrl(),
     platform: process.platform,
@@ -209,6 +210,15 @@ function registerIpc(): void {
     }
     return state()
   })
+
+  handle('updateSchedule', async () => {
+    const schedule = await fetchSchedule(store)
+    // Ein fehlgeschlagener Abruf überschreibt den letzten guten Stand nicht
+    if (!schedule.ok) throw new Error(schedule.error ?? 'Die Spielpläne konnten nicht abgerufen werden.')
+    store.saveSchedule(schedule)
+    return state()
+  })
+  handle('fetchMatchReport', (url: string) => fetchMatchReport(url))
 
   handle('pickLogo', async () => {
     const file =

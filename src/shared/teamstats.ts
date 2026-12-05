@@ -148,6 +148,86 @@ export function playerStats(results: TeamResult[]): PlayerStats {
   }
 }
 
+export interface PlayerSeasons {
+  key: string
+  spieler: string
+  spiele: number
+  punkte: number
+  spielzeiten: number
+  von: number | null
+  bis: number | null
+  /** Spiele und Punkte je Saison */
+  jahre: Map<number, { spiele: number; punkte: number }>
+}
+
+/** Wer hat in welcher Saison gespielt: Spieler in den Zeilen, Spielzeiten in den Spalten. */
+export function seasonMatrix(results: TeamResult[]): { jahre: number[]; spieler: PlayerSeasons[] } {
+  const all = results.map((r) => r.jahr).filter((y): y is number => y !== null)
+  const jahre: number[] = []
+  if (all.length) for (let y = Math.min(...all); y <= Math.max(...all); y++) jahre.push(y)
+  const spieler = playerTable(results).map((p) => {
+    const perYear = new Map<number, { spiele: number; punkte: number }>()
+    for (const r of p.results) {
+      if (r.jahr === null) continue
+      const cell = perYear.get(r.jahr) ?? { spiele: 0, punkte: 0 }
+      cell.spiele++
+      cell.punkte += r.punkte ?? 0
+      perYear.set(r.jahr, cell)
+    }
+    return {
+      key: p.key,
+      spieler: p.spieler,
+      spiele: p.spiele,
+      punkte: p.punkte,
+      spielzeiten: p.spielzeiten,
+      von: p.von,
+      bis: p.bis,
+      jahre: perYear
+    }
+  })
+  return { jahre, spieler }
+}
+
+export interface PlayerDistribution {
+  key: string
+  spieler: string
+  spiele: number
+  bretter: Map<number, number>
+  mannschaften: Map<string, number>
+}
+
+/** Einsätze je Spieler nach Brett und nach Mannschaft. */
+export function distribution(results: TeamResult[]): {
+  bretter: number[]
+  mannschaften: string[]
+  spieler: PlayerDistribution[]
+} {
+  const bretter = new Set<number>()
+  const mannschaften = new Set<string>()
+  const spieler = playerTable(results)
+    .map((p) => {
+      const byBoard = new Map<number, number>()
+      const byTeam = new Map<string, number>()
+      for (const r of p.results) {
+        if (r.brett !== null) {
+          bretter.add(r.brett)
+          byBoard.set(r.brett, (byBoard.get(r.brett) ?? 0) + 1)
+        }
+        if (r.mannschaft) {
+          mannschaften.add(r.mannschaft)
+          byTeam.set(r.mannschaft, (byTeam.get(r.mannschaft) ?? 0) + 1)
+        }
+      }
+      return { key: p.key, spieler: p.spieler, spiele: p.spiele, bretter: byBoard, mannschaften: byTeam }
+    })
+    .sort((a, b) => b.spiele - a.spiele || a.spieler.localeCompare(b.spieler, 'de'))
+  return {
+    bretter: [...bretter].sort((a, b) => a - b),
+    mannschaften: [...mannschaften].sort((a, b) => a.localeCompare(b, 'de', { numeric: true })),
+    spieler
+  }
+}
+
 export interface TeamSeason extends Tally {
   jahr: number | null
   mannschaft: string

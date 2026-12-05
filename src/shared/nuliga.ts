@@ -1,5 +1,15 @@
 import { matchResults, normalizeTeam, playerKey } from './teamstats'
-import type { OnlineMeeting, OnlineResult, OnlineResults, TeamResult } from './types'
+import type {
+  Fixture,
+  League,
+  LeagueRow,
+  MatchReport,
+  OnlineMeeting,
+  OnlineResult,
+  OnlineResults,
+  Schedule,
+  TeamResult
+} from './types'
 
 /**
  * Ergebnisdienst der Landesverbände, die ihren Ligabetrieb über nuLiga führen.
@@ -355,4 +365,174 @@ export async function loadOnlineResults(options: LoadOptions): Promise<OnlineRes
       results: raw.map((r) => ({ ...r, ...matches[next++] }))
     }))
   }
+}
+
+export interface LeagueRef {
+  /** Nummer der eigenen Mannschaft, z. B. "2" */
+  nr: string
+  liga: string
+  saison: string
+  /** Pfad der Ligaseite mit Tabelle */
+  path: string
+}
+
+/** Seite „Mannschaften und Ligeneinteilung“ eines Vereins: je Mannschaft die Liga mit ihrer Seite. */
+export function parseClubTeams(html: string): LeagueRef[] {
+  const saison = /<h2\b[^>]*>([\s\S]*?)<\/h2>/i.exec(html)?.[1] ?? ''
+  const refs: LeagueRef[] = []
+  for (const row of tableRows(html)) {
+    const link = /href="([^"]*groupPage\?[^"]*)"/i.exec(row.html)
+    if (!link || row.cells.length < 2) continue
+    refs.push({
+      nr: normalizeTeam(row.cells[0].replace(/^Mannschaft\s*/i, '')) || '1',
+      liga: row.cells[1],
+      saison: plain(saison),
+      path: decodeHtml(link[1])
+    })
+  }
+  return refs
+}
+
+const int = (text: string | undefined) => (text && /^\d+$/.test(text.trim()) ? Number(text.trim()) : null)
+
+/** Tabelle einer Liga: Rang, Mannschaft, Spiele, Mannschafts- und Brettpunkte. */
+export function parseLeagueTable(html: string, club: string): LeagueRow[] {
+  const rows = tableRows(html)
+  const head = rows.findIndex((r) => r.cells.includes('Rang') && r.cells.includes('Mannschaft'))
+  if (head === -1) return []
+  const col = (name: string) => rows[head].cells.indexOf(name)
+  const [cRang, cTeam, cSp, cMp, cBp] = ['Rang', 'Mannschaft', 'Sp', 'MP', 'BP'].map(col)
+  const table: LeagueRow[] = []
+  for (const { cells } of rows.slice(head + 1)) {
+    // Nach der Tabelle folgt auf derselben Seite der Spielplan mit eigener Kopfzeile
+    if (cells.includes('Heimmannschaft')) break
+    const mannschaft = cells[cTeam] ?? ''
+    if (!mannschaft || cells.length < rows[head].cells.length - 1) continue
+    table.push({
+      rang: int(cells[cRang]),
+      mannschaft,
+      spiele: cSp === -1 ? null : int(cells[cSp]),
+      mp: cMp === -1 ? '' : (cells[cMp] ?? ''),
+      bp: cBp === -1 ? '' : (cells[cBp] ?? ''),
+      eigen: ownTeam(mannschaft, club)
+    })
+  }
+  return table
+}
+
+/** Spielplan einer Liga mit allen Begegnungen, gespielt oder angesetzt. */
+export function parseFixtures(html: string, club: string, origin: string): Fixture[] {
+  const rows = tableRows(html)
+  const head = rows.findIndex((r) => r.cells.includes('Heimmannschaft') && r.cells.includes('Gastmannschaft'))
+  if (head === -1) return []
+  const col = (name: string) => rows[head].cells.indexOf(name)
+  const [cDatum, cZeit, cRunde, cNr, cHeim, cGast, cErgebnis] = [
+    'Datum',
+    'Zeit',
+    'Runde',
+    'Nr.',
+    'Heimmannschaft',
+    'Gastmannschaft',
+    'Brettpunkte'
+  ].map(col)
+  const fixtures: Fixture[] = []
+  let datum = ''
+  for (const [i, row] of rows.slice(head + 1).entries()) {
+    const heim = row.cells[cHeim] ?? ''
+    const gast = row.cells[cGast] ?? ''
+    if (!heim && !gast) continue
+    // Mehrere Begegnungen am selben Tag nennen das Datum nur in der ersten Zeile
+    datum = isoDate(row.cells[cDatum] ?? '') || datum
+    const link = /href="([^"]*MeetingReport\?[^"]*)"/i.exec(row.html)
+    const path = link ? decodeHtml(link[1]) : ''
+    const meeting = path ? new URLSearchParams(path.slice(path.indexOf('?') + 1)).get('meeting') : null
+    fixtures.push({
+      id: meeting ?? `${row.cells[cRunde] ?? ''}-${row.cells[cNr] ?? ''}-${i}`,
+      datum,
+      zeit: /^\d{1,2}:\d{2}/.exec(row.cells[cZeit] ?? '')?.[0] ?? '',
+      runde: row.cells[cRunde] ?? '',
+      heim,
+      gast,
+      ergebnis: (row.cells[cErgebnis] ?? '').replace(/\s+/g, ''),
+      bericht: path ? (path.startsWith('http') ? path : origin + (path.startsWith('/') ? path : `${APP}/${path.split('/wa/').pop()}`)) : '',
+      eigen: ownTeam(heim, club) || ownTeam(gast, club)
+    })
+  }
+  return fixtures
+}
+
+/** Spielbericht für die Anzeige: Paarungen je Brett mit DWZ und Ergebnis. */
+export function toMatchReport(report: NuligaReport): MatchReport {
+  return {
+    heim: report.heim,
+    gast: report.gast,
+    genehmigt: report.genehmigt,
+    bretter: report.bretter.map((b) => ({
+      brett: b.brett,
+      heim: b.heim.name,
+      heimDwz: b.heim.dwz,
+      gast: b.gast.name,
+      gastDwz: b.gast.dwz,
+      ergebnis: b.ergebnis
+    }))
+  }
+}
+
+/** Gehört die Adresse zu einem hinterlegten Ergebnisdienst? Nur solche Seiten ruft die App ab. */
+export function isNuligaUrl(url: string): boolean {
+  return Object.values(NULIGA_FEDERATIONS).some((f) => url.startsWith(f.origin + '/'))
+}
+
+export interface ScheduleOptions {
+  zps: string
+  lv: string
+  fetchPage: (request: NuligaRequest) => Promise<string>
+  now?: Date
+  pause?: number
+}
+
+/** Ruft für jede Liga, in der der Verein spielt, Tabelle und Spielplan ab. */
+export async function loadSchedule(options: ScheduleOptions): Promise<Schedule> {
+  const { zps } = options
+  const lv = (options.lv || zps.slice(0, 1)).toUpperCase()
+  const fed = NULIGA_FEDERATIONS[lv]
+  const base: Schedule = {
+    ok: false,
+    quelle: fed?.name ?? '',
+    verein: '',
+    abgerufen: (options.now ?? new Date()).toISOString(),
+    ligen: []
+  }
+  if (!zps) return { ...base, error: 'Bitte zuerst die Vereinsnummer in den Einstellungen eintragen.' }
+  if (!fed) return { ...base, error: `Für den Landesverband „${lv}“ ist kein Ergebnisdienst hinterlegt.` }
+  const wait = () => new Promise((resolve) => setTimeout(resolve, options.pause ?? 250))
+  const absolute = (path: string) => (path.startsWith('http') ? path : fed.origin + path)
+
+  const club = parseClub(
+    await options.fetchPage({
+      url: `${fed.origin}${APP}/clubSearch`,
+      form: { federations: fed.federation, federation: fed.federation, searchFor: zps }
+    }),
+    zps
+  )
+  if (!club) return { ...base, error: `Der Verein ${zps} wurde beim ${fed.name} nicht gefunden.` }
+
+  await wait()
+  const refs = parseClubTeams(await options.fetchPage({ url: `${fed.origin}${APP}/clubTeams?club=${club.id}` }))
+  const ligen: League[] = []
+  for (const ref of refs) {
+    await wait()
+    const url = absolute(ref.path)
+    const tabelle = parseLeagueTable(await options.fetchPage({ url }), club.name)
+    await wait()
+    // Die Ligaseite zeigt nur die aktuellen Runden; der ganze Spielplan steht auf einer eigenen Ansicht
+    const query = url.slice(url.indexOf('?') + 1)
+    const spiele = parseFixtures(
+      await options.fetchPage({ url: `${fed.origin}${APP}/groupPage?displayTyp=vorrunde&displayDetail=meetings&${query}` }),
+      club.name,
+      fed.origin
+    )
+    ligen.push({ mannschaft: `${club.name} ${ref.nr}`, liga: ref.liga, saison: ref.saison, url, tabelle, spiele })
+  }
+  return { ...base, ok: true, verein: club.name, ligen }
 }

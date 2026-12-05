@@ -12,12 +12,15 @@ Alle Daten bleiben lokal auf dem eigenen Rechner; es gibt keinen Server und kein
 - **DWZ-Abgleich** mit der Liste des Deutschen Schachbunds (schachbund.de): manuell oder nach Zeitplan.
   Spieler, die beim Verband für den Verein gemeldet, in der App aber noch nicht erfasst sind, werden als neue
   Mitglieder vorgeschlagen.
-- **Mannschaftskämpfe**: Einzelergebnisse mit DWZ des Gegners, aktuelle Aufstellung (festgelegt oder aus den
-  Ergebnissen einer Saison abgeleitet), Saison- und ewige Rangliste,
-  Bilanz je Mannschaft und eine Statistik je Spieler (Quote, Gegnerschnitt, Leistung je Saison, Brett und
-  Mannschaft). Ergebnisse und Aufstellung lassen sich aus Excel oder CSV übernehmen. Für Vereine in Hessen ruft die
-  App neue Einzelergebnisse auf Knopfdruck aus dem Ergebnisdienst des Verbands (nuLiga) ab und legt sie zur
-  Prüfung vor; gespeichert wird erst nach der Bestätigung.
+- **Mannschaftskämpfe**: Einzelergebnisse mit DWZ des Gegners und die aktuelle Aufstellung (festgelegt oder aus den
+  Ergebnissen einer Saison abgeleitet). Ergebnisse lassen sich aus Excel oder CSV übernehmen oder – für Vereine in
+  Hessen – aus dem Ergebnisdienst des Verbands abrufen und prüfen.
+- **Statistiken**: Saison- und ewige Rangliste (Quote, Gegnerschnitt, Leistung), Bilanz und Verlauf je Mannschaft,
+  Spielzeiten je Spieler als Übersicht über alle Jahre, Einsätze nach Brett und Mannschaft, dazu eine Statistik je
+  Spieler mit Diagrammen.
+- **Spielpläne**: Für die Ligen, in denen die eigenen Mannschaften spielen, die aktuelle Tabelle mit allen
+  Mannschaften, der Spielplan und die Spielberichte je Brett – per Knopfdruck aus dem Ergebnisdienst des Verbands
+  (derzeit Hessen).
 - **Listen & Druck**: drei fertige Dokumente als PDF, Excel, CSV oder direkt auf den Drucker – die Mitgliederliste
   mit Kontaktdaten (Hochformat), die interne Liste mit Alter und Vereinszugehörigkeit (Querformat) und die
   Vereinsstatistik mit Altersstruktur und Jubiläen. Auf Wunsch mit dem eigenen Vereinslogo; bei anonymen

@@ -119,3 +119,32 @@ describe('Aufstellung aus Ergebnissen', () => {
     expect(currentLineup([{ ...members[0], mannschaft: '3', brett: 5 }], results).quelle).toBe('festgelegt')
   })
 })
+
+describe('Spielzeiten und Einsätze', () => {
+  it('zeigt je Spieler die Spielzeiten und die Einsätze nach Brett und Mannschaft', async () => {
+    const { seasonMatrix, distribution } = await import('../src/shared/teamstats')
+    const results = [
+      result({ jahr: 2022, brett: 1 }),
+      result({ jahr: 2024, brett: 2, punkte: 0.5 }),
+      result({ jahr: 2024, brett: 2, mannschaft: '2' }),
+      result({ spieler: 'Neu, Nora', jahr: 2023, brett: 8, punkte: 0 })
+    ]
+    const matrix = seasonMatrix(results)
+    // auch Jahre ohne eigenes Spiel stehen als Spalte da
+    expect(matrix.jahre).toEqual([2022, 2023, 2024])
+    const max = matrix.spieler.find((p) => p.spieler === 'Muster, Max')!
+    expect(max.spielzeiten).toBe(2)
+    expect(max.jahre.get(2024)).toEqual({ spiele: 2, punkte: 1.5 })
+    expect(max.jahre.get(2023)).toBeUndefined()
+
+    const dist = distribution(results)
+    expect(dist.bretter).toEqual([1, 2, 8])
+    expect(dist.mannschaften).toEqual(['1', '2'])
+    expect(dist.spieler[0].spieler).toBe('Muster, Max')
+    expect([...dist.spieler[0].bretter]).toEqual([
+      [1, 1],
+      [2, 2]
+    ])
+    expect(dist.spieler[0].mannschaften.get('2')).toBe(1)
+  })
+})

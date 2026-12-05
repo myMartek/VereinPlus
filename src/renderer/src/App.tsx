@@ -10,7 +10,9 @@ import { DwzPage } from './pages/Dwz'
 import { ImportPage } from './pages/Import'
 import { Lists } from './pages/Lists'
 import { Members } from './pages/Members'
+import { SchedulePage } from './pages/Schedule'
 import { SettingsPage } from './pages/SettingsPage'
+import { Statistics } from './pages/Statistics'
 import { Teams } from './pages/Teams'
 import { Ctx, Icon, type Page } from './ui'
 
@@ -25,6 +27,8 @@ const NAV: { page: Page; label: string; icon: Parameters<typeof Icon>[0]['name']
   { page: 'mitglieder', label: 'Mitglieder', icon: 'users' },
   { page: 'dwz', label: 'DWZ', icon: 'chart' },
   { page: 'mannschaft', label: 'Mannschaftskämpfe', icon: 'trophy' },
+  { page: 'statistik', label: 'Statistiken', icon: 'trend' },
+  { page: 'spielplan', label: 'Spielpläne', icon: 'calendar' },
   { page: 'listen', label: 'Listen & Druck', icon: 'list' },
   { page: 'import', label: 'Import', icon: 'import' },
   { page: 'einstellungen', label: 'Einstellungen', icon: 'gear' }
@@ -161,6 +165,8 @@ export function App() {
           {page === 'mitglieder' && <Members />}
           {page === 'dwz' && <DwzPage />}
           {page === 'mannschaft' && <Teams />}
+          {page === 'statistik' && <Statistics />}
+          {page === 'spielplan' && <SchedulePage />}
           {page === 'listen' && <Lists />}
           {page === 'import' && <ImportPage />}
           {page === 'einstellungen' && <SettingsPage />}

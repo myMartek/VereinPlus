@@ -18,3 +18,4 @@ mannschaftskaempfe.json
 einstellungen.json
 dwz.json
 !tests/fixtures/*.csv
+spielplan.json

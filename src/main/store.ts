@@ -7,6 +7,7 @@ import {
   DEFAULT_SETTINGS,
   emptyMember,
   type DwzData,
+  type Schedule,
   type Member,
   type Settings,
   type TeamResult
@@ -16,7 +17,8 @@ const FILES = {
   members: 'mitglieder.json',
   teamResults: 'mannschaftskaempfe.json',
   settings: 'einstellungen.json',
-  dwz: 'dwz.json'
+  dwz: 'dwz.json',
+  schedule: 'spielplan.json'
 } as const
 
 const BACKUP_DIR = 'backups'
@@ -56,6 +58,7 @@ export class Store {
   teamResults: TeamResult[] = []
   settings: Settings = { ...DEFAULT_SETTINGS }
   dwz: DwzData | null = null
+  schedule: Schedule | null = null
 
   constructor() {
     const config = readJson<Partial<Config>>(configPath(), {})
@@ -84,6 +87,7 @@ export class Store {
     }))
     this.settings = { ...DEFAULT_SETTINGS, ...readJson<Partial<Settings>>(this.file('settings'), {}) }
     this.dwz = readJson<DwzData | null>(this.file('dwz'), null)
+    this.schedule = readJson<Schedule | null>(this.file('schedule'), null)
   }
 
   private saveMembers(): void {
@@ -221,6 +225,11 @@ export class Store {
     if (!this.settings.logo) return
     fs.rmSync(path.join(this.dataDir, path.basename(this.settings.logo)), { force: true })
     this.saveSettings({ logo: '' })
+  }
+
+  saveSchedule(data: Schedule): void {
+    this.schedule = data
+    writeJson(this.file('schedule'), data)
   }
 
   static hasData(dir: string): boolean {

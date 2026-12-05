@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import {
   boardPoints,
+  isNuligaUrl,
   loadOnlineResults,
+  type NuligaRequest,
   parseClub,
+  parseClubTeams,
+  parseFixtures,
+  parseLeagueTable,
   parseMeetings,
   parseReport,
   seasonOf,
-  teamLabel,
-  type NuligaRequest
+  teamLabel
 } from '../src/shared/nuliga'
 import { matchResults } from '../src/shared/teamstats'
 import type { TeamResult } from '../src/shared/types'
@@ -228,5 +232,66 @@ describe('Abruf einer Saison', () => {
     expect((await load({ zps: '59002' })).error).toContain('nicht gefunden')
     expect((await load({ zps: 'C0501', lv: 'C' })).error).toContain('kein Ergebnisdienst')
     expect((await load({ zps: '' })).ok).toBe(false)
+  })
+})
+
+describe('Spielpläne', () => {
+  const teamsPage = `
+    <h1>SC Musterstadt<br/>Mannschaften und Ligeneinteilung</h1><h2>Bezirk 2026/27</h2>
+    <table>
+      <tr><th>Mannschaft</th><th>Liga</th><th>Mannschaftsführer</th><th>Tab.-Rang</th><th>Punkte</th></tr>
+      <tr><td>Mannschaft 1</td><td><a href="/cgi-bin/WebObjects/nuLigaSCHACHDE.woa/wa/groupPage?championship=Bezirk+26%2F27&amp;group=11">Bezirksliga</a></td><td>Muster, Max</td><td>2</td><td>4:2</td></tr>
+      <tr><td>Mannschaft 2</td><td><a href="/cgi-bin/WebObjects/nuLigaSCHACHDE.woa/wa/groupPage?championship=Bezirk+26%2F27&amp;group=12">A-Klasse</a></td><td>Neu, Nora</td><td>5</td><td>2:4</td></tr>
+    </table>`
+  const groupPage = `
+    <table>
+      <tr><th></th><th>Rang</th><th>Mannschaft</th><th>1</th><th>2</th><th>3</th><th>Sp</th><th>MP</th><th>BP</th></tr>
+      <tr><td></td><td>1</td><td><a href="x">SK Beispielhausen 1</a></td><td>**</td><td>5,0</td><td></td><td>1</td><td>2</td><td>5,0</td></tr>
+      <tr><td></td><td>2</td><td><a href="x">SC Musterstadt 1</a></td><td>3,0</td><td>**</td><td>6,5</td><td>2</td><td>2</td><td>9,5</td></tr>
+      <tr><td></td><td>3</td><td><a href="x">SC Musterstadt-Nord 1</a></td><td></td><td>1,5</td><td>**</td><td>1</td><td>0</td><td>1,5</td></tr>
+    </table>
+    <table>
+      <tr><th>Tag</th><th>Datum</th><th>Zeit</th><th>Ort</th><th>Runde</th><th>Nr.</th><th>Heimmannschaft</th><th>Gastmannschaft</th><th>Brettpunkte</th><th></th></tr>
+      <tr><td>So</td><td>06.09.2026</td><td>09:00</td><td>(1)</td><td>1</td><td>1</td><td>SK Beispielhausen 1</td><td>SC Musterstadt 1</td><td>5,0 : 3,0</td>
+        <td><a href="/cgi-bin/WebObjects/nuLigaSCHACHDE.woa/wa/groupMeetingReport?meeting=901&amp;championship=Bezirk+26%2F27&amp;group=11">Bericht</a></td></tr>
+      <tr><td></td><td></td><td>09:00</td><td></td><td>1</td><td>2</td><td>spielfrei</td><td>SC Musterstadt-Nord 1</td><td></td><td></td></tr>
+      <tr><td>So</td><td>04.10.2026</td><td>10:00 v</td><td>(1)</td><td>2</td><td>3</td><td>SC Musterstadt 1</td><td>SC Musterstadt-Nord 1</td><td></td><td></td></tr>
+    </table>`
+
+  it('liest die Ligen der eigenen Mannschaften', () => {
+    expect(parseClubTeams(teamsPage)).toEqual([
+      { nr: '1', liga: 'Bezirksliga', saison: 'Bezirk 2026/27', path: '/cgi-bin/WebObjects/nuLigaSCHACHDE.woa/wa/groupPage?championship=Bezirk+26%2F27&group=11' },
+      { nr: '2', liga: 'A-Klasse', saison: 'Bezirk 2026/27', path: '/cgi-bin/WebObjects/nuLigaSCHACHDE.woa/wa/groupPage?championship=Bezirk+26%2F27&group=12' }
+    ])
+  })
+
+  it('liest die Tabelle mit allen Mannschaften und markiert die eigene', () => {
+    const table = parseLeagueTable(groupPage, 'SC Musterstadt')
+    expect(table.map((t) => [t.rang, t.mannschaft, t.spiele, t.mp, t.bp, t.eigen])).toEqual([
+      [1, 'SK Beispielhausen 1', 1, '2', '5,0', false],
+      [2, 'SC Musterstadt 1', 2, '2', '9,5', true],
+      // ein anderer Verein mit ähnlichem Namen ist nicht die eigene Mannschaft
+      [3, 'SC Musterstadt-Nord 1', 1, '0', '1,5', false]
+    ])
+  })
+
+  it('liest gespielte und angesetzte Begegnungen', () => {
+    const fixtures = parseFixtures(groupPage, 'SC Musterstadt', 'https://example.liga.nu')
+    expect(fixtures.map((f) => [f.datum, f.zeit, f.runde, f.heim, f.gast, f.ergebnis, f.eigen])).toEqual([
+      ['2026-09-06', '09:00', '1', 'SK Beispielhausen 1', 'SC Musterstadt 1', '5,0:3,0', true],
+      ['2026-09-06', '09:00', '1', 'spielfrei', 'SC Musterstadt-Nord 1', '', false],
+      ['2026-10-04', '10:00', '2', 'SC Musterstadt 1', 'SC Musterstadt-Nord 1', '', true]
+    ])
+    expect(fixtures[0].id).toBe('901')
+    expect(fixtures[0].bericht).toBe(
+      'https://example.liga.nu/cgi-bin/WebObjects/nuLigaSCHACHDE.woa/wa/groupMeetingReport?meeting=901&championship=Bezirk+26%2F27&group=11'
+    )
+    expect(fixtures[2].bericht).toBe('')
+  })
+
+  it('ruft nur Adressen eines hinterlegten Ergebnisdienstes ab', () => {
+    expect(isNuligaUrl('https://hsv-schach.liga.nu/cgi-bin/x')).toBe(true)
+    expect(isNuligaUrl('https://hsv-schach.liga.nu.example.org/cgi-bin/x')).toBe(false)
+    expect(isNuligaUrl('https://example.org/')).toBe(false)
   })
 })

@@ -229,6 +229,8 @@ export interface AppState {
   teamResults: TeamResult[]
   settings: Settings
   dwz: DwzData | null
+  /** Zuletzt abgerufene Spielpläne, null wenn noch nie abgerufen */
+  schedule: Schedule | null
   dataDir: string
   /** Vereinslogo als Data-URL, leer wenn keines gesetzt ist */
   logo: string
@@ -330,6 +332,73 @@ export interface OnlineResults {
   meetings: OnlineMeeting[]
 }
 
+/** Zeile der Ligatabelle */
+export interface LeagueRow {
+  rang: number | null
+  mannschaft: string
+  spiele: number | null
+  /** Mannschaftspunkte */
+  mp: string
+  /** Brettpunkte */
+  bp: string
+  /** Mannschaft des eigenen Vereins */
+  eigen: boolean
+}
+
+/** Begegnung im Spielplan einer Liga */
+export interface Fixture {
+  id: string
+  /** ISO-Datum, leer wenn noch nicht angesetzt */
+  datum: string
+  zeit: string
+  runde: string
+  heim: string
+  gast: string
+  /** Brettpunkte, z. B. "4,5:3,5"; leer solange nicht gespielt */
+  ergebnis: string
+  /** Adresse des Spielberichts, leer wenn es noch keinen gibt */
+  bericht: string
+  /** Eine Mannschaft des eigenen Vereins spielt mit */
+  eigen: boolean
+}
+
+export interface League {
+  /** Eigene Mannschaft in dieser Liga, z. B. "SC Musterstadt 2" */
+  mannschaft: string
+  liga: string
+  /** Bezeichnung der Spielzeit beim Verband */
+  saison: string
+  url: string
+  tabelle: LeagueRow[]
+  spiele: Fixture[]
+}
+
+/** Spielpläne und Tabellen der Ligen, in denen der Verein spielt */
+export interface Schedule {
+  ok: boolean
+  error?: string
+  quelle: string
+  verein: string
+  abgerufen: string
+  ligen: League[]
+}
+
+export interface MatchBoard {
+  brett: number
+  heim: string
+  heimDwz: number | null
+  gast: string
+  gastDwz: number | null
+  ergebnis: string
+}
+
+export interface MatchReport {
+  heim: string
+  gast: string
+  bretter: MatchBoard[]
+  genehmigt: boolean
+}
+
 export interface OnlineApply {
   /** Neue Ergebnisse */
   add: TeamResult[]
@@ -353,6 +422,8 @@ export interface Api {
   fetchOnlineResults(jahr: number): Promise<OnlineResults>
   applyOnlineResults(data: OnlineApply): Promise<AppState>
   onOnlineProgress(cb: (done: number, total: number) => void): () => void
+  updateSchedule(): Promise<AppState>
+  fetchMatchReport(url: string): Promise<MatchReport | null>
   pickLogo(): Promise<AppState | null>
   removeLogo(): Promise<AppState>
   dwzUpdate(): Promise<{ state: AppState; result: DwzUpdateResult }>

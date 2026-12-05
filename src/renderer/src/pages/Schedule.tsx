@@ -1,0 +1,375 @@
+import { useEffect, useMemo, useState } from 'react'
+import type { Fixture, League, MatchReport } from '../../../shared/types'
+import { onlineSource } from '../OnlineResults'
+import { Icon, Modal, Segmented, Toolbar, useApp } from '../ui'
+
+const day = (iso: string) =>
+  iso
+    ? new Date(`${iso}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })
+    : 'Termin offen'
+
+const isBye = (f: Fixture) => /spielfrei/i.test(f.heim) || /spielfrei/i.test(f.gast)
+
+/** Ausgang aus Sicht der eigenen Mannschaft: 1 Sieg, 0 Unentschieden, -1 Niederlage */
+function outcome(f: Fixture, own: string): number | null {
+  const m = /^([\d,.]+):([\d,.]+)$/.exec(f.ergebnis)
+  if (!m || !f.eigen) return null
+  const heim = Number(m[1].replace(',', '.'))
+  const gast = Number(m[2].replace(',', '.'))
+  if (!isFinite(heim) || !isFinite(gast)) return null
+  const diff = f.heim === own ? heim - gast : gast - heim
+  return Math.sign(diff)
+}
+
+function ReportDialog({ fixture, onClose }: { fixture: Fixture; onClose: () => void }) {
+  const [report, setReport] = useState<MatchReport | null>(null)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let alive = true
+    window.api
+      .fetchMatchReport(fixture.bericht)
+      .then((r) => {
+        if (!alive) return
+        if (r) setReport(r)
+        else setError('Der Spielbericht konnte nicht gelesen werden.')
+      })
+      .catch((e) => alive && setError(`Der Spielbericht konnte nicht geladen werden: ${e instanceof Error ? e.message : e}`))
+    return () => {
+      alive = false
+    }
+  }, [fixture.bericht])
+
+  const side = (name: string, dwz: number | null) =>
+    name ? (
+      <>
+        {name} {dwz !== null && <span className="muted">({dwz})</span>}
+      </>
+    ) : (
+      <span className="faint">nicht besetzt</span>
+    )
+
+  return (
+    <Modal
+      title={`${fixture.heim} – ${fixture.gast}`}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn" onClick={() => window.api.openExternal(fixture.bericht)}>
+            Im Ergebnisdienst öffnen
+          </button>
+          <div className="spacer" />
+          <button className="btn primary" onClick={onClose}>
+            Schließen
+          </button>
+        </>
+      }
+    >
+      <div className="inline muted" style={{ marginBottom: 12 }}>
+        <span>
+          {day(fixture.datum)}
+          {fixture.zeit && `, ${fixture.zeit} Uhr`}
+        </span>
+        <span>Runde {fixture.runde}</span>
+        <b style={{ color: 'var(--text)', fontWeight: 650 }}>{fixture.ergebnis}</b>
+        {report && !report.genehmigt && <span className="badge orange">noch nicht bestätigt</span>}
+      </div>
+      {error ? (
+        <div className="note error">{error}</div>
+      ) : !report ? (
+        <div className="inline" style={{ padding: '20px 0' }}>
+          <div className="spinner" />
+          <span className="muted">Spielbericht wird geladen …</span>
+        </div>
+      ) : (
+        <div className="card flush">
+          <table className="table compact">
+            <thead>
+              <tr>
+                <th className="num">Brett</th>
+                <th>{report.heim || fixture.heim}</th>
+                <th style={{ textAlign: 'center' }}>Ergebnis</th>
+                <th>{report.gast || fixture.gast}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {report.bretter.map((b) => (
+                <tr key={b.brett}>
+                  <td className="num muted">{b.brett}</td>
+                  <td>{side(b.heim, b.heimDwz)}</td>
+                  <td style={{ textAlign: 'center', fontWeight: 550 }} className="nowrap">
+                    {b.ergebnis.replace(':', ' : ')}
+                  </td>
+                  <td>{side(b.gast, b.gastDwz)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Modal>
+  )
+}
+
+function Fixtures({ league, own, onOpen }: { league: League; own: boolean; onOpen: (f: Fixture) => void }) {
+  const rounds = useMemo(() => {
+    const map = new Map<string, Fixture[]>()
+    for (const f of league.spiele) {
+      if (own && !f.eigen) continue
+      const list = map.get(f.runde)
+      if (list) list.push(f)
+      else map.set(f.runde, [f])
+    }
+    return [...map]
+  }, [league, own])
+
+  return (
+    <table className="table compact">
+      <tbody>
+        {rounds.map(([runde, list]) => (
+          <FixtureRound key={runde} runde={runde} list={list} team={league.mannschaft} onOpen={onOpen} compact={own} />
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+function FixtureRound({
+  runde,
+  list,
+  team,
+  onOpen,
+  compact
+}: {
+  runde: string
+  list: Fixture[]
+  team: string
+  onOpen: (f: Fixture) => void
+  compact: boolean
+}) {
+  return (
+    <>
+      {!compact && (
+        <tr className="round">
+          <td colSpan={5}>
+            Runde {runde} · {day(list[0].datum)}
+          </td>
+        </tr>
+      )}
+      {list.map((f) => {
+        const o = outcome(f, team)
+        const bye = isBye(f)
+        return (
+          <tr
+            key={f.id}
+            className={(f.bericht ? 'clickable' : '') + (f.eigen && !compact ? ' own' : '')}
+            onClick={() => f.bericht && onOpen(f)}
+            title={f.bericht ? 'Spielbericht ansehen' : undefined}
+          >
+            <td className="muted nowrap">{compact ? `${runde}. ${day(f.datum)}` : f.zeit}</td>
+            <td className={bye ? 'faint' : ''} style={{ fontWeight: f.heim === team ? 650 : undefined }}>
+              {f.heim}
+            </td>
+            <td className={bye ? 'faint' : ''} style={{ fontWeight: f.gast === team ? 650 : undefined }}>
+              {f.gast}
+            </td>
+            <td
+              className="num nowrap"
+              style={{ fontWeight: 550, color: o === null ? undefined : o > 0 ? 'var(--green)' : o < 0 ? 'var(--red)' : undefined }}
+            >
+              {f.ergebnis.replace(':', ' : ')}
+            </td>
+            <td style={{ width: 70, textAlign: 'right' }}>{f.bericht && <span className="link">Bericht</span>}</td>
+          </tr>
+        )
+      })}
+    </>
+  )
+}
+
+export function SchedulePage() {
+  const { state, setState, toast, today, navigate } = useApp()
+  const schedule = state.schedule
+  const [busy, setBusy] = useState(false)
+  const [selected, setSelected] = useState('')
+  const [scope, setScope] = useState<'eigene' | 'alle'>('eigene')
+  const [report, setReport] = useState<Fixture | null>(null)
+  const verband = onlineSource(state)
+
+  const update = async () => {
+    setBusy(true)
+    try {
+      setState(await window.api.updateSchedule())
+      toast('Spielpläne und Tabellen aktualisiert.')
+    } catch (e) {
+      toast(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']*': Error: /, '') : String(e), 'error')
+    }
+    setBusy(false)
+  }
+
+  const ligen = schedule?.ligen ?? []
+  const league = ligen.find((l) => l.mannschaft === selected) ?? ligen[0]
+
+  const next = useMemo(
+    () =>
+      ligen
+        .flatMap((l) => l.spiele.filter((f) => f.eigen && !f.ergebnis && !isBye(f) && f.datum >= today).map((f) => ({ f, l })))
+        .sort((a, b) => a.f.datum.localeCompare(b.f.datum) || a.l.mannschaft.localeCompare(b.l.mannschaft, 'de', { numeric: true }))
+        .slice(0, 6),
+    [ligen, today]
+  )
+
+  const button = (
+    <button className="btn primary" onClick={update} disabled={busy}>
+      {busy ? <span className="spinner" /> : <Icon name="refresh" size={14} />}
+      Aktualisieren
+    </button>
+  )
+
+  if (!verband) {
+    return (
+      <>
+        <Toolbar title="Spielpläne" />
+        <div className="content">
+          <div className="empty">
+            <h2>Kein Ergebnisdienst hinterlegt</h2>
+            <p>
+              {state.settings.zps
+                ? 'Spielpläne und Tabellen liest die App aus dem Ergebnisdienst des Landesverbands. Für deinen Landesverband ist noch keiner hinterlegt – derzeit wird Hessen unterstützt.'
+                : 'Trage zuerst in den Einstellungen deinen Verein ein. Die Spielpläne kommen dann aus dem Ergebnisdienst des Landesverbands.'}
+            </p>
+            {!state.settings.zps && (
+              <button className="btn primary" onClick={() => navigate('einstellungen')}>
+                Zu den Einstellungen
+              </button>
+            )}
+          </div>
+        </div>
+      </>
+    )
+  }
+
+  return (
+    <>
+      <Toolbar title="Spielpläne">
+        {ligen.length > 1 && (
+          <Segmented
+            value={league?.mannschaft ?? ''}
+            onChange={setSelected}
+            options={ligen.map((l) => ({ value: l.mannschaft, label: `${l.mannschaft.split(' ').pop()}. Mannschaft` }))}
+          />
+        )}
+        <div className="spacer" />
+        {schedule && (
+          <span className="muted">
+            Stand{' '}
+            {new Date(schedule.abgerufen).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })},{' '}
+            {new Date(schedule.abgerufen).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr
+          </span>
+        )}
+        {button}
+      </Toolbar>
+      <div className="content">
+        {!schedule || !league ? (
+          <div className="empty">
+            <h2>{schedule ? 'Keine Ligen gefunden' : 'Noch keine Spielpläne geladen'}</h2>
+            <p>
+              {schedule
+                ? `Beim ${verband.name} ist der Verein in dieser Saison in keiner Liga gemeldet.`
+                : `Die App liest beim ${verband.name} die Ligen, in denen deine Mannschaften spielen: Tabelle, Spielplan und Spielberichte. Nichts wird verändert, es wird nur gelesen.`}
+            </p>
+            {button}
+          </div>
+        ) : (
+          <>
+            {next.length > 0 && (
+              <div className="card" style={{ marginBottom: 14 }}>
+                <h2>Nächste Spiele</h2>
+                <div className="rows">
+                  {next.map(({ f, l }) => (
+                    <div className="row" key={l.mannschaft + f.id}>
+                      <span className="nowrap" style={{ width: 150 }}>
+                        {day(f.datum)}
+                        {f.zeit && <span className="muted"> · {f.zeit}</span>}
+                      </span>
+                      <span className="muted" style={{ width: 130 }}>
+                        {l.liga}
+                      </span>
+                      <span className="grow">
+                        <span style={{ fontWeight: f.heim === l.mannschaft ? 650 : undefined }}>{f.heim}</span>
+                        <span className="muted"> – </span>
+                        <span style={{ fontWeight: f.gast === l.mannschaft ? 650 : undefined }}>{f.gast}</span>
+                      </span>
+                      <span className={'badge ' + (f.heim === l.mannschaft ? 'green' : 'blue')}>
+                        {f.heim === l.mannschaft ? 'Heim' : 'Auswärts'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div className="grid league">
+              <div className="card flush">
+                <h2>
+                  Tabelle {league.liga} <span className="muted">· {league.saison}</span>
+                </h2>
+                <table className="table compact">
+                  <thead>
+                    <tr>
+                      <th className="num">Rang</th>
+                      <th>Mannschaft</th>
+                      <th className="num" title="Spiele">
+                        Sp
+                      </th>
+                      <th className="num" title="Mannschaftspunkte">
+                        MP
+                      </th>
+                      <th className="num" title="Brettpunkte">
+                        BP
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {league.tabelle.map((t) => (
+                      <tr key={t.mannschaft} className={t.eigen ? 'own' : ''}>
+                        <td className="num muted">{t.rang ?? ''}</td>
+                        <td style={{ fontWeight: t.eigen ? 650 : undefined }}>{t.mannschaft}</td>
+                        <td className="num">{t.spiele ?? ''}</td>
+                        <td className="num" style={{ fontWeight: 550 }}>
+                          {t.mp}
+                        </td>
+                        <td className="num">{t.bp}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <div style={{ padding: '8px 16px' }}>
+                  <button className="link" onClick={() => window.api.openExternal(league.url)}>
+                    Liga im Ergebnisdienst öffnen
+                  </button>
+                </div>
+              </div>
+              <div className="card flush">
+                <h2 className="inline" style={{ justifyContent: 'space-between' }}>
+                  <span>
+                    Spielplan <span className="muted">· {league.mannschaft}</span>
+                  </span>
+                  <Segmented
+                    value={scope}
+                    onChange={setScope}
+                    options={[
+                      { value: 'eigene', label: 'Unsere Spiele' },
+                      { value: 'alle', label: 'Alle Spiele der Liga' }
+                    ]}
+                  />
+                </h2>
+                <Fixtures league={league} own={scope === 'eigene'} onOpen={setReport} />
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+      {report && <ReportDialog fixture={report} onClose={() => setReport(null)} />}
+    </>
+  )
+}

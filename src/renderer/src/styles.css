@@ -1027,6 +1027,67 @@ tr.off td {
 
 /* ───────── Ergänzungen: Dialoge, Karten, Logo, Update ───────── */
 
+/* Spielpläne */
+
+.grid.league {
+  grid-template-columns: minmax(320px, 2fr) minmax(420px, 3fr);
+  align-items: start;
+}
+
+.table tr.own td {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
+.table tr.round td {
+  padding-top: 12px;
+  color: var(--text-2);
+  font-size: calc(var(--fs) - 1px);
+  font-weight: 650;
+}
+
+/* Matrix-Tabellen: Spielzeiten und Einsätze */
+
+.matrix-wrap {
+  overflow: auto;
+  height: 100%;
+}
+
+.table.matrix th.cell,
+.table.matrix td.cell {
+  min-width: 34px;
+  padding: 6px 4px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.table.matrix td.cell {
+  border-left: 1px solid var(--border);
+}
+
+.table.matrix .gruppe {
+  border-left: 2px solid var(--border-strong);
+}
+
+.table.matrix .pin {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: var(--bg);
+  white-space: nowrap;
+}
+
+.table.matrix thead .pin {
+  z-index: 3;
+}
+
+.table.matrix tr.clickable:hover .pin {
+  background: var(--bg-soft);
+}
+
+.table.matrix td[data-tip]:hover::after {
+  bottom: calc(100% + 2px);
+}
+
 .chart {
   position: relative;
 }

@@ -6,22 +6,16 @@ import {
   lineup,
   lineupEntries,
   normalizeTeam,
-  playerKey,
-  playerTable,
-  seasonLabel,
-  teamSeasons,
-  type PlayerRow
+  seasonLabel
 } from '../../../shared/teamstats'
 import type { ResultsFileInfo, TeamResult } from '../../../shared/types'
-import { LineChart } from '../charts'
 import { OnlineResultsDialog, onlineSource } from '../OnlineResults'
 import { percent } from '../PlayerStats'
 import { Icon, Modal, Segmented, Toolbar, dwzText, fmt, useApp } from '../ui'
 
 const PAGE_SIZE = 300
-const TEAM_COLORS = ['var(--accent)', 'var(--green)', 'var(--orange)', 'var(--text-3)']
 
-type View = 'aufstellung' | 'saison' | 'ewig' | 'mannschaften' | 'ergebnisse'
+type View = 'aufstellung' | 'ergebnisse'
 
 function emptyResult(year: number): TeamResult {
   return { id: '', spieler: '', jahr: year, mannschaft: '1', brett: null, punkte: 1, gegnerDwz: null }
@@ -258,106 +252,6 @@ function ImportDialog({ info, onClose }: { info: ResultsFileInfo; onClose: () =>
   )
 }
 
-type SortKey = 'spieler' | 'dwz' | 'spiele' | 'siege' | 'remis' | 'niederlagen' | 'punkte' | 'score' | 'gegnerDwz' | 'leistung' | 'tendenz' | 'von'
-
-function Ranking({ rows, career, defaultSort }: { rows: PlayerRow[]; career: boolean; defaultSort: SortKey }) {
-  const { state, openPlayer } = useApp()
-  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: defaultSort, dir: -1 })
-  const [limit, setLimit] = useState(PAGE_SIZE)
-  const dwzByPlayer = useMemo(
-    () => new Map(state.members.filter((m) => m.dwz !== null).map((m) => [playerKey(displayName(m)), m.dwz!])),
-    [state.members]
-  )
-  const list = useMemo(() => {
-    const data = rows.map((r) => {
-      const dwz = dwzByPlayer.get(r.key) ?? null
-      return { ...r, dwz, tendenz: dwz !== null && r.leistung !== null ? r.leistung - dwz : null }
-    })
-    return data.sort((a, b) => {
-      if (sort.key === 'spieler') return a.spieler.localeCompare(b.spieler, 'de') * sort.dir
-      const va = a[sort.key]
-      const vb = b[sort.key]
-      if (va === null && vb === null) return b.punkte - a.punkte
-      if (va === null) return 1
-      if (vb === null) return -1
-      return (va - vb) * sort.dir || b.punkte - a.punkte
-    })
-  }, [rows, sort, dwzByPlayer])
-
-  const th = (key: SortKey, label: string, title?: string) => (
-    <th
-      className={'sortable' + (key === 'spieler' ? '' : ' num')}
-      title={title}
-      onClick={() => setSort((s) => ({ key, dir: s.key === key ? (s.dir === 1 ? -1 : 1) : key === 'spieler' ? 1 : -1 }))}
-    >
-      {label}
-      {sort.key === key ? (sort.dir === 1 ? ' ↑' : ' ↓') : ''}
-    </th>
-  )
-
-  return (
-    <>
-      <table className="table">
-        <thead>
-          <tr>
-            <th className="num">Rang</th>
-            {th('spieler', 'Spieler')}
-            {th('dwz', 'DWZ', 'Aktuelle DWZ des Mitglieds')}
-            {th('spiele', 'Spiele')}
-            {th('siege', '+')}
-            {th('remis', '=')}
-            {th('niederlagen', '−')}
-            {th('punkte', 'Punkte')}
-            {th('score', 'Quote')}
-            {th('gegnerDwz', 'Ø Gegner', 'Durchschnittliche DWZ der Gegner')}
-            {th('leistung', 'Leistung', 'Gegnerschnitt plus Zuschlag nach Erfolgsquote')}
-            {th('tendenz', '+/− DWZ', 'Leistung im Vergleich zur aktuellen DWZ')}
-            {career && th('von', 'Spielzeiten')}
-          </tr>
-        </thead>
-        <tbody>
-          {list.slice(0, limit).map((r, i) => (
-            <tr key={r.key} className="clickable" onClick={() => openPlayer(r.spieler)}>
-              <td className="num muted">{i + 1}</td>
-              <td style={{ fontWeight: 550 }}>{r.spieler}</td>
-              <td className="num muted">{r.dwz ?? ''}</td>
-              <td className="num">{r.spiele}</td>
-              <td className="num">{r.siege}</td>
-              <td className="num">{r.remis}</td>
-              <td className="num">{r.niederlagen}</td>
-              <td className="num" style={{ fontWeight: 550 }}>
-                {fmt(r.punkte, 1)}
-              </td>
-              <td className="num">{percent(r.score)}</td>
-              <td className="num muted">{r.gegnerDwz === null ? '' : fmt(r.gegnerDwz)}</td>
-              <td className="num">{r.leistung === null ? '' : fmt(r.leistung)}</td>
-              <td className="num" style={{ color: r.tendenz === null ? undefined : r.tendenz >= 0 ? 'var(--green)' : 'var(--red)' }}>
-                {r.tendenz === null
-                  ? ''
-                  : Math.round(r.tendenz) === 0
-                    ? '±0'
-                    : `${r.tendenz > 0 ? '+' : '−'}${fmt(Math.abs(r.tendenz))}`}
-              </td>
-              {career && (
-                <td className="num muted nowrap">
-                  {r.spielzeiten} · {r.von === r.bis ? r.von : `${r.von}–${r.bis}`}
-                </td>
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {list.length > limit && (
-        <div style={{ padding: 16, textAlign: 'center' }}>
-          <button className="btn" onClick={() => setLimit(limit + PAGE_SIZE)}>
-            Mehr anzeigen
-          </button>
-        </div>
-      )}
-    </>
-  )
-}
-
 export function Teams() {
   const { state, setState, today, navigate, openPlayer, toast } = useApp()
   const hasLineup = state.members.some((m) => m.mannschaft && m.status !== 'abgemeldet')
@@ -366,7 +260,6 @@ export function Teams() {
   const [lineupYear, setLineupYear] = useState('')
   const [query, setQuery] = useState('')
   const [year, setYear] = useState('')
-  const [minGames, setMinGames] = useState(0)
   const [limit, setLimit] = useState(PAGE_SIZE)
   const [editing, setEditing] = useState<TeamResult | null>(null)
   const [importing, setImporting] = useState<ResultsFileInfo | null>(null)
@@ -375,7 +268,6 @@ export function Teams() {
   const currentYear = Number(today.slice(0, 4))
 
   const latest = useMemo(() => latestSeason(state.teamResults), [state.teamResults])
-  const season = year ? Number(year) : latest
   const years = useMemo(
     () =>
       [...new Set(state.teamResults.map((r) => r.jahr).filter((y): y is number => y !== null))].sort((a, b) => b - a),
@@ -384,14 +276,6 @@ export function Teams() {
 
   const q = normalize(query)
   const matches = (r: TeamResult) => !q || normalize(r.spieler).includes(q)
-  const seasonRows = useMemo(
-    () => playerTable(state.teamResults.filter((r) => r.jahr === season && matches(r))),
-    [state.teamResults, season, q]
-  )
-  const allRows = useMemo(
-    () => playerTable(state.teamResults.filter(matches)).filter((r) => r.spiele >= minGames),
-    [state.teamResults, q, minGames]
-  )
   const results = useMemo(
     () =>
       state.teamResults
@@ -404,7 +288,6 @@ export function Teams() {
         ),
     [state.teamResults, year, q]
   )
-  const seasons = useMemo(() => teamSeasons(state.teamResults), [state.teamResults])
   const lineupSeason = lineupYear ? Number(lineupYear) : latest
   const teams = useMemo(
     () =>
@@ -433,20 +316,6 @@ export function Teams() {
 
   const points = (p: number | null) => (p === 0.5 ? '½' : p === null ? '' : fmt(p, p % 1 ? 1 : 0))
 
-  const chart = useMemo(() => {
-    const chartYears = [...new Set(seasons.map((s) => s.jahr).filter((y): y is number => y !== null))].sort()
-    const names = [...new Set(seasons.map((s) => s.mannschaft))].sort((a, b) => a.localeCompare(b, 'de', { numeric: true }))
-    return {
-      labels: chartYears.map((y) => String(y).slice(2)),
-      titles: chartYears.map((y) => `Saison ${seasonLabel(y)}`),
-      series: names.slice(0, 4).map((name, i) => ({
-        label: `${name}. Mannschaft`,
-        color: TEAM_COLORS[i],
-        values: chartYears.map((y) => seasons.find((s) => s.jahr === y && s.mannschaft === name)?.leistung ?? null)
-      }))
-    }
-  }, [seasons])
-
   const empty = state.teamResults.length === 0
 
   return (
@@ -460,12 +329,12 @@ export function Teams() {
           }}
           options={[
             { value: 'aufstellung', label: 'Aufstellung' },
-            { value: 'saison', label: 'Saison' },
-            { value: 'ewig', label: 'Ewige Rangliste' },
-            { value: 'mannschaften', label: 'Mannschaften' },
-            { value: 'ergebnisse', label: 'Einzelergebnisse' }
+            { value: 'ergebnisse', label: 'Einzelergebnisse', count: state.teamResults.length }
           ]}
         />
+        <button className="link" onClick={() => navigate('statistik')}>
+          Ranglisten und Auswertungen
+        </button>
         <div className="spacer" />
         {verband && (
           <button
@@ -519,31 +388,16 @@ export function Teams() {
           )}
         </div>
       )}
-      {view !== 'aufstellung' && view !== 'mannschaften' && !empty && (
+      {view === 'ergebnisse' && !empty && (
         <div className="subbar">
-          {(view === 'saison' || view === 'ergebnisse') && (
-            <select className="select" style={{ width: 190 }} value={year} onChange={(e) => setYear(e.target.value)}>
-              <option value="">{view === 'saison' ? `Aktuell (${seasonLabel(latest)})` : 'Alle Jahre'}</option>
-              {years.map((y) => (
-                <option key={y} value={y}>
-                  {seasonLabel(y)}
-                </option>
-              ))}
-            </select>
-          )}
-          {view === 'ewig' && (
-            <select
-              className="select"
-              style={{ width: 140 }}
-              value={minGames}
-              onChange={(e) => setMinGames(Number(e.target.value))}
-            >
-              <option value={0}>Alle Spieler</option>
-              <option value={10}>ab 10 Spielen</option>
-              <option value={50}>ab 50 Spielen</option>
-              <option value={100}>ab 100 Spielen</option>
-            </select>
-          )}
+          <select className="select" style={{ width: 190 }} value={year} onChange={(e) => setYear(e.target.value)}>
+            <option value="">Alle Jahre</option>
+            {years.map((y) => (
+              <option key={y} value={y}>
+                {seasonLabel(y)}
+              </option>
+            ))}
+          </select>
           <input
             className="input search"
             type="search"
@@ -553,7 +407,7 @@ export function Teams() {
           />
         </div>
       )}
-      <div className={'content' + (view === 'aufstellung' || view === 'mannschaften' ? '' : ' flush')}>
+      <div className={'content' + (view === 'aufstellung' ? '' : ' flush')}>
         {view === 'aufstellung' ? (
           teams.size === 0 ? (
             <div className="empty">
@@ -657,62 +511,6 @@ export function Teams() {
             <button className="btn primary" onClick={startImport}>
               Importieren…
             </button>
-          </div>
-        ) : view === 'saison' ? (
-          seasonRows.length === 0 ? (
-            <div className="empty">
-              <p>Keine Ergebnisse in der Saison {seasonLabel(season)}.</p>
-            </div>
-          ) : (
-            <Ranking key={`s${season}`} rows={seasonRows} career={false} defaultSort="leistung" />
-          )
-        ) : view === 'ewig' ? (
-          <Ranking key="ewig" rows={allRows} career defaultSort="punkte" />
-        ) : view === 'mannschaften' ? (
-          <div className="grid">
-            <div className="card">
-              <h2>Leistung der Mannschaften je Saison</h2>
-              <LineChart labels={chart.labels} titles={chart.titles} series={chart.series} height={190} />
-            </div>
-            <div className="card flush">
-              <h2>Bilanz je Saison</h2>
-              <table className="table compact">
-                <thead>
-                  <tr>
-                    <th>Saison</th>
-                    <th>Mannschaft</th>
-                    <th className="num">Spieler</th>
-                    <th className="num">Partien</th>
-                    <th className="num">+</th>
-                    <th className="num">=</th>
-                    <th className="num">−</th>
-                    <th className="num">Brettpunkte</th>
-                    <th className="num">Quote</th>
-                    <th className="num">Ø Gegner</th>
-                    <th className="num">Leistung</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {seasons.map((s) => (
-                    <tr key={`${s.jahr}-${s.mannschaft}`}>
-                      <td>{seasonLabel(s.jahr)}</td>
-                      <td>{s.mannschaft}</td>
-                      <td className="num muted">{s.spieler}</td>
-                      <td className="num">{s.spiele}</td>
-                      <td className="num">{s.siege}</td>
-                      <td className="num">{s.remis}</td>
-                      <td className="num">{s.niederlagen}</td>
-                      <td className="num" style={{ fontWeight: 550 }}>
-                        {fmt(s.punkte, 1)}
-                      </td>
-                      <td className="num">{percent(s.score)}</td>
-                      <td className="num muted">{s.gegnerDwz === null ? '' : fmt(s.gegnerDwz)}</td>
-                      <td className="num">{s.leistung === null ? '' : fmt(s.leistung)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
           </div>
         ) : (
           <>

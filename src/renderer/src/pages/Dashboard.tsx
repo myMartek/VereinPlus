@@ -312,7 +312,7 @@ export function Dashboard() {
                     </div>
                   ))}
                 </div>
-                <button className="link" style={{ marginTop: 8 }} onClick={() => navigate('mannschaft')}>
+                <button className="link" style={{ marginTop: 8 }} onClick={() => navigate('statistik')}>
                   Alle Auswertungen
                 </button>
               </div>

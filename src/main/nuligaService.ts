@@ -1,7 +1,14 @@
 import { app, net } from 'electron'
 import { displayName } from '../shared/fields'
-import { loadOnlineResults, type NuligaRequest } from '../shared/nuliga'
-import type { OnlineResults } from '../shared/types'
+import {
+  isNuligaUrl,
+  loadOnlineResults,
+  loadSchedule,
+  parseReport,
+  toMatchReport,
+  type NuligaRequest
+} from '../shared/nuliga'
+import type { MatchReport, OnlineResults, Schedule } from '../shared/types'
 import type { Store } from './store'
 
 async function fetchPage({ url, form }: NuligaRequest): Promise<string> {
@@ -52,4 +59,28 @@ export async function fetchOnlineResults(
       meetings: []
     }
   }
+}
+
+function failure(e: unknown): string {
+  const timeout = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')
+  return timeout
+    ? 'Der Ergebnisdienst hat nicht rechtzeitig geantwortet.'
+    : `Der Ergebnisdienst ist nicht erreichbar: ${e instanceof Error ? e.message : String(e)}`
+}
+
+/** Liest Tabellen und Spielpläne der Ligen, in denen der Verein spielt. */
+export async function fetchSchedule(store: Store): Promise<Schedule> {
+  const { zps, lv } = store.settings
+  try {
+    return await loadSchedule({ zps, lv, fetchPage })
+  } catch (e) {
+    return { ok: false, error: failure(e), quelle: '', verein: '', abgerufen: new Date().toISOString(), ligen: [] }
+  }
+}
+
+/** Liest einen einzelnen Spielbericht; nur Adressen eines hinterlegten Ergebnisdienstes sind erlaubt. */
+export async function fetchMatchReport(url: string): Promise<MatchReport | null> {
+  if (!isNuligaUrl(url)) return null
+  const report = parseReport(await fetchPage({ url }))
+  return report ? toMatchReport(report) : null
 }

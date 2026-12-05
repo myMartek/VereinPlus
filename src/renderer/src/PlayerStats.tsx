@@ -121,6 +121,16 @@ export function PlayerStatsDialog({ name, onClose }: { name: string; onClose: ()
                   { label: 'Ø Gegner-DWZ', color: 'var(--text-3)', dashed: true, values: years.map((j) => j.gegnerDwz) }
                 ]}
               />
+              <h2 style={{ marginTop: 16 }}>Quote je Saison in Prozent</h2>
+              <LineChart
+                height={130}
+                labels={years.map((j) => String(j.jahr).slice(2))}
+                titles={years.map((j) => `Saison ${seasonLabel(j.jahr)}`)}
+                details={years.map((j) => `${fmt(j.punkte, 1)} Punkte aus ${j.spiele} Spielen`)}
+                series={[
+                  { label: 'Quote', color: 'var(--green)', values: years.map((j) => (j.score === null ? null : j.score * 100)) }
+                ]}
+              />
             </div>
           )}
 

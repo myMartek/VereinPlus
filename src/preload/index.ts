@@ -19,6 +19,8 @@ const channels = [
   'openResultsFile',
   'applyResults',
   'setLineup',
+  'updateSchedule',
+  'fetchMatchReport',
   'fetchOnlineResults',
   'applyOnlineResults',
   'pickLogo',
