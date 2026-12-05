@@ -176,9 +176,12 @@ export function latestSeason(results: TeamResult[]): number | null {
 }
 
 export interface LineupRow {
-  member: Member
+  /** null, wenn der Spieler aus den Ergebnissen keinem Mitglied zugeordnet werden kann */
+  member: Member | null
   name: string
   brett: number | null
+  /** Einsätze in dieser Mannschaft in der Saison (nur bei abgeleiteter Aufstellung) */
+  einsaetze: number
   saison: Tally
   gesamt: Tally
 }
@@ -194,6 +197,7 @@ export function lineup(members: Member[], results: TeamResult[], saison: number 
       member: m,
       name: displayName(m),
       brett: m.brett,
+      einsaetze: 0,
       saison: tally(all.filter((r) => r.jahr === saison)),
       gesamt: tally(all)
     }
@@ -205,6 +209,80 @@ export function lineup(members: Member[], results: TeamResult[], saison: number 
     list.sort((a, b) => (a.brett ?? 99) - (b.brett ?? 99) || a.name.localeCompare(b.name, 'de'))
   }
   return new Map([...teams].sort((a, b) => a[0].localeCompare(b[0], 'de', { numeric: true })))
+}
+
+function mostFrequent<T>(values: T[], prefer: (a: T, b: T) => number): T | null {
+  const counts = new Map<T, number>()
+  for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1)
+  let best: T | null = null
+  let bestCount = 0
+  for (const [v, c] of counts) {
+    if (c > bestCount || (c === bestCount && best !== null && prefer(v, best) < 0)) {
+      best = v
+      bestCount = c
+    }
+  }
+  return best
+}
+
+/**
+ * Leitet die Aufstellung aus den Ergebnissen einer Saison ab: Jeder Spieler steht in der Mannschaft,
+ * in der er am häufigsten gespielt hat, an seinem häufigsten Brett dort.
+ */
+export function derivedLineup(members: Member[], results: TeamResult[], saison: number | null): Map<string, LineupRow[]> {
+  const byPlayer = groupBy(results, (r) => playerKey(r.spieler))
+  const memberByKey = new Map<string, Member>()
+  for (const m of members) {
+    const key = playerKey(displayName(m))
+    const known = memberByKey.get(key)
+    if (!known || (known.status === 'abgemeldet' && m.status !== 'abgemeldet')) memberByKey.set(key, m)
+  }
+  const numeric = (a: string, b: string) => a.localeCompare(b, 'de', { numeric: true })
+  const teams = new Map<string, LineupRow[]>()
+  for (const [key, all] of byPlayer) {
+    const season = all.filter((r) => r.jahr === saison)
+    if (!key || season.length === 0) continue
+    const team = mostFrequent(season.map((r) => r.mannschaft), numeric) ?? ''
+    const inTeam = season.filter((r) => r.mannschaft === team)
+    const boards = inTeam.map((r) => r.brett).filter((b): b is number => b !== null)
+    const row: LineupRow = {
+      member: memberByKey.get(key) ?? null,
+      name: season[0].spieler,
+      brett: mostFrequent(boards, (a, b) => a - b),
+      einsaetze: inTeam.length,
+      saison: tally(season),
+      gesamt: tally(all)
+    }
+    const list = teams.get(team)
+    if (list) list.push(row)
+    else teams.set(team, [row])
+  }
+  for (const list of teams.values()) {
+    list.sort((a, b) => (a.brett ?? 99) - (b.brett ?? 99) || b.einsaetze - a.einsaetze || a.name.localeCompare(b.name, 'de'))
+  }
+  return new Map([...teams].sort((a, b) => numeric(a[0], b[0])))
+}
+
+/** Festgelegte Aufstellung, sonst die aus der letzten Saison abgeleitete */
+export function currentLineup(
+  members: Member[],
+  results: TeamResult[]
+): { quelle: 'festgelegt' | 'ergebnisse'; saison: number | null; teams: Map<string, LineupRow[]> } {
+  const saison = latestSeason(results)
+  const fixed = lineup(members, results, saison)
+  if (fixed.size > 0) return { quelle: 'festgelegt', saison, teams: fixed }
+  return { quelle: 'ergebnisse', saison, teams: derivedLineup(members, results, saison) }
+}
+
+/** Einträge zum Festlegen einer abgeleiteten Aufstellung; Spieler ohne Mitglied entfallen. */
+export function lineupEntries(teams: Map<string, LineupRow[]>): LineupEntry[] {
+  const entries: LineupEntry[] = []
+  for (const [mannschaft, rows] of teams) {
+    for (const r of rows) {
+      if (r.member) entries.push({ nachname: r.member.nachname, vorname: r.member.vorname, mannschaft, brett: r.brett })
+    }
+  }
+  return entries
 }
 
 function resultKey(r: TeamResult): string {

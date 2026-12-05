@@ -93,3 +93,29 @@ describe('Update', () => {
     expect(pickAsset(assets, 'linux', 'x64')).toBeNull()
   })
 })
+
+describe('Aufstellung aus Ergebnissen', () => {
+  it('nimmt je Spieler die häufigste Mannschaft und das häufigste Brett der Saison', async () => {
+    const { derivedLineup, lineupEntries, currentLineup } = await import('../src/shared/teamstats')
+    const members: Member[] = [{ ...emptyMember(), id: 'a', nachname: 'Muster', vorname: 'Max' }]
+    const results = [
+      result({ brett: 2 }),
+      result({ brett: 2 }),
+      result({ brett: 1 }),
+      result({ mannschaft: '2', brett: 1 }),
+      result({ spieler: 'Gast, Gerd', brett: 1 }),
+      result({ spieler: 'Alt, Anna', jahr: 2020, brett: 1 })
+    ]
+    const teams = derivedLineup(members, results, 2025)
+    expect([...teams.keys()]).toEqual(['1'])
+    expect(teams.get('1')!.map((r) => [r.name, r.brett, r.einsaetze, r.member?.id ?? null])).toEqual([
+      ['Gast, Gerd', 1, 1, null],
+      ['Muster, Max', 2, 3, 'a']
+    ])
+    // die Saisonbilanz zählt alle Einsätze, auch die in der anderen Mannschaft
+    expect(teams.get('1')![1].saison.spiele).toBe(4)
+    expect(lineupEntries(teams)).toEqual([{ nachname: 'Muster', vorname: 'Max', mannschaft: '1', brett: 2 }])
+    expect(currentLineup(members, results).quelle).toBe('ergebnisse')
+    expect(currentLineup([{ ...members[0], mannschaft: '3', brett: 5 }], results).quelle).toBe('festgelegt')
+  })
+})

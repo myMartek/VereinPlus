@@ -287,6 +287,7 @@ export interface Api {
   applyImport(data: ImportApply): Promise<AppState>
   openResultsFile(): Promise<ResultsFileInfo | null>
   applyResults(data: ResultsApply): Promise<AppState>
+  setLineup(entries: LineupEntry[]): Promise<AppState>
   pickLogo(): Promise<AppState | null>
   removeLogo(): Promise<AppState>
   dwzUpdate(): Promise<{ state: AppState; result: DwzUpdateResult }>

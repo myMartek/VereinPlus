@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react'
 import { displayName, normalize } from '../../../shared/fields'
 import {
+  derivedLineup,
   latestSeason,
   lineup,
+  lineupEntries,
   normalizeTeam,
   playerKey,
   playerTable,
@@ -356,9 +358,11 @@ function Ranking({ rows, career, defaultSort }: { rows: PlayerRow[]; career: boo
 }
 
 export function Teams() {
-  const { state, today, navigate, openPlayer, openMember, toast } = useApp()
+  const { state, setState, today, navigate, openPlayer, toast } = useApp()
   const hasLineup = state.members.some((m) => m.mannschaft && m.status !== 'abgemeldet')
-  const [view, setView] = useState<View>(hasLineup ? 'aufstellung' : 'saison')
+  const [view, setView] = useState<View>('aufstellung')
+  const [source, setSource] = useState<'festgelegt' | 'ergebnisse'>(hasLineup ? 'festgelegt' : 'ergebnisse')
+  const [lineupYear, setLineupYear] = useState('')
   const [query, setQuery] = useState('')
   const [year, setYear] = useState('')
   const [minGames, setMinGames] = useState(0)
@@ -398,7 +402,22 @@ export function Teams() {
     [state.teamResults, year, q]
   )
   const seasons = useMemo(() => teamSeasons(state.teamResults), [state.teamResults])
-  const teams = useMemo(() => lineup(state.members, state.teamResults, latest), [state.members, state.teamResults, latest])
+  const lineupSeason = lineupYear ? Number(lineupYear) : latest
+  const teams = useMemo(
+    () =>
+      source === 'festgelegt'
+        ? lineup(state.members, state.teamResults, latest)
+        : derivedLineup(state.members, state.teamResults, lineupSeason),
+    [source, state.members, state.teamResults, latest, lineupSeason]
+  )
+  const unknownPlayers = [...teams.values()].flat().filter((r) => !r.member).length
+
+  const fixLineup = async () => {
+    const entries = lineupEntries(teams)
+    setState(await window.api.setLineup(entries))
+    setSource('festgelegt')
+    toast(`Aufstellung mit ${entries.length} Spielern festgelegt.`)
+  }
 
   const startImport = async () => {
     try {
@@ -453,6 +472,39 @@ export function Teams() {
           Ergebnis
         </button>
       </Toolbar>
+      {view === 'aufstellung' && (hasLineup || !empty) && (
+        <div className="subbar">
+          <Segmented
+            value={source}
+            onChange={setSource}
+            options={[
+              { value: 'festgelegt', label: 'Festgelegt' },
+              { value: 'ergebnisse', label: 'Aus Ergebnissen' }
+            ]}
+          />
+          {source === 'ergebnisse' && (
+            <>
+              <select
+                className="select"
+                style={{ width: 190 }}
+                value={lineupYear}
+                onChange={(e) => setLineupYear(e.target.value)}
+              >
+                <option value="">Aktuell ({seasonLabel(latest)})</option>
+                {years.map((y) => (
+                  <option key={y} value={y}>
+                    {seasonLabel(y)}
+                  </option>
+                ))}
+              </select>
+              <div style={{ flex: 1 }} />
+              <button className="btn" disabled={teams.size === 0} onClick={fixLineup}>
+                Als Aufstellung festlegen
+              </button>
+            </>
+          )}
+        </div>
+      )}
       {view !== 'aufstellung' && view !== 'mannschaften' && !empty && (
         <div className="subbar">
           {(view === 'saison' || view === 'ergebnisse') && (
@@ -492,12 +544,21 @@ export function Teams() {
           teams.size === 0 ? (
             <div className="empty">
               <h2>Noch keine Aufstellung</h2>
-              <p>
-                Trage bei den Mitgliedern Mannschaft und Brett ein oder übernimm die Aufstellung beim Import der
-                Ergebnis-Datei (Blatt „Spieler“ mit Name, Vorname, Mannschaft und Brett).
-              </p>
+              {source === 'festgelegt' ? (
+                <p>
+                  Es ist keine Aufstellung festgelegt. Leite sie aus den Ergebnissen ab, trage bei den Mitgliedern
+                  Mannschaft und Brett ein oder übernimm sie beim Import der Ergebnis-Datei.
+                </p>
+              ) : (
+                <p>In der Saison {seasonLabel(lineupSeason)} gibt es keine Ergebnisse, aus denen sich eine Aufstellung ableiten ließe.</p>
+              )}
               <div className="inline">
-                <button className="btn primary" onClick={startImport}>
+                {source === 'festgelegt' && !empty && (
+                  <button className="btn primary" onClick={() => setSource('ergebnisse')}>
+                    Aus Ergebnissen ableiten
+                  </button>
+                )}
+                <button className="btn" onClick={startImport}>
                   Importieren…
                 </button>
                 <button className="btn" onClick={() => navigate('mitglieder')}>
@@ -506,50 +567,71 @@ export function Teams() {
               </div>
             </div>
           ) : (
-            <div className="grid cols-2">
-              {[...teams].map(([team, rows]) => {
-                const rated = rows.map((r) => r.member.dwz).filter((d): d is number => d !== null)
-                return (
-                  <div className="card flush" key={team}>
-                    <h2>
-                      {team}. Mannschaft{' '}
-                      <span className="muted">
-                        · {rows.length} Spieler
-                        {rated.length > 0 && ` · Ø DWZ ${fmt(rated.reduce((a, b) => a + b, 0) / rated.length)}`}
-                      </span>
-                    </h2>
-                    <table className="table compact">
-                      <thead>
-                        <tr>
-                          <th className="num">Brett</th>
-                          <th>Spieler</th>
-                          <th className="num">DWZ</th>
-                          <th className="num" title={`Saison ${seasonLabel(latest)}`}>
-                            Saison
-                          </th>
-                          <th className="num">Gesamt</th>
-                          <th className="num">Quote</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {rows.map((r) => (
-                          <tr key={r.member.id} className="clickable" onClick={() => openMember(r.member)}>
-                            <td className="num muted">{r.brett ?? ''}</td>
-                            <td style={{ fontWeight: 550 }}>{r.name}</td>
-                            <td className="num nowrap">{dwzText(r.member)}</td>
-                            <td className="num nowrap">
-                              {r.saison.spiele ? `${fmt(r.saison.punkte, 1)} aus ${r.saison.spiele}` : ''}
-                            </td>
-                            <td className="num muted">{r.gesamt.spiele || ''}</td>
-                            <td className="num muted">{r.gesamt.spiele ? percent(r.gesamt.score) : ''}</td>
+            <>
+              {source === 'ergebnisse' && (
+                <div className="note" style={{ marginBottom: 14 }}>
+                  Abgeleitet aus den Ergebnissen der Saison {seasonLabel(lineupSeason)}: Jeder Spieler steht in der
+                  Mannschaft, in der er am häufigsten gespielt hat, an seinem häufigsten Brett. Das ist die gespielte,
+                  nicht die gemeldete Reihenfolge – Ersatzspieler erscheinen mit.
+                  {unknownPlayers > 0 &&
+                    ` ${unknownPlayers} Spieler sind keinem Mitglied zugeordnet und werden beim Festlegen ausgelassen.`}
+                </div>
+              )}
+              <div className="grid cols-2">
+                {[...teams].map(([team, rows]) => {
+                  const rated = rows.map((r) => r.member?.dwz ?? null).filter((d): d is number => d !== null)
+                  return (
+                    <div className="card flush" key={team}>
+                      <h2>
+                        {team}. Mannschaft{' '}
+                        <span className="muted">
+                          · {rows.length} Spieler
+                          {rated.length > 0 && ` · Ø DWZ ${fmt(rated.reduce((a, b) => a + b, 0) / rated.length)}`}
+                        </span>
+                      </h2>
+                      <table className="table compact">
+                        <thead>
+                          <tr>
+                            <th className="num">Brett</th>
+                            <th>Spieler</th>
+                            <th className="num">DWZ</th>
+                            {source === 'ergebnisse' && <th className="num">Einsätze</th>}
+                            <th className="num" title={`Saison ${seasonLabel(lineupSeason)}`}>
+                              Saison
+                            </th>
+                            <th className="num">Gesamt</th>
+                            <th className="num">Quote</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )
-              })}
-            </div>
+                        </thead>
+                        <tbody>
+                          {rows.map((r) => (
+                            <tr key={r.name} className="clickable" onClick={() => openPlayer(r.name)}>
+                              <td className="num muted">{r.brett ?? ''}</td>
+                              <td style={{ fontWeight: 550 }}>
+                                {r.name}
+                                {!r.member && (
+                                  <span className="faint" style={{ fontWeight: 400 }}>
+                                    {' '}
+                                    · kein Mitglied
+                                  </span>
+                                )}
+                              </td>
+                              <td className="num nowrap">{r.member ? dwzText(r.member) : ''}</td>
+                              {source === 'ergebnisse' && <td className="num muted">{r.einsaetze}</td>}
+                              <td className="num nowrap">
+                                {r.saison.spiele ? `${fmt(r.saison.punkte, 1)} aus ${r.saison.spiele}` : ''}
+                              </td>
+                              <td className="num muted">{r.gesamt.spiele || ''}</td>
+                              <td className="num muted">{r.gesamt.spiele ? percent(r.gesamt.score) : ''}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )
+                })}
+              </div>
+            </>
           )
         ) : empty ? (
           <div className="empty">

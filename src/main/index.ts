@@ -6,6 +6,7 @@ import type {
   AppState,
   ExportSheet,
   ImportApply,
+  LineupEntry,
   Member,
   ResultsApply,
   Settings,
@@ -187,6 +188,15 @@ function registerIpc(): void {
         store.backup('aufstellung')
         store.replaceMembers(changed)
       }
+    }
+    return state()
+  })
+
+  handle('setLineup', (entries: LineupEntry[]) => {
+    const changed = applyLineup(store.members, entries)
+    if (changed.length) {
+      store.backup('aufstellung')
+      store.replaceMembers(changed)
     }
     return state()
   })

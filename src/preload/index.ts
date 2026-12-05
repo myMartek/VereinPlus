@@ -18,6 +18,7 @@ const channels = [
   'applyImport',
   'openResultsFile',
   'applyResults',
+  'setLineup',
   'pickLogo',
   'removeLogo',
   'checkForUpdate',

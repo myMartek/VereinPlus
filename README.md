@@ -12,7 +12,8 @@ Alle Daten bleiben lokal auf dem eigenen Rechner; es gibt keinen Server und kein
 - **DWZ-Abgleich** mit der Liste des Deutschen Schachbunds (schachbund.de): manuell oder nach Zeitplan.
   Spieler, die beim Verband für den Verein gemeldet, in der App aber noch nicht erfasst sind, werden als neue
   Mitglieder vorgeschlagen.
-- **Mannschaftskämpfe**: Einzelergebnisse mit DWZ des Gegners, aktuelle Aufstellung, Saison- und ewige Rangliste,
+- **Mannschaftskämpfe**: Einzelergebnisse mit DWZ des Gegners, aktuelle Aufstellung (festgelegt oder aus den
+  Ergebnissen einer Saison abgeleitet), Saison- und ewige Rangliste,
   Bilanz je Mannschaft und eine Statistik je Spieler (Quote, Gegnerschnitt, Leistung je Saison, Brett und
   Mannschaft). Ergebnisse und Aufstellung lassen sich aus Excel oder CSV übernehmen.
 - **Listen & Druck**: interne Liste und Liste zur Weitergabe (Kontaktdaten anonymer Mitglieder bleiben leer),

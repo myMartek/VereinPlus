@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { formatDate, fullYears, yearOf } from '../../../shared/dates'
 import { computeStats, type Jubilee } from '../../../shared/stats'
-import { latestSeason, lineup, playerTable, seasonLabel, teamSeasons } from '../../../shared/teamstats'
+import { currentLineup, latestSeason, playerTable, seasonLabel, teamSeasons } from '../../../shared/teamstats'
 import { LineChart } from '../charts'
 import { percent } from '../PlayerStats'
 import { Toolbar, dwzText, fmt, useApp } from '../ui'
@@ -73,7 +73,8 @@ export function Dashboard() {
   const { state, today, navigate, openMember, openPlayer } = useApp()
   const stats = useMemo(() => computeStats(state.members, today), [state.members, today])
   const season = useMemo(() => latestSeason(state.teamResults), [state.teamResults])
-  const teams = useMemo(() => lineup(state.members, state.teamResults, season), [state.members, state.teamResults, season])
+  const aufstellung = useMemo(() => currentLineup(state.members, state.teamResults), [state.members, state.teamResults])
+  const teams = aufstellung.teams
   const seasonResults = useMemo(() => state.teamResults.filter((r) => r.jahr === season), [state.teamResults, season])
   const seasonTeams = useMemo(() => teamSeasons(seasonResults), [seasonResults])
   const topScorers = useMemo(() => playerTable(seasonResults).slice(0, 5), [seasonResults])
@@ -246,15 +247,18 @@ export function Dashboard() {
             {[...teams].map(([team, rows]) => (
               <div className="card" key={team}>
                 <h2>
-                  Aufstellung {team}. Mannschaft <span className="muted">· {rows.length}</span>
+                  Aufstellung {team}. Mannschaft{' '}
+                  <span className="muted">
+                    · {aufstellung.quelle === 'ergebnisse' ? `aus Saison ${seasonLabel(aufstellung.saison)}` : rows.length}
+                  </span>
                 </h2>
                 <div className="rows">
-                  {rows.map((r) => (
-                    <div className="row" key={r.member.id}>
+                  {rows.slice(0, aufstellung.quelle === 'ergebnisse' ? 8 : rows.length).map((r) => (
+                    <div className="row" key={r.name}>
                       <span className="muted" style={{ width: 18, textAlign: 'right' }}>
                         {r.brett ?? ''}
                       </span>
-                      <button className="link grow" style={{ textAlign: 'left' }} onClick={() => openMember(r.member)}>
+                      <button className="link grow" style={{ textAlign: 'left' }} onClick={() => openPlayer(r.name)}>
                         {r.name}
                       </button>
                       {r.saison.spiele > 0 && (
@@ -263,7 +267,7 @@ export function Dashboard() {
                         </span>
                       )}
                       <span style={{ fontVariantNumeric: 'tabular-nums', minWidth: 70, textAlign: 'right' }}>
-                        {dwzText(r.member)}
+                        {r.member ? dwzText(r.member) : ''}
                       </span>
                     </div>
                   ))}

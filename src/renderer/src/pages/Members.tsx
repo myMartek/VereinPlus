@@ -17,7 +17,7 @@ const FILTERS: Record<Filter, (m: Member) => boolean> = {
 }
 
 export function Members() {
-  const { state, today, openMember, navigate } = useApp()
+  const { state, today, openMember, openPlayer, navigate } = useApp()
   const [filter, setFilter] = useState<Filter>('mitglieder')
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'name', dir: 1 })
@@ -163,7 +163,20 @@ export function Members() {
                   <td className="num nowrap">{dwzText(m)}</td>
                   <td className="num">{alter ?? ''}</td>
                   <td className="num">{jahre === null ? '' : `${jahre} J.`}</td>
-                  <td className="muted nowrap">{einsaetze}</td>
+                  <td className="nowrap">
+                    {einsaetze && (
+                      <button
+                        className="link"
+                        title="Spielerstatistik öffnen"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          openPlayer(name)
+                        }}
+                      >
+                        {einsaetze}
+                      </button>
+                    )}
+                  </td>
                   <td>{m.ort}</td>
                   <td className="muted">{m.email || m.mobil || m.telefon}</td>
                 </tr>
