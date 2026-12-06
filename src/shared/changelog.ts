@@ -12,6 +12,16 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.10.1',
+    datum: '2026-12-06',
+    titel: 'Tippfehler bei der Gegner-DWZ verzerren die Leistung nicht mehr',
+    aenderungen: [
+      'Eine Gegner-DWZ unter 300 oder über 3000 zählt nicht mehr für Gegnerschnitt und Leistung',
+      'Mannschaftskämpfe: Einzelergebnisse zeigen solche Werte rot; ein Knopf listet nur diese Zeilen zum Berichtigen',
+      'Beim Bearbeiten eines Ergebnisses warnt die App vor einem unmöglichen Wert'
+    ]
+  },
+  {
     version: '1.10.0',
     datum: '2026-12-06',
     titel: 'Schwellen für die Leistungszahl einstellbar',

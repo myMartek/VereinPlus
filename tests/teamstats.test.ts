@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyLineup, lineup, matchGroups, newResults, normalizeTeam, playerStats, playerTable, ratingRanges, ratingRule, ratingState, tally, teamSeasons } from '../src/shared/teamstats'
+import { applyLineup, lineup, matchGroups, newResults, normalizeTeam, plausibleDwz, playerStats, playerTable, ratingRanges, ratingRule, ratingState, suspectRating, tally, teamSeasons } from '../src/shared/teamstats'
 import { emptyMember, type Member, type TeamResult } from '../src/shared/types'
 import { compareVersions, pickAsset } from '../src/shared/update'
 
@@ -9,6 +9,20 @@ function result(patch: Partial<TeamResult>): TeamResult {
 }
 
 describe('Mannschaftsstatistik', () => {
+  it('lässt unmögliche Gegner-DWZ aus der Leistung heraus', () => {
+    const clean = [result({ gegnerDwz: 1500 }), result({ gegnerDwz: 1500, punkte: 0 }), result({ gegnerDwz: 1500, punkte: 0.5 })]
+    // ein Tippfehler mit einer Stelle zu viel und einer mit einer zu wenig
+    const typos = [result({ gegnerDwz: 14847 }), result({ gegnerDwz: 143, punkte: 0 }), result({ gegnerDwz: 0 })]
+    expect(typos.map(suspectRating)).toEqual([true, true, false])
+    expect(clean.map(suspectRating)).toEqual([false, false, false])
+    const t = tally([...clean, ...typos])
+    expect(t.spiele).toBe(6)
+    expect(t.gewertet).toBe(3)
+    expect(t.gegnerDwz).toBe(1500)
+    expect(t.leistung).toBe(1500)
+    expect([299, 300, 3000, 3001, null].map(plausibleDwz)).toEqual([false, true, true, false, false])
+  })
+
   it('rechnet und graut die Leistung nach zwei einstellbaren Schwellen', () => {
     const rule = ratingRule({ leistungAb: 2, leistungGrauUnter: 5 })
     expect([0, 1, 2, 4, 5, 9].map((n) => ratingState(n, rule))).toEqual(['keine', 'keine', 'grau', 'grau', 'normal', 'normal'])

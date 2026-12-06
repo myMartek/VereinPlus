@@ -2497,3 +2497,15 @@ tr.off td {
 .rating-weak {
   color: var(--text-3);
 }
+
+/* Hinweisknopf auf fragliche Daten */
+.btn.warn {
+  border-color: var(--orange);
+  background: var(--orange-bg);
+  color: var(--orange);
+}
+
+.btn.warn.active {
+  background: var(--orange);
+  color: #fff;
+}

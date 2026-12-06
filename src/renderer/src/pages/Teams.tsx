@@ -1,6 +1,9 @@
 import { useMemo, useState } from 'react'
 import { displayName, normalize } from '../../../shared/fields'
 import {
+  DWZ_MAX,
+  DWZ_MIN,
+  suspectRating,
   derivedLineup,
   latestSeason,
   lineup,
@@ -137,6 +140,12 @@ function ResultDialog({ result, onClose }: { result: TeamResult; onClose: () => 
             onChange={(e) => setR({ ...r, gegnerDwz: num(e.target.value) })}
           />
         </label>
+        {suspectRating(r) && (
+          <div className="field w6" style={{ color: 'var(--red)' }}>
+            Eine DWZ liegt zwischen {DWZ_MIN} und {DWZ_MAX}. Dieser Wert ist vermutlich ein Tippfehler; er zählt nicht für die
+            Leistung, bis er berichtigt oder geleert ist.
+          </div>
+        )}
       </div>
     </Modal>
   )
@@ -275,6 +284,7 @@ export function Teams() {
   const [year, setYear] = useState('')
   const [limit, setLimit] = useState(PAGE_SIZE)
   const [editing, setEditing] = useState<TeamResult | null>(null)
+  const [suspectOnly, setSuspectOnly] = useState(false)
   const [importing, setImporting] = useState<ResultsFileInfo | null>(null)
   const [online, setOnline] = useState(false)
   const verband = onlineSource(state)
@@ -288,16 +298,19 @@ export function Teams() {
   )
 
   const q = normalize(query)
-  const matches = (r: TeamResult) => !q || normalize(r.spieler).includes(q)
+  // Gegner-DWZ außerhalb des möglichen Bereichs: Tippfehler, die die Leistung verzerren würden
+  const suspect = useMemo(() => state.teamResults.filter(suspectRating).length, [state.teamResults])
+  const onlySuspect = suspectOnly && suspect > 0
+  const matches = (r: TeamResult) => (!q || normalize(r.spieler).includes(q)) && (!onlySuspect || suspectRating(r))
   // Einzelergebnisse stehen Kampf für Kampf wie im Spielbericht: nach Spieltag, sonst nach der Reihenfolge der Datei
   const allGroups = useMemo(() => matchGroups(state.teamResults), [state.teamResults])
   const groups = useMemo(
     () =>
       allGroups
         .filter((g) => !year || String(g.jahr) === year)
-        .map((g) => (q ? { ...g, results: g.results.filter(matches) } : g))
+        .map((g) => (q || onlySuspect ? { ...g, results: g.results.filter(matches) } : g))
         .filter((g) => g.results.length > 0),
-    [allGroups, year, q]
+    [allGroups, year, q, onlySuspect]
   )
   const results = useMemo(() => groups.flatMap((g) => g.results), [groups])
   // Gegner und Endstand kennt der Spielplan, soweit er die Saison abdeckt
@@ -441,6 +454,15 @@ export function Teams() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
+          {suspect > 0 && (
+            <button
+              className={'btn warn' + (onlySuspect ? ' active' : '')}
+              onClick={() => setSuspectOnly(!onlySuspect)}
+              title={`Gegner-DWZ unter ${DWZ_MIN} oder über ${DWZ_MAX}: vermutlich Tippfehler. Sie zählen nicht für die Leistung. Zum Berichtigen die Zeile anklicken.`}
+            >
+              {suspect} mit unplausibler Gegner-DWZ{onlySuspect ? ' · alle zeigen' : ''}
+            </button>
+          )}
         </div>
       )}
       <div className={'content' + (view === 'aufstellung' ? '' : ' flush')}>
@@ -604,7 +626,13 @@ export function Teams() {
                         <td className="num muted">{r.brett ?? ''}</td>
                         <td style={{ fontWeight: 550 }}>{r.spieler}</td>
                         <td className="num">{points(r.punkte)}</td>
-                        <td className="num muted">{r.gegnerDwz ?? ''}</td>
+                        <td
+                          className={'num' + (suspectRating(r) ? '' : ' muted')}
+                          style={suspectRating(r) ? { color: 'var(--red)', fontWeight: 600 } : undefined}
+                          title={suspectRating(r) ? 'Unplausibel, zählt nicht für die Leistung. Zum Berichtigen anklicken.' : undefined}
+                        >
+                          {r.gegnerDwz ?? ''}
+                        </td>
                         <td style={{ textAlign: 'right' }}>
                           <button
                             className="link"

@@ -78,6 +78,19 @@ export function ratingRanges(rule: RatingRule): string[] {
   return list
 }
 
+/** Bereich, in dem eine DWZ liegen kann; alles andere ist ein Tippfehler in den Daten */
+export const DWZ_MIN = 300
+export const DWZ_MAX = 3000
+
+export function plausibleDwz(value: number | null | undefined): value is number {
+  return typeof value === 'number' && value >= DWZ_MIN && value <= DWZ_MAX
+}
+
+/** Eine Gegner-DWZ ist eingetragen, kann aber nicht stimmen; sie zählt dann nicht für die Leistung */
+export function suspectRating(r: { gegnerDwz: number | null }): boolean {
+  return r.gegnerDwz !== null && r.gegnerDwz !== 0 && !plausibleDwz(r.gegnerDwz)
+}
+
 export function tally(results: TeamResult[], min = MIN_GAMES_FOR_RATING): Tally {
   let siege = 0
   let remis = 0
@@ -93,7 +106,7 @@ export function tally(results: TeamResult[], min = MIN_GAMES_FOR_RATING): Tally 
     if (p === 1) siege++
     else if (p === 0.5) remis++
     else niederlagen++
-    if (r.gegnerDwz !== null && r.gegnerDwz > 0) {
+    if (plausibleDwz(r.gegnerDwz)) {
       ratedGames++
       ratedPoints += p
       ratingSum += r.gegnerDwz
@@ -346,7 +359,7 @@ export function records(results: TeamResult[], top = 5, min = MIN_GAMES_FOR_RATI
       hinweis: 'Ab 30 Spielen mit bekannter Gegner-DWZ.',
       eintraege: rank(
         players
-          .filter((p) => p.leistung !== null && p.results.filter((r) => r.gegnerDwz).length >= 30)
+          .filter((p) => p.leistung !== null && p.gewertet >= 30)
           .map((p) => ({ spieler: p.spieler, wert: p.leistung!, text: de(p.leistung!), detail: `Ø Gegner ${de(p.gegnerDwz ?? 0)}` }))
       )
     },
