@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react'
-import { formatDate } from '../../../shared/dates'
 import { displayName, normalize } from '../../../shared/fields'
 import {
   derivedLineup,
   latestSeason,
   lineup,
   lineupEntries,
+  matchGroups,
   normalizeTeam,
   seasonLabel
 } from '../../../shared/teamstats'
@@ -15,6 +15,9 @@ import { percent } from '../PlayerStats'
 import { Icon, Modal, Segmented, Toolbar, dwzText, fmt, useApp } from '../ui'
 
 const PAGE_SIZE = 300
+
+const day = (iso: string) =>
+  new Date(`${iso}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })
 
 type View = 'aufstellung' | 'ergebnisse'
 
@@ -286,19 +289,41 @@ export function Teams() {
 
   const q = normalize(query)
   const matches = (r: TeamResult) => !q || normalize(r.spieler).includes(q)
-  const results = useMemo(
+  // Einzelergebnisse stehen Kampf für Kampf wie im Spielbericht: nach Spieltag, sonst nach der Reihenfolge der Datei
+  const allGroups = useMemo(() => matchGroups(state.teamResults), [state.teamResults])
+  const groups = useMemo(
     () =>
-      state.teamResults
-        .filter((r) => (!year || String(r.jahr) === year) && matches(r))
-        .sort(
-          (a, b) =>
-            (b.jahr ?? 0) - (a.jahr ?? 0) ||
-            (b.datum ?? '').localeCompare(a.datum ?? '') ||
-            a.mannschaft.localeCompare(b.mannschaft, 'de', { numeric: true }) ||
-            (a.brett ?? 99) - (b.brett ?? 99)
-        ),
-    [state.teamResults, year, q]
+      allGroups
+        .filter((g) => !year || String(g.jahr) === year)
+        .map((g) => (q ? { ...g, results: g.results.filter(matches) } : g))
+        .filter((g) => g.results.length > 0),
+    [allGroups, year, q]
   )
+  const results = useMemo(() => groups.flatMap((g) => g.results), [groups])
+  // Gegner und Endstand kennt der Spielplan, soweit er die Saison abdeckt
+  const fixtures = useMemo(() => {
+    const map = new Map<string, { gegner: string; heim: boolean; ergebnis: string }>()
+    for (const l of state.schedule?.ligen ?? []) {
+      const team = l.mannschaft.split(' ').pop() ?? ''
+      for (const f of l.spiele) {
+        if (!f.eigen || !f.datum) continue
+        const heim = f.heim === l.mannschaft
+        map.set(`${team}|${f.datum}`, { gegner: heim ? f.gast : f.heim, heim, ergebnis: f.ergebnis })
+      }
+    }
+    return map
+  }, [state.schedule])
+  // Seitenweise nach Zeilen, aber nie mitten im Kampf abgeschnitten
+  const shownGroups = useMemo(() => {
+    const list: typeof groups = []
+    let rows = 0
+    for (const g of groups) {
+      if (rows >= limit) break
+      list.push(g)
+      rows += g.results.length
+    }
+    return list
+  }, [groups, limit])
   const lineupSeason = lineupYear ? Number(lineupYear) : latest
   const teams = useMemo(
     () =>
@@ -525,45 +550,80 @@ export function Teams() {
           </div>
         ) : (
           <>
-            <table className="table">
+            <table className="table matches">
               <thead>
                 <tr>
-                  <th>Saison</th>
-                  <th>Spieltag</th>
-                  <th>Mannschaft</th>
-                  <th className="num">Brett</th>
+                  <th className="num" style={{ width: 70 }}>
+                    Brett
+                  </th>
                   <th>Spieler</th>
-                  <th className="num">Ergebnis</th>
-                  <th className="num">DWZ Gegner</th>
-                  <th />
+                  <th className="num" style={{ width: 110 }}>
+                    Ergebnis
+                  </th>
+                  <th className="num" style={{ width: 130 }}>
+                    DWZ Gegner
+                  </th>
+                  <th style={{ width: 110 }} />
                 </tr>
               </thead>
-              <tbody>
-                {results.slice(0, limit).map((r) => (
-                  <tr key={r.id} className="clickable" onClick={() => setEditing(r)}>
-                    <td>{seasonLabel(r.jahr)}</td>
-                    <td className="muted nowrap">{formatDate(r.datum)}</td>
-                    <td>{r.mannschaft}</td>
-                    <td className="num muted">{r.brett ?? ''}</td>
-                    <td style={{ fontWeight: 550 }}>{r.spieler}</td>
-                    <td className="num">{points(r.punkte)}</td>
-                    <td className="num muted">{r.gegnerDwz ?? ''}</td>
-                    <td style={{ textAlign: 'right' }}>
-                      <button
-                        className="link"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          openPlayer(r.spieler)
-                        }}
-                      >
-                        Statistik
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
+              {shownGroups.map((g) => {
+                const fixture = g.datum ? fixtures.get(`${g.mannschaft}|${g.datum}`) : undefined
+                const team = /^\d+$/.test(g.mannschaft) ? `${g.mannschaft}. Mannschaft` : g.mannschaft || 'Ohne Mannschaft'
+                return (
+                  <tbody key={g.key}>
+                    <tr className="match-head">
+                      <td colSpan={5}>
+                        <div className="inline">
+                          <b>{team}</b>
+                          {fixture && (
+                            <span>
+                              {fixture.heim ? 'gegen' : 'bei'} {fixture.gegner}
+                              {fixture.ergebnis && (
+                                <span className="muted">
+                                  {' · '}
+                                  {/* aus eigener Sicht: eigene Brettpunkte zuerst */}
+                                  {(fixture.heim ? fixture.ergebnis.split(':') : fixture.ergebnis.split(':').reverse())
+                                    .map((x) => x.trim())
+                                    .join(' : ')}
+                                </span>
+                              )}
+                            </span>
+                          )}
+                          <span className="muted">
+                            {g.datum ? day(g.datum) : `${g.nummer}. Kampf der Saison · Spieltag unbekannt`}
+                          </span>
+                          <div style={{ flex: 1 }} />
+                          <span className="muted">
+                            Saison {seasonLabel(g.jahr)} · {fmt(g.punkte, 1)} aus {g.partien}
+                          </span>
+                        </div>
+                      </td>
+                    </tr>
+                    {g.results.map((r) => (
+                      <tr key={r.id} className="clickable" onClick={() => setEditing(r)}>
+                        <td className="num muted">{r.brett ?? ''}</td>
+                        <td style={{ fontWeight: 550 }}>{r.spieler}</td>
+                        <td className="num">{points(r.punkte)}</td>
+                        <td className="num muted">{r.gegnerDwz ?? ''}</td>
+                        <td style={{ textAlign: 'right' }}>
+                          <button
+                            className="link"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              openPlayer(r.spieler)
+                            }}
+                          >
+                            Statistik
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                )
+              })}
             </table>
-            {results.length > limit && (
+            {results.length === 0 && <div className="faint" style={{ padding: 24, textAlign: 'center' }}>Keine Ergebnisse gefunden</div>}
+            {shownGroups.length < groups.length && (
               <div style={{ padding: 16, textAlign: 'center' }}>
                 <button className="btn" onClick={() => setLimit(limit + PAGE_SIZE * 3)}>
                   Mehr anzeigen

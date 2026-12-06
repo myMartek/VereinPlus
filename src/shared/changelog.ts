@@ -12,6 +12,16 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.8.1',
+    datum: '2026-12-06',
+    titel: 'Einzelergebnisse nach Spielbericht geordnet',
+    aenderungen: [
+      'Mannschaftskämpfe: Einzelergebnisse stehen Kampf für Kampf, darin nach Brett',
+      'Geordnet wird nach Spieltag; ohne Spieltag gilt die Reihenfolge der importierten Datei',
+      'Jeder Kampf hat eine Kopfzeile mit Mannschaft, Spieltag, Punkten und, soweit der Spielplan ihn kennt, dem Gegner'
+    ]
+  },
+  {
     version: '1.8.0',
     datum: '2026-12-06',
     titel: 'Ein Abgleich mit dem Verband für Spielpläne und Ergebnisse',

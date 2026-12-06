@@ -2378,3 +2378,20 @@ tr.off td {
   color: var(--text-2);
   line-height: 1.45;
 }
+
+/* Einzelergebnisse, Kampf für Kampf */
+.table.matches tr.match-head td {
+  padding-top: 9px;
+  padding-bottom: 9px;
+  background: var(--bg-soft);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.table.matches tr.match-head .inline {
+  gap: 10px;
+}
+
+.table.matches tbody tr:last-child td {
+  border-bottom: none;
+}

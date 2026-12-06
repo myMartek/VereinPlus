@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyLineup, lineup, newResults, normalizeTeam, playerStats, playerTable, tally, teamSeasons } from '../src/shared/teamstats'
+import { applyLineup, lineup, matchGroups, newResults, normalizeTeam, playerStats, playerTable, tally, teamSeasons } from '../src/shared/teamstats'
 import { emptyMember, type Member, type TeamResult } from '../src/shared/types'
 import { compareVersions, pickAsset } from '../src/shared/update'
 
@@ -170,5 +170,64 @@ describe('Rekorde', () => {
     expect(lists.get('Längste Serie ohne Niederlage')!.eintraege[0]).toMatchObject({ wert: 3, detail: '01.09.2024 bis 01.11.2024' })
     expect(lists.get('Längste Siegesserie')!.hinweis).toBe('Aus 6 Partien mit bekanntem Spieltag.')
     expect(lists.get('Meiste Punkte in einer Saison')!.eintraege[0]).toMatchObject({ text: '3,5 aus 5', detail: '2024/25' })
+  })
+})
+
+describe('Einzelergebnisse nach Mannschaftskampf', () => {
+  const label = (g: { jahr: number | null; mannschaft: string; datum: string; nummer: number | null; results: TeamResult[] }) =>
+    `${g.jahr}/${g.mannschaft} ${g.datum || `#${g.nummer}`}: ${g.results.map((r) => r.brett).join(',')}`
+
+  it('bildet ohne Spieltag Kämpfe aus der Reihenfolge der Datei', () => {
+    const rows = [
+      // Runde 1: erste und zweite Mannschaft
+      result({ jahr: 1994, brett: 1 }),
+      result({ jahr: 1994, brett: 2 }),
+      result({ jahr: 1994, brett: 4 }),
+      result({ jahr: 1994, mannschaft: '2', brett: 1 }),
+      result({ jahr: 1994, mannschaft: '2', brett: 2 }),
+      // Runde 2: nur die erste
+      result({ jahr: 1994, brett: 1 }),
+      result({ jahr: 1994, brett: 3 }),
+      // Runde 3
+      result({ jahr: 1994, brett: 2 }),
+      result({ jahr: 1994, mannschaft: '2', brett: 1 }),
+      // nächste Saison
+      result({ jahr: 1995, brett: 1 })
+    ]
+    expect(matchGroups(rows).map(label)).toEqual([
+      '1995/1 #1: 1',
+      '1994/1 #3: 2',
+      '1994/2 #2: 1',
+      '1994/1 #2: 1,3',
+      '1994/1 #1: 1,2,4',
+      '1994/2 #1: 1,2'
+    ])
+  })
+
+  it('ordnet nach Spieltag und führt später ergänzte Ergebnisse zum Kampf', () => {
+    const rows = [
+      result({ jahr: 2026, brett: 1, datum: '2026-09-20' }),
+      // ohne Datum mitten im Kampf: gehört dazu
+      result({ jahr: 2026, brett: 2 }),
+      result({ jahr: 2026, brett: 3, datum: '2026-09-20' }),
+      result({ jahr: 2026, mannschaft: '2', brett: 1, datum: '2026-09-20' }),
+      result({ jahr: 2026, brett: 1, datum: '2026-10-25', punkte: 0.5 }),
+      result({ jahr: 2026, brett: 3, datum: '2026-10-25' }),
+      // undatierter Kampf nach dem letzten datierten
+      result({ jahr: 2026, mannschaft: '3', brett: 1 }),
+      result({ jahr: 2026, mannschaft: '3', brett: 2 }),
+      // später ergänzt, landet am Ende der Datei
+      result({ jahr: 2026, brett: 2, datum: '2026-10-25', punkte: 0 })
+    ]
+    const groups = matchGroups(rows)
+    expect(groups.map(label)).toEqual([
+      '2026/3 #1: 1,2',
+      '2026/1 2026-10-25: 1,2,3',
+      '2026/1 2026-09-20: 1,2,3',
+      '2026/2 2026-09-20: 1'
+    ])
+    expect(groups[1].punkte).toBe(1.5)
+    // jeder Eintrag steht in genau einem Kampf
+    expect(groups.flatMap((g) => g.results).length).toBe(rows.length)
   })
 })

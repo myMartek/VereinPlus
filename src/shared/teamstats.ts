@@ -579,3 +579,114 @@ export function applyLineup(members: Member[], entries: LineupEntry[]): Member[]
   }
   return changed
 }
+
+export interface MatchGroup {
+  key: string
+  jahr: number | null
+  mannschaft: string
+  /** Spieltag, leer wenn unbekannt */
+  datum: string
+  /** Wievielter Kampf dieser Mannschaft in der Saison nach der Reihenfolge der Datei; nur ohne Spieltag */
+  nummer: number | null
+  /** Einzelergebnisse nach Brett */
+  results: TeamResult[]
+  /** Brettpunkte und Zahl der Partien des ganzen Kampfs, auch wenn `results` später gefiltert wird */
+  punkte: number
+  partien: number
+}
+
+function teamOrder(value: string): number {
+  const n = parseInt(value, 10)
+  return isFinite(n) ? n : 999
+}
+
+/**
+ * Fasst Einzelergebnisse zu Mannschaftskämpfen zusammen, die neuesten zuerst.
+ * Mit Spieltag gehört zusammen, was Saison, Mannschaft und Datum teilt. Ohne Spieltag zählt die gespeicherte
+ * Reihenfolge, also die der Importdatei: Aufeinanderfolgende Zeilen einer Mannschaft mit steigendem Brett
+ * bilden einen Kampf. Zeilen ohne Datum mitten in einem datierten Kampf übernehmen dessen Spieltag.
+ */
+export function matchGroups(results: TeamResult[]): MatchGroup[] {
+  interface Block {
+    jahr: number | null
+    mannschaft: string
+    datum: string
+    rows: TeamResult[]
+    runde: number
+    nummer: number
+    anker: string
+  }
+  const blocks: Block[] = []
+  let cur: Block | null = null
+  for (const r of results) {
+    const datum = r.datum ?? ''
+    const last = cur?.rows[cur.rows.length - 1]
+    const fits =
+      cur &&
+      last &&
+      cur.jahr === r.jahr &&
+      cur.mannschaft === r.mannschaft &&
+      (r.brett === null || last.brett === null || r.brett > last.brett) &&
+      (!datum || !cur.datum || datum === cur.datum)
+    if (cur && fits) {
+      cur.rows.push(r)
+      if (datum) cur.datum = datum
+    } else {
+      cur = { jahr: r.jahr, mannschaft: r.mannschaft, datum, rows: [r], runde: 0, nummer: 0, anker: '' }
+      blocks.push(cur)
+    }
+  }
+
+  // Je Saison: Eine neue Runde beginnt, sobald die Mannschaftsnummer nicht mehr steigt
+  const seasons = new Map<number | null, { runde: number; team: number; datum: string; kaempfe: Map<string, number> }>()
+  for (const b of blocks) {
+    let s = seasons.get(b.jahr)
+    if (!s) seasons.set(b.jahr, (s = { runde: 0, team: -1, datum: '', kaempfe: new Map() }))
+    const team = teamOrder(b.mannschaft)
+    if (s.team !== -1 && team <= s.team) s.runde++
+    s.team = team
+    b.runde = s.runde
+    b.nummer = (s.kaempfe.get(b.mannschaft) ?? 0) + 1
+    s.kaempfe.set(b.mannschaft, b.nummer)
+    if (b.datum) s.datum = b.datum
+    // Ohne Spieltag steht ein Kampf hinter dem letzten datierten davor
+    b.anker = b.datum || s.datum
+  }
+
+  const dated = new Map<string, Block>()
+  const merged: Block[] = []
+  for (const b of blocks) {
+    if (!b.datum) {
+      merged.push(b)
+      continue
+    }
+    const key = `${b.jahr}|${b.mannschaft}|${b.datum}`
+    const known = dated.get(key)
+    if (known) known.rows.push(...b.rows)
+    else {
+      dated.set(key, b)
+      merged.push(b)
+    }
+  }
+
+  return merged
+    .sort(
+      (a, b) =>
+        (b.jahr ?? -1) - (a.jahr ?? -1) ||
+        b.anker.localeCompare(a.anker) ||
+        (b.datum ? 0 : b.runde + 1) - (a.datum ? 0 : a.runde + 1) ||
+        teamOrder(a.mannschaft) - teamOrder(b.mannschaft) ||
+        a.mannschaft.localeCompare(b.mannschaft, 'de') ||
+        b.nummer - a.nummer
+    )
+    .map((b) => ({
+      key: b.datum ? `${b.jahr}|${b.mannschaft}|${b.datum}` : `${b.jahr}|${b.mannschaft}|#${b.rows[0].id}`,
+      jahr: b.jahr,
+      mannschaft: b.mannschaft,
+      datum: b.datum,
+      nummer: b.datum ? null : b.nummer,
+      results: [...b.rows].sort((x, y) => (x.brett ?? 99) - (y.brett ?? 99)),
+      punkte: b.rows.reduce((sum, r) => sum + (r.punkte ?? 0), 0),
+      partien: b.rows.length
+    }))
+}
