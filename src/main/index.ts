@@ -221,6 +221,18 @@ function registerIpc(): void {
     // Ein fehlgeschlagener Abruf überschreibt den letzten guten Stand nicht
     if (!schedule.ok) throw new Error(schedule.error ?? 'Die Spielpläne konnten nicht abgerufen werden.')
     store.saveSchedule(schedule)
+    // Schon geladene Ligadaten (Ligavergleich, Gegner-Vorschau) bleiben so auf dem Stand des Spielplans
+    if (store.leagueGames) {
+      try {
+        store.saveLeagueGames(
+          await fetchLeagueGames(schedule, store.leagueGames, (done, total) =>
+            win?.webContents.send('online-progress', done, total)
+          )
+        )
+      } catch {
+        // Der letzte gute Stand der Ligadaten bleibt stehen
+      }
+    }
     return state()
   })
   handle('fetchMatchReport', (url: string) => fetchMatchReport(url))

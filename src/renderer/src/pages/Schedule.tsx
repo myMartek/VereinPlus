@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { Fixture, League, MatchReport } from '../../../shared/types'
-import { onlineSource } from '../OnlineResults'
+import { seasonOf } from '../../../shared/nuliga'
+import type { Fixture, League, MatchReport, OnlineResults } from '../../../shared/types'
+import { OnlineResultsDialog, onlineSource, pendingResults } from '../OnlineResults'
 import { PlannerDialog, planKey } from '../Planner'
 import { Icon, Modal, Segmented, Toolbar, useApp } from '../ui'
 
@@ -222,15 +223,28 @@ export function SchedulePage() {
   const [planning, setPlanning] = useState<{ league: League; fixture: Fixture } | null>(null)
   const verband = onlineSource(state)
 
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
+  const [incoming, setIncoming] = useState<OnlineResults | null>(null)
+
+  useEffect(() => window.api.onOnlineProgress((done, total) => setProgress({ done, total })), [])
+
+  /** Derselbe Abgleich wie bei den Mannschaftskämpfen: Spielpläne auffrischen, dann neue Ergebnisse anbieten */
   const update = async () => {
     setBusy(true)
+    setProgress(null)
     try {
       setState(await window.api.updateSchedule())
-      toast('Spielpläne und Tabellen aktualisiert.')
+      setProgress(null)
+      const results = await window.api.fetchOnlineResults(seasonOf(new Date(`${today}T12:00:00`)))
+      const { offen, spieltage } = results.ok ? pendingResults(results) : { offen: 0, spieltage: 0 }
+      if (!results.ok) toast('Spielpläne und Tabellen aktualisiert. Die Ergebnisse ließen sich nicht prüfen.', 'error')
+      else if (offen + spieltage > 0) setIncoming(results)
+      else toast('Spielpläne und Tabellen aktualisiert. Beim Verband gibt es keine neuen Ergebnisse.')
     } catch (e) {
       toast(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']*': Error: /, '') : String(e), 'error')
     }
     setBusy(false)
+    setProgress(null)
   }
 
   const ligen = schedule?.ligen ?? []
@@ -247,9 +261,16 @@ export function SchedulePage() {
   )
 
   const button = (
-    <button className="btn primary" onClick={update} disabled={busy}>
+    <button
+      className="btn primary"
+      onClick={update}
+      disabled={busy}
+      title="Spielpläne und Tabellen aktualisieren und neue Ergebnisse beim Verband prüfen"
+    >
       {busy ? <span className="spinner" /> : <Icon name="refresh" size={14} />}
-      Aktualisieren
+      {busy && progress && progress.total > 0
+        ? `Spielbericht ${Math.min(progress.done + 1, progress.total)} von ${progress.total}`
+        : 'Aktualisieren'}
     </button>
   )
 
@@ -417,6 +438,7 @@ export function SchedulePage() {
       </div>
       {report && <ReportDialog fixture={report} onClose={() => setReport(null)} />}
       {planning && <PlannerDialog league={planning.league} fixture={planning.fixture} onClose={() => setPlanning(null)} />}
+      {incoming && <OnlineResultsDialog initial={incoming} onClose={() => setIncoming(null)} />}
     </>
   )
 }

@@ -12,6 +12,16 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.8.0',
+    datum: '2026-12-06',
+    titel: 'Ein Abgleich mit dem Verband für Spielpläne und Ergebnisse',
+    aenderungen: [
+      'Spielpläne: „Aktualisieren“ prüft auch die Ergebnisse und legt neue zur Übernahme vor',
+      'Mannschaftskämpfe: „Abrufen“ aktualisiert auch Spielpläne und Tabellen',
+      'Schon geladene Ligadaten für Ligavergleich und Gegner-Vorschau werden bei beiden mit aufgefrischt'
+    ]
+  },
+  {
     version: '1.7.1',
     datum: '2026-12-06',
     titel: 'Nächste Spiele nur für die gewählte Mannschaft',

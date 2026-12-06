@@ -22,37 +22,73 @@ interface Row extends OnlineResult {
   key: string
 }
 
+/** Neue Ergebnisse sind vorausgewählt, abweichende muss man selbst anhaken */
+function preselect(result: OnlineResults | undefined): Set<string> {
+  return new Set(
+    (result?.meetings ?? []).flatMap((m) => m.results.flatMap((r, i) => (r.status === 'neu' ? [`${m.id}#${i}`] : [])))
+  )
+}
+
+/** Was ein Abruf an Übernehmbarem gebracht hat: neue und abweichende Ergebnisse, dazu nachzutragende Spieltage */
+export function pendingResults(result: OnlineResults): { offen: number; spieltage: number } {
+  const rows = result.meetings.flatMap((m) => m.results)
+  return {
+    offen: rows.filter((r) => r.status !== 'vorhanden').length,
+    spieltage: rows.filter((r) => r.status === 'vorhanden' && r.vorhanden && !r.vorhanden.datum && r.result.datum).length
+  }
+}
+
 /**
- * Ruft die Spielberichte einer Saison beim Verband ab und bietet neue Einzelergebnisse zur Prüfung an.
- * Gespeichert wird erst, was hier angehakt und übernommen wird.
+ * Gleicht mit dem Verband ab: frischt Spielpläne und Tabellen auf, liest die Spielberichte einer Saison
+ * und bietet neue Einzelergebnisse zur Prüfung an. Ergebnisse werden erst gespeichert, wenn sie hier
+ * angehakt und übernommen sind. Mit `initial` zeigt der Dialog einen schon erledigten Abruf.
  */
-export function OnlineResultsDialog({ onClose }: { onClose: () => void }) {
+export function OnlineResultsDialog({ onClose, initial }: { onClose: () => void; initial?: OnlineResults }) {
   const { state, setState, toast, today } = useApp()
   const current = seasonOf(new Date(`${today}T12:00:00`))
-  const [jahr, setJahr] = useState(current)
-  const [data, setData] = useState<OnlineResults | null>(null)
+  const [jahr, setJahr] = useState(initial?.jahr ?? current)
+  const [data, setData] = useState<OnlineResults | null>(initial ?? null)
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
-  const [selected, setSelected] = useState(new Set<string>())
+  const [selected, setSelected] = useState(() => preselect(initial))
   const [showKnown, setShowKnown] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [stage, setStage] = useState<'plan' | 'ergebnisse'>('ergebnisse')
+  const [plan, setPlan] = useState<'' | 'ok' | 'fehler'>(initial ? 'ok' : '')
   const request = useRef(0)
+  const shown = useRef(initial)
+  const planDone = useRef(initial !== undefined)
 
   useEffect(() => window.api.onOnlineProgress((done, total) => setProgress({ done, total })), [])
 
   useEffect(() => {
+    // Ein mitgegebener Abruf wird gezeigt, nicht wiederholt
+    if (shown.current && shown.current.jahr === jahr) {
+      shown.current = undefined
+      return
+    }
+    shown.current = undefined
     const id = ++request.current
     setData(null)
     setProgress(null)
     setSelected(new Set())
-    void window.api.fetchOnlineResults(jahr).then((result) => {
+    void (async () => {
+      if (!planDone.current) {
+        planDone.current = true
+        setStage('plan')
+        try {
+          setState(await window.api.updateSchedule())
+          setPlan('ok')
+        } catch {
+          setPlan('fehler')
+        }
+        setStage('ergebnisse')
+        setProgress(null)
+      }
+      const result = await window.api.fetchOnlineResults(jahr)
       if (id !== request.current) return
       setData(result)
-      setSelected(
-        new Set(
-          result.meetings.flatMap((m) => m.results.flatMap((r, i) => (r.status === 'neu' ? [`${m.id}#${i}`] : [])))
-        )
-      )
-    })
+      setSelected(preselect(result))
+    })()
   }, [jahr])
 
   const meetings = useMemo(
@@ -112,7 +148,7 @@ export function OnlineResultsDialog({ onClose }: { onClose: () => void }) {
   return (
     <Modal
       wide
-      title="Ergebnisse vom Verband abrufen"
+      title={initial ? 'Neue Ergebnisse vom Verband' : 'Ergebnisse vom Verband abrufen'}
       onClose={onClose}
       footer={
         <>
@@ -178,9 +214,13 @@ export function OnlineResultsDialog({ onClose }: { onClose: () => void }) {
           <div className="inline" style={{ marginBottom: 10 }}>
             <div className="spinner" />
             <span className="muted">
-              {progress && progress.total > 0
-                ? `Spielbericht ${Math.min(progress.done + 1, progress.total)} von ${progress.total} wird gelesen …`
-                : 'Begegnungen werden gesucht …'}
+              {stage === 'plan'
+                ? progress && progress.total > 0
+                  ? `Ligadaten: Spielbericht ${Math.min(progress.done + 1, progress.total)} von ${progress.total} wird gelesen …`
+                  : 'Spielpläne und Tabellen werden aktualisiert …'
+                : progress && progress.total > 0
+                  ? `Spielbericht ${Math.min(progress.done + 1, progress.total)} von ${progress.total} wird gelesen …`
+                  : 'Begegnungen werden gesucht …'}
             </span>
           </div>
           <div className="progress">
@@ -197,8 +237,10 @@ export function OnlineResultsDialog({ onClose }: { onClose: () => void }) {
             {meetings.length} Mannschaftskämpfe gelesen: <b>{count('neu')} neu</b>, {count('abweichend')} abweichend,{' '}
             {count('vorhanden')} schon in der App.
             {kampflos > 0 && ` ${kampflos} kampflose Partien werden nicht übernommen.`}
-            {dates.length > 0 && ` Bei ${dates.length} vorhandenen Ergebnissen wird der Spieltag ergänzt.`} Nichts wird gespeichert, bevor du
-            auf „Übernehmen“ klickst.
+            {dates.length > 0 && ` Bei ${dates.length} vorhandenen Ergebnissen wird der Spieltag ergänzt.`} Ergebnisse werden erst
+            gespeichert, wenn du auf „Übernehmen“ klickst.
+            {plan === 'ok' && ' Spielpläne und Tabellen sind aktualisiert.'}
+            {plan === 'fehler' && ' Spielpläne und Tabellen ließen sich nicht aktualisieren.'}
           </div>
           {visible.length === 0 && <div className="muted">Alle Ergebnisse dieser Saison sind schon in der App.</div>}
           {visible.map((m) => {

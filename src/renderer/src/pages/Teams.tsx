@@ -350,7 +350,7 @@ export function Teams() {
         {verband && (
           <button
             className="btn"
-            title={`Neue Ergebnisse beim ${verband.name} abrufen und prüfen`}
+            title={`Neue Ergebnisse beim ${verband.name} abrufen und prüfen; Spielpläne und Tabellen werden dabei aktualisiert`}
             onClick={() => setOnline(true)}
           >
             <Icon name="refresh" size={14} />
