@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { calendarEntries, toIcs } from '../src/shared/calendar'
-import { candidates, expectedLineup, lineupText, opponentPreview, suggestLineup } from '../src/shared/planner'
-import { emptyMember, type LeagueGame, type Member, type Schedule } from '../src/shared/types'
+import { candidates, expectedLineup, lineupText, opponentPreview, squad, suggestLineup } from '../src/shared/planner'
+import { emptyMember, type LeagueGame, type Member, type Schedule, type TeamResult } from '../src/shared/types'
 
 const member = (patch: Partial<Member>): Member => ({ ...emptyMember(), id: patch.nachname ?? 'x', ...patch })
 
@@ -95,6 +95,68 @@ describe('Aufstellungsplaner', () => {
     expect(lineupText({ titel: 'A – B', wann: 'So, 06.12.', aufstellung: lineup, bretter: 3, offen: 1, notiz: '' })).toBe(
       'A – B\nSo, 06.12.\n\n1. Zwei\n2. Unten\n3. – offen –\n\nNoch ohne Antwort: 1'
     )
+  })
+
+  it('setzt Stammspieler ohne Antwort vorläufig auf, bis jemand absagt', () => {
+    const open = suggestLineup(candidates(members, '1', undefined), 2)
+    expect(open.map((c) => [c.name, c.antwort])).toEqual([
+      ['Eins', 'offen'],
+      ['Zwei', 'offen']
+    ])
+    // Ersatz ohne Zusage rückt nicht von selbst nach
+    const plan = { antworten: { Eins: 'nein' } as const, bretter: 2, notiz: '' }
+    const afterNo = suggestLineup(candidates(members, '1', plan), 2)
+    expect(afterNo.map((c) => c.name)).toEqual(['Zwei'])
+    expect(lineupText({ titel: 'A – B', wann: '', aufstellung: afterNo, bretter: 2, offen: 1, notiz: '' })).toContain('1. Zwei (noch offen)\n2. – offen –')
+  })
+
+  it('leitet die Aufstellung aus den Ergebnissen ab, wenn keine festgelegt ist', () => {
+    const free = [
+      member({ id: 'a', nachname: 'Alt', vorname: 'Anna', dwz: 1900 }),
+      member({ id: 'b', nachname: 'Brett', vorname: 'Bert', dwz: 1800 }),
+      member({ id: 'c', nachname: 'Neu', vorname: 'Nils', dwz: 1700 }),
+      member({ id: 'd', nachname: 'Zweite', vorname: 'Zoe', dwz: 1600 }),
+      member({ id: 'e', nachname: 'Ohne', vorname: 'Otto', dwz: 2100 })
+    ]
+    let n = 0
+    const game = (spieler: string, jahr: number, mannschaft: string, brett: number): TeamResult => ({
+      id: String(++n),
+      spieler,
+      jahr,
+      mannschaft,
+      brett,
+      punkte: 1,
+      gegnerDwz: null
+    })
+    const results = [
+      // laufende Saison: Bert an Brett 1, Nils an Brett 2, Zoe in der zweiten Mannschaft
+      game('Brett, Bert', 2026, '1', 1),
+      game('Neu, Nils', 2026, '1', 2),
+      game('Zweite, Zoe', 2026, '2', 1),
+      // Vorsaison: Anna an Brett 1, sie hat in der laufenden Saison noch nicht gespielt
+      game('Alt, Anna', 2025, '1', 1),
+      game('Brett, Bert', 2025, '1', 3),
+      game('Uralt, Ugo', 2020, '1', 1)
+    ]
+    const kader = squad(free, results)
+    expect(kader.quelle).toBe('ergebnisse')
+    expect(kader.saisons).toEqual([2026, 2025])
+    const list = candidates(free, '1', undefined, kader.plaetze)
+    expect(list.map((c) => [c.name, c.gruppe, c.mannschaft, c.brett])).toEqual([
+      ['Brett, Bert', 'stamm', '1', 1],
+      ['Alt, Anna', 'stamm', '1', 1],
+      ['Neu, Nils', 'stamm', '1', 2],
+      ['Zweite, Zoe', 'ersatz', '2', 1],
+      ['Ohne, Otto', 'weitere', '', null]
+    ])
+    // für die zweite Mannschaft sind die Spieler der ersten gesperrt
+    expect(candidates(free, '2', undefined, kader.plaetze).map((c) => c.name)).toEqual(['Zweite, Zoe', 'Ohne, Otto'])
+
+    // eine festgelegte Aufstellung geht vor
+    const fixed = squad([{ ...free[4], mannschaft: '1', brett: 1 }, ...free.slice(0, 4)], results)
+    expect(fixed.quelle).toBe('festgelegt')
+    expect([...fixed.plaetze.keys()]).toEqual(['e'])
+    expect(squad(free, []).quelle).toBe('keine')
   })
 
   it('zeigt, wer beim Gegner an welchem Brett saß', () => {

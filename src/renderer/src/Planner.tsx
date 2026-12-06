@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { candidates, expectedLineup, lineupText, opponentPreview, suggestLineup, type Candidate } from '../../shared/planner'
+import { candidates, expectedLineup, lineupText, opponentPreview, squad, suggestLineup, type Candidate } from '../../shared/planner'
 import { displayName } from '../../shared/fields'
-import { latestSeason, playerKey } from '../../shared/teamstats'
+import { latestSeason, playerKey, seasonLabel } from '../../shared/teamstats'
 import type { Fixture, League, MatchPlan } from '../../shared/types'
 import { Modal, Segmented, dwzText, fmt, useApp } from './ui'
 
@@ -22,7 +22,6 @@ export function PlannerDialog({ league, fixture, onClose }: { league: League; fi
   const home = fixture.heim === league.mannschaft
   const opponent = home ? fixture.gast : fixture.heim
   const [tab, setTab] = useState<'aufstellung' | 'gegner'>('aufstellung')
-  const [showMore, setShowMore] = useState(false)
   const [loading, setLoading] = useState<{ done: number; total: number } | null>(null)
 
   useEffect(() => window.api.onOnlineProgress((done, total) => setLoading((l) => (l ? { done, total } : l))), [])
@@ -45,12 +44,16 @@ export function PlannerDialog({ league, fixture, onClose }: { league: League; fi
     void window.api.savePlan(key, latest.current).then(setState)
   }
 
-  const list = useMemo(() => candidates(state.members, team, plan), [state.members, team, plan])
+  // Festgelegte Aufstellung, sonst die aus den Ergebnissen abgeleitete
+  const kader = useMemo(() => squad(state.members, state.teamResults), [state.members, state.teamResults])
+  const list = useMemo(() => candidates(state.members, team, plan, kader.plaetze), [state.members, team, plan, kader])
   const lineup = suggestLineup(list, plan.bretter)
   const yes = list.filter((c) => c.antwort === 'ja').length
   const no = list.filter((c) => c.antwort === 'nein').length
   const pending = list.filter((c) => c.gruppe === 'stamm' && c.antwort === 'offen').length
   const hasLineup = list.some((c) => c.gruppe === 'stamm')
+  // Ohne bekannte Stammspieler steht die Liste aller Aktiven gleich offen
+  const [showMore, setShowMore] = useState(!hasLineup)
 
   // Einsätze der laufenden Saison in dieser Mannschaft
   const season = latestSeason(state.teamResults)
@@ -138,11 +141,18 @@ export function PlannerDialog({ league, fixture, onClose }: { league: League; fi
       {tab === 'aufstellung' ? (
         <div className="planner">
           <div>
-            {!hasLineup && (
+            {!hasLineup ? (
               <div className="note warn" style={{ marginBottom: 10 }}>
-                Für die {team}. Mannschaft ist keine Aufstellung festgelegt. Lege sie unter „Mannschaftskämpfe“ fest,
-                dann kennt der Planer Stammspieler und Rangfolge.
+                Für die {team}. Mannschaft gibt es weder eine festgelegte Aufstellung noch Ergebnisse. Rufe unter
+                „Mannschaftskämpfe“ die Ergebnisse ab, dann kennt der Planer Stammspieler und Rangfolge.
               </div>
+            ) : (
+              kader.quelle === 'ergebnisse' && (
+                <div className="faint" style={{ marginBottom: 10, lineHeight: 1.4 }}>
+                  Aufstellung aus den Ergebnissen {kader.saisons.map(seasonLabel).join(' und ')} abgeleitet: Jeder steht
+                  in der Mannschaft und am Brett, wo er am häufigsten gespielt hat.
+                </div>
+              )
             )}
             {groups.map(({ g, rows }) =>
               rows.length === 0 ? null : (
@@ -161,7 +171,7 @@ export function PlannerDialog({ league, fixture, onClose }: { league: League; fi
                         {rows.map((c) => (
                           <tr key={c.member.id} className={c.antwort === 'nein' ? 'off' : ''}>
                             <td className="num muted" style={{ width: 54 }}>
-                              {c.member.mannschaft ? `${c.gruppe === 'ersatz' ? `${c.member.mannschaft}/` : ''}${c.member.brett ?? ''}` : ''}
+                              {c.mannschaft ? `${c.gruppe === 'ersatz' ? `${c.mannschaft}/` : ''}${c.brett ?? ''}` : ''}
                             </td>
                             <td style={{ fontWeight: 550 }}>{c.name}</td>
                             <td className="num muted nowrap">{dwzText(c.member)}</td>
@@ -191,7 +201,7 @@ export function PlannerDialog({ league, fixture, onClose }: { league: League; fi
           <div>
             <div className="card flush">
               <h2 className="inline" style={{ justifyContent: 'space-between' }}>
-                <span>Vorschlag nach Rangfolge</span>
+                <span>Voraussichtliche Aufstellung</span>
                 <label className="inline muted" style={{ fontWeight: 400, gap: 6 }}>
                   Bretter
                   <input
@@ -215,18 +225,29 @@ export function PlannerDialog({ league, fixture, onClose }: { league: League; fi
                       <td className="num muted" style={{ width: 40 }}>
                         {i + 1}
                       </td>
-                      <td style={{ fontWeight: lineup[i] ? 550 : 400 }} className={lineup[i] ? '' : 'faint'}>
+                      <td
+                        style={{ fontWeight: lineup[i]?.antwort === 'ja' ? 550 : 400 }}
+                        className={lineup[i] ? (lineup[i].antwort === 'ja' ? '' : 'muted') : 'faint'}
+                      >
                         {lineup[i]?.name ?? 'offen'}
                       </td>
                       <td className="num muted nowrap">{lineup[i] ? dwzText(lineup[i].member) : ''}</td>
+                      <td style={{ width: 92, textAlign: 'right' }}>
+                        {lineup[i] && (
+                          <span className={'badge ' + (lineup[i].antwort === 'ja' ? 'green' : 'gray')}>
+                            {lineup[i].antwort === 'ja' ? 'zugesagt' : 'offen'}
+                          </span>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            {yes < plan.bretter && (
+            {lineup.length < plan.bretter && (
               <div className="note warn" style={{ marginTop: 10 }}>
-                Es fehlen noch {plan.bretter - yes} Zusagen für eine volle Mannschaft.
+                Für eine volle Mannschaft {plan.bretter - lineup.length === 1 ? 'fehlt noch 1 Spieler' : `fehlen noch ${plan.bretter - lineup.length} Spieler`}.
+                Ersatz rückt nach, sobald er zusagt.
               </div>
             )}
             {yes > plan.bretter && (
@@ -247,8 +268,8 @@ export function PlannerDialog({ league, fixture, onClose }: { league: League; fi
               />
             </label>
             <div className="faint" style={{ marginTop: 8, lineHeight: 1.4 }}>
-              Der Vorschlag setzt die Zugesagten in Rangfolge an die Bretter. Die Regeln des Verbands zum Festspielen
-              prüft die App nicht.
+              Es stehen in Rangfolge: wer zugesagt hat und Stammspieler ohne Antwort. Wer absagt, fällt heraus; Ersatz
+              rückt mit seiner Zusage nach. Die Regeln des Verbands zum Festspielen prüft die App nicht.
             </div>
           </div>
         </div>
@@ -291,7 +312,11 @@ export function PlannerDialog({ league, fixture, onClose }: { league: League; fi
                   return (
                     <tr key={i}>
                       <td className="num muted">{i + 1}</td>
-                      <td style={{ fontWeight: 550 }} className={lineup[i] ? '' : 'faint'}>
+                      <td
+                        style={{ fontWeight: lineup[i]?.antwort === 'ja' ? 550 : 400 }}
+                        className={lineup[i] ? '' : 'faint'}
+                        title={lineup[i] && lineup[i].antwort !== 'ja' ? 'Noch ohne Zusage' : undefined}
+                      >
                         {lineup[i]?.name ?? 'offen'}
                       </td>
                       <td className="num muted">{mine ?? ''}</td>
