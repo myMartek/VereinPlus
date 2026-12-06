@@ -1,7 +1,7 @@
 {
   "name": "schachverein-mitgliederverwaltung",
   "productName": "Schachverein Mitgliederverwaltung",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Schachverein Mitgliederverwaltung – lokale Mitgliederverwaltung für Schachvereine mit DWZ-Abgleich (schachbund.de)",
   "main": "./out/main/index.js",
   "author": "myMartek",

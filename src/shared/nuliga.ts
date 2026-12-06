@@ -2,6 +2,8 @@ import { matchResults, normalizeTeam, playerKey } from './teamstats'
 import type {
   Fixture,
   League,
+  LeagueGame,
+  LeagueGames,
   LeagueRow,
   MatchReport,
   OnlineMeeting,
@@ -536,4 +538,80 @@ export async function loadSchedule(options: ScheduleOptions): Promise<Schedule> 
     ligen.push({ mannschaft: `${club.name} ${ref.nr}`, liga: ref.liga, saison: ref.saison, url, tabelle, spiele })
   }
   return { ...base, ok: true, verein: club.name, ligen }
+}
+
+/** Partien beider Mannschaften aus einem Spielbericht; kampflose und offene Bretter entfallen. */
+export function reportGames(
+  report: NuligaReport,
+  fixture: Fixture,
+  liga: string,
+  club: string
+): LeagueGame[] {
+  const games: LeagueGame[] = []
+  const heimTeam = report.heim || fixture.heim
+  const gastTeam = report.gast || fixture.gast
+  for (const board of report.bretter) {
+    const points = boardPoints(board.ergebnis)
+    if (points === null || points === 'kampflos') continue
+    const sides = [
+      { me: board.heim, opp: board.gast, team: heimTeam, punkte: points.heim },
+      { me: board.gast, opp: board.heim, team: gastTeam, punkte: points.gast }
+    ]
+    for (const s of sides) {
+      if (!s.me.name) continue
+      games.push({
+        liga,
+        meeting: fixture.id,
+        datum: fixture.datum,
+        team: s.team,
+        spieler: s.me.name,
+        brett: board.brett,
+        punkte: s.punkte,
+        dwz: s.me.dwz,
+        gegnerDwz: s.opp.dwz,
+        eigen: ownTeam(s.team, club)
+      })
+    }
+  }
+  return games
+}
+
+export interface LeagueGamesOptions {
+  schedule: Schedule
+  /** Bisheriger Stand; feststehende Spielberichte daraus werden übernommen statt neu gelesen */
+  previous: LeagueGames | null
+  fetchPage: (request: NuligaRequest) => Promise<string>
+  onProgress?: (done: number, total: number) => void
+  now?: Date
+  pause?: number
+}
+
+/** Liest die Spielberichte aller gespielten Begegnungen der eigenen Ligen. */
+export async function loadLeagueGames(options: LeagueGamesOptions): Promise<LeagueGames> {
+  const { schedule, previous } = options
+  const wait = () => new Promise((resolve) => setTimeout(resolve, options.pause ?? 250))
+  const played = schedule.ligen.flatMap((l) => l.spiele.filter((f) => f.bericht).map((f) => ({ f, liga: l.mannschaft })))
+  const known = (id: string) => previous?.berichte[id]?.fest === true
+  // Der Verband bestätigt Berichte oft erst spät; nach drei Wochen ändert sich an einem Ergebnis kaum noch etwas
+  const now = options.now ?? new Date()
+  const settled = new Date(now.getTime() - 21 * 86400000).toISOString().slice(0, 10)
+  const todo = played.filter((p) => !known(p.f.id))
+  const keep = new Set(played.filter((p) => known(p.f.id)).map((p) => `${p.liga}|${p.f.id}`))
+  const result: LeagueGames = {
+    abgerufen: now.toISOString(),
+    berichte: {},
+    spiele: (previous?.spiele ?? []).filter((g) => keep.has(`${g.liga}|${g.meeting}`))
+  }
+  for (const p of played) if (known(p.f.id)) result.berichte[p.f.id] = { fest: true }
+  options.onProgress?.(0, todo.length)
+  for (const [i, { f, liga }] of todo.entries()) {
+    if (!isNuligaUrl(f.bericht)) continue
+    await wait()
+    const report = parseReport(await options.fetchPage({ url: f.bericht }))
+    options.onProgress?.(i + 1, todo.length)
+    if (!report) continue
+    result.berichte[f.id] = { fest: report.genehmigt || (f.datum !== '' && f.datum < settled) }
+    result.spiele.push(...reportGames(report, f, liga, schedule.verein))
+  }
+  return result
 }

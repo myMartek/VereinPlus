@@ -19,3 +19,4 @@ einstellungen.json
 dwz.json
 !tests/fixtures/*.csv
 spielplan.json
+ligaspiele.json

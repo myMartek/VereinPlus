@@ -16,6 +16,7 @@ Alle Daten bleiben lokal auf dem eigenen Rechner; es gibt keinen Server und kein
   Ergebnissen einer Saison abgeleitet). Ergebnisse lassen sich aus Excel oder CSV übernehmen oder – für Vereine in
   Hessen – aus dem Ergebnisdienst des Verbands abrufen und prüfen.
 - **Statistiken**: Saison- und ewige Rangliste (Quote, Gegnerschnitt, Leistung), Bilanz und Verlauf je Mannschaft,
+  auf Wunsch im Vergleich mit allen Spielern der eigenen Liga (aus den Spielberichten des Verbands),
   Spielzeiten je Spieler als Übersicht über alle Jahre, Einsätze nach Brett und Mannschaft, Rekorde (auch Serien,
   soweit der Spieltag bekannt ist), dazu eine Statistik je Spieler mit Diagrammen.
 - **Spielpläne**: Für die Ligen, in denen die eigenen Mannschaften spielen, die aktuelle Tabelle mit allen

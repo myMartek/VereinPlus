@@ -20,6 +20,7 @@ const channels = [
   'applyResults',
   'setLineup',
   'updateSchedule',
+  'updateLeagueGames',
   'fetchMatchReport',
   'fetchOnlineResults',
   'applyOnlineResults',

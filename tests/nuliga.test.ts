@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   boardPoints,
   isNuligaUrl,
+  loadLeagueGames,
   loadOnlineResults,
   type NuligaRequest,
   parseClub,
@@ -10,6 +11,7 @@ import {
   parseLeagueTable,
   parseMeetings,
   parseReport,
+  reportGames,
   seasonOf,
   teamLabel
 } from '../src/shared/nuliga'
@@ -293,5 +295,78 @@ describe('Spielpläne', () => {
     expect(isNuligaUrl('https://hsv-schach.liga.nu/cgi-bin/x')).toBe(true)
     expect(isNuligaUrl('https://hsv-schach.liga.nu.example.org/cgi-bin/x')).toBe(false)
     expect(isNuligaUrl('https://example.org/')).toBe(false)
+  })
+})
+
+describe('Ligavergleich', () => {
+  const report = (genehmigt: boolean) => ({
+    heim: 'SK Beispielhausen 1',
+    gast: 'SC Musterstadt 1',
+    genehmigt,
+    bretter: [
+      { brett: 1, heim: { name: 'Fremd, Frieda', dwz: 1900 }, gast: { name: 'Muster, Max', dwz: 1800 }, ergebnis: '½:½' },
+      { brett: 2, heim: { name: 'Gegner, Gustav', dwz: 1700 }, gast: { name: '', dwz: null }, ergebnis: '+:-' },
+      { brett: 3, heim: { name: 'Anders, Otto', dwz: null }, gast: { name: 'Neu, Nora', dwz: 1500 }, ergebnis: '0:1' }
+    ]
+  })
+  const fixture = (id: string) => ({
+    id,
+    datum: '2026-09-06',
+    zeit: '09:00',
+    runde: '1',
+    heim: 'SK Beispielhausen 1',
+    gast: 'SC Musterstadt 1',
+    ergebnis: '1,5:1,5',
+    bericht: `https://hsv-schach.liga.nu/bericht?meeting=${id}`,
+    eigen: true
+  })
+
+  it('liest die Partien beider Mannschaften, kampflose nicht', () => {
+    const games = reportGames(report(true), fixture('1'), 'SC Musterstadt 1', 'SC Musterstadt')
+    expect(games.map((g) => [g.spieler, g.team, g.brett, g.punkte, g.dwz, g.gegnerDwz, g.eigen])).toEqual([
+      ['Fremd, Frieda', 'SK Beispielhausen 1', 1, 0.5, 1900, 1800, false],
+      ['Muster, Max', 'SC Musterstadt 1', 1, 0.5, 1800, 1900, true],
+      ['Anders, Otto', 'SK Beispielhausen 1', 3, 0, null, 1500, false],
+      ['Neu, Nora', 'SC Musterstadt 1', 3, 1, 1500, null, true]
+    ])
+  })
+
+  it('holt feststehende Spielberichte kein zweites Mal', async () => {
+    const schedule = {
+      ok: true,
+      quelle: 'Verband',
+      verein: 'SC Musterstadt',
+      abgerufen: '',
+      ligen: [{ mannschaft: 'SC Musterstadt 1', liga: 'Bezirksliga', saison: '', url: '', tabelle: [], spiele: [fixture('1'), fixture('2'), { ...fixture('3'), bericht: '' }] }]
+    }
+    const page = (genehmigt: boolean) =>
+      `<table><tr><th>Brett</th><th>SK Beispielhausen 1</th><th>SC Musterstadt 1</th></tr>
+       <tr><td>1</td><td>Fremd, Frieda</td><td>1900</td><td>Muster, Max</td><td>1800</td><td>1:0</td></tr></table>
+       ${genehmigt ? 'Spielbericht durch Staffelleiter genehmigt' : ''}`
+    const fetched: string[] = []
+    const fetchPage = async ({ url }: { url: string }) => {
+      fetched.push(url)
+      return page(url.endsWith('=1'))
+    }
+    // vier Tage nach dem Spieltag: nur der bestätigte Bericht steht fest
+    const now = new Date('2026-09-10T12:00:00Z')
+    const first = await loadLeagueGames({ schedule, previous: null, fetchPage, pause: 0, now })
+    expect(fetched).toHaveLength(2)
+    expect(first.spiele).toHaveLength(4)
+    expect(first.berichte).toEqual({ '1': { fest: true }, '2': { fest: false } })
+
+    // beim zweiten Lauf wird nur der noch nicht bestätigte Bericht neu gelesen
+    fetched.length = 0
+    const second = await loadLeagueGames({ schedule, previous: first, fetchPage, pause: 0, now })
+    expect(fetched).toEqual(['https://hsv-schach.liga.nu/bericht?meeting=2'])
+    expect(second.spiele).toHaveLength(4)
+
+    // drei Wochen später gilt auch der unbestätigte Bericht als fest
+    fetched.length = 0
+    const later = new Date('2026-10-05T12:00:00Z')
+    const third = await loadLeagueGames({ schedule, previous: second, fetchPage, pause: 0, now: later })
+    expect(third.berichte['2']).toEqual({ fest: true })
+    await loadLeagueGames({ schedule, previous: third, fetchPage, pause: 0, now: later })
+    expect(fetched).toHaveLength(1)
   })
 })

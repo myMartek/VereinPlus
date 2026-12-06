@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { displayName, normalize } from '../../../shared/fields'
 import {
   distribution,
@@ -14,8 +14,9 @@ import {
 } from '../../../shared/teamstats'
 import type { Member, TeamResult } from '../../../shared/types'
 import { LineChart } from '../charts'
+import { onlineSource } from '../OnlineResults'
 import { percent } from '../PlayerStats'
-import { Segmented, StatusBadge, Toolbar, fmt, useApp } from '../ui'
+import { Icon, Segmented, StatusBadge, Toolbar, fmt, useApp } from '../ui'
 
 const PAGE_SIZE = 300
 const TEAM_COLORS = ['var(--accent)', 'var(--green)', 'var(--orange)', 'var(--text-3)']
@@ -48,9 +49,25 @@ interface RankRow extends PlayerRow {
   saisonSpiele: number
   /** Veränderung der Gesamtleistung durch die laufende Saison */
   trend: number | null
+  /** Nur im Ligavergleich: Mannschaft des Spielers und ob er zum eigenen Verein gehört */
+  team?: string
+  own?: boolean
 }
 
-function Ranking({ rows, career, defaultSort, saison }: { rows: RankRow[]; career: boolean; defaultSort: SortKey; saison: number | null }) {
+function Ranking({
+  rows,
+  career,
+  defaultSort,
+  saison,
+  league
+}: {
+  rows: RankRow[]
+  career: boolean
+  defaultSort: SortKey
+  saison: number | null
+  /** Ligavergleich: Spieler aller Vereine, die eigenen hervorgehoben */
+  league?: boolean
+}) {
   const { openPlayer } = useApp()
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: defaultSort, dir: -1 })
   const [limit, setLimit] = useState(PAGE_SIZE)
@@ -91,8 +108,8 @@ function Ranking({ rows, career, defaultSort, saison }: { rows: RankRow[]; caree
           <tr>
             <th className="num">Rang</th>
             {th('spieler', 'Spieler')}
-            <th>Status</th>
-            {th('dwz', 'DWZ', 'Aktuelle DWZ des Mitglieds')}
+            <th>{league ? 'Mannschaft' : 'Status'}</th>
+            {th('dwz', 'DWZ', league ? 'DWZ laut letztem Spielbericht' : 'Aktuelle DWZ des Mitglieds')}
             {th('spiele', 'Spiele')}
             {th('siege', '+')}
             {th('remis', '=')}
@@ -110,10 +127,22 @@ function Ranking({ rows, career, defaultSort, saison }: { rows: RankRow[]; caree
         </thead>
         <tbody>
           {list.slice(0, limit).map((r, i) => (
-            <tr key={r.key} className="clickable" onClick={() => openPlayer(r.spieler)}>
+            <tr
+              key={r.key}
+              className={(!league || r.own ? 'clickable' : '') + (league && r.own ? ' own' : '')}
+              onClick={() => (!league || r.own) && openPlayer(r.spieler)}
+            >
               <td className="num muted">{i + 1}</td>
               <td style={{ fontWeight: 550 }}>{r.spieler}</td>
-              <td>{r.member ? <StatusBadge status={r.member.status} /> : <span className="faint">–</span>}</td>
+              <td>
+                {league ? (
+                  <span className={r.own ? '' : 'muted'}>{r.team}</span>
+                ) : r.member ? (
+                  <StatusBadge status={r.member.status} />
+                ) : (
+                  <span className="faint">–</span>
+                )}
+              </td>
               <td className="num muted">{r.dwz ?? ''}</td>
               <td className="num">{r.spiele}</td>
               <td className="num">{r.siege}</td>
@@ -160,8 +189,25 @@ function heat(value: number, max: number): string | undefined {
 }
 
 export function Statistics() {
-  const { state, navigate, openPlayer } = useApp()
+  const { state, setState, navigate, openPlayer, toast } = useApp()
   const [view, setView] = useState<View>('saison')
+  const [leagueMode, setLeagueMode] = useState(false)
+  const [leagueKey, setLeagueKey] = useState('')
+  const [loading, setLoading] = useState<{ done: number; total: number } | null>(null)
+  const verband = onlineSource(state)
+
+  useEffect(() => window.api.onOnlineProgress((done, total) => setLoading((l) => (l ? { done, total } : l))), [])
+
+  const loadLeague = async () => {
+    setLoading({ done: 0, total: 0 })
+    try {
+      setState(await window.api.updateLeagueGames())
+      toast('Ligadaten aktualisiert.')
+    } catch (e) {
+      toast(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']*': Error: /, '') : String(e), 'error')
+    }
+    setLoading(null)
+  }
   const [year, setYear] = useState('')
   const [minGames, setMinGames] = useState(0)
   const [onlyMembers, setOnlyMembers] = useState(false)
@@ -226,6 +272,44 @@ export function Statistics() {
     () => enrich(playerTable(state.teamResults), true).filter((r) => keep(r.key, r.spieler, r.spiele, true)),
     [state.teamResults, q, minGames, onlyMembers, memberByKey, latest]
   )
+  // Ligavergleich: alle Spieler der gewählten Liga aus den Spielberichten des Verbands
+  const ligen = state.schedule?.ligen ?? []
+  const league = ligen.find((l) => l.mannschaft === leagueKey) ?? ligen[0]
+  const leagueRows = useMemo((): RankRow[] => {
+    if (!league) return []
+    const byPlayer = new Map<string, { team: string; own: boolean; list: TeamResult[]; dwz: number | null; last: string }>()
+    for (const g of state.leagueGames?.spiele ?? []) {
+      if (g.liga !== league.mannschaft) continue
+      const key = `${playerKey(g.spieler)}|${g.team}`
+      let entry = byPlayer.get(key)
+      if (!entry) byPlayer.set(key, (entry = { team: g.team, own: g.eigen, list: [], dwz: null, last: '' }))
+      entry.list.push({ id: '', spieler: g.spieler, jahr: null, mannschaft: g.team, brett: g.brett, punkte: g.punkte, gegnerDwz: g.gegnerDwz, datum: g.datum })
+      if (g.dwz !== null && g.datum >= entry.last) {
+        entry.dwz = g.dwz
+        entry.last = g.datum
+      }
+    }
+    return [...byPlayer]
+      .map(([key, e]) => {
+        const t = tally(e.list)
+        return {
+          key,
+          spieler: e.list[0].spieler,
+          results: e.list,
+          ...t,
+          member: null,
+          dwz: e.dwz,
+          tendenz: e.dwz !== null && t.leistung !== null ? t.leistung - e.dwz : null,
+          saisonPunkte: null,
+          saisonSpiele: 0,
+          trend: null,
+          team: e.team,
+          own: e.own
+        }
+      })
+      .filter((r) => !q || normalize(`${r.spieler} ${r.team}`).includes(q))
+  }, [state.leagueGames, league, q])
+
   const seasons = useMemo(() => teamSeasons(state.teamResults), [state.teamResults])
   const matrix = useMemo(() => seasonMatrix(state.teamResults), [state.teamResults])
   const dist = useMemo(() => distribution(state.teamResults), [state.teamResults])
@@ -275,7 +359,44 @@ export function Statistics() {
       </Toolbar>
       {!empty && view !== 'rekorde' && (
         <div className="subbar">
-          {view === 'saison' && (
+          {view === 'saison' && verband && (
+            <label className="check" title={`Alle Spieler der Liga aus den Spielberichten beim ${verband.name}`}>
+              <input type="checkbox" checked={leagueMode} onChange={(e) => setLeagueMode(e.target.checked)} />
+              Ganze Liga zeigen
+            </label>
+          )}
+          {view === 'saison' && leagueMode && ligen.length > 0 && (
+            <select
+              className="select"
+              style={{ width: 250 }}
+              value={league?.mannschaft ?? ''}
+              onChange={(e) => setLeagueKey(e.target.value)}
+            >
+              {ligen.map((l) => (
+                <option key={l.mannschaft} value={l.mannschaft}>
+                  {l.liga} ({l.mannschaft.split(' ').pop()}. Mannschaft)
+                </option>
+              ))}
+            </select>
+          )}
+          {view === 'saison' && leagueMode && (
+            <>
+              <button className="btn" onClick={loadLeague} disabled={loading !== null}>
+                {loading ? <span className="spinner" /> : <Icon name="refresh" size={14} />}
+                {loading
+                  ? loading.total
+                    ? `Spielbericht ${Math.min(loading.done + 1, loading.total)} von ${loading.total}`
+                    : 'Lade …'
+                  : 'Ligadaten aktualisieren'}
+              </button>
+              {state.leagueGames && !loading && (
+                <span className="muted">
+                  Stand {new Date(state.leagueGames.abgerufen).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })}
+                </span>
+              )}
+            </>
+          )}
+          {view === 'saison' && !leagueMode && (
             <select className="select" style={{ width: 190 }} value={year} onChange={(e) => setYear(e.target.value)}>
               <option value="">Aktuell ({seasonLabel(latest)})</option>
               {years.map((y) => (
@@ -311,10 +432,12 @@ export function Statistics() {
           )}
           {playerView && (
             <>
-              <label className="check">
-                <input type="checkbox" checked={onlyMembers} onChange={(e) => setOnlyMembers(e.target.checked)} />
-                Nur aktuelle Mitglieder
-              </label>
+              {!(view === 'saison' && leagueMode) && (
+                <label className="check">
+                  <input type="checkbox" checked={onlyMembers} onChange={(e) => setOnlyMembers(e.target.checked)} />
+                  Nur aktuelle Mitglieder
+                </label>
+              )}
               <input
                 className="input search"
                 type="search"
@@ -327,7 +450,7 @@ export function Statistics() {
         </div>
       )}
       <div className={'content' + (view === 'mannschaften' || view === 'rekorde' || empty ? '' : ' flush')}>
-        {empty ? (
+        {empty && !(view === 'saison' && leagueMode) ? (
           <div className="empty">
             <h2>Noch keine Mannschaftskämpfe</h2>
             <p>Die Statistiken entstehen aus den Einzelergebnissen. Übernimm sie unter „Mannschaftskämpfe“.</p>
@@ -335,6 +458,27 @@ export function Statistics() {
               Zu den Mannschaftskämpfen
             </button>
           </div>
+        ) : view === 'saison' && leagueMode ? (
+          leagueRows.length === 0 ? (
+            <div className="empty">
+              <h2>{query ? 'Nichts gefunden' : 'Noch keine Ligadaten'}</h2>
+              {!query && (
+                <>
+                  <p>
+                    Für den Vergleich liest die App die Spielberichte aller Mannschaften eurer Ligen beim{' '}
+                    {verband?.name ?? 'Verband'}. Das dauert beim ersten Mal etwa eine halbe Minute, danach werden nur
+                    neue Berichte geholt.
+                  </p>
+                  <button className="btn primary" onClick={loadLeague} disabled={loading !== null}>
+                    {loading && <span className="spinner" />}
+                    Ligadaten abrufen
+                  </button>
+                </>
+              )}
+            </div>
+          ) : (
+            <Ranking key={`l${league?.mannschaft}`} rows={leagueRows} career={false} defaultSort="leistung" saison={latest} league />
+          )
         ) : view === 'saison' ? (
           seasonRows.length === 0 ? (
             <div className="empty">

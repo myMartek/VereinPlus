@@ -236,6 +236,8 @@ export interface AppState {
   dwz: DwzData | null
   /** Zuletzt abgerufene Spielpläne, null wenn noch nie abgerufen */
   schedule: Schedule | null
+  /** Partien aller Mannschaften der eigenen Ligen, null wenn noch nie abgerufen */
+  leagueGames: LeagueGames | null
   dataDir: string
   /** Vereinslogo als Data-URL, leer wenn keines gesetzt ist */
   logo: string
@@ -388,6 +390,32 @@ export interface Schedule {
   ligen: League[]
 }
 
+/** Eine Partie aus einem Spielbericht der Liga, aus Sicht eines der beiden Spieler */
+export interface LeagueGame {
+  /** Eigene Mannschaft, über die diese Liga geführt wird (wie League.mannschaft) */
+  liga: string
+  meeting: string
+  datum: string
+  /** Mannschaft des Spielers */
+  team: string
+  spieler: string
+  brett: number
+  punkte: number
+  /** DWZ des Spielers laut Spielbericht */
+  dwz: number | null
+  gegnerDwz: number | null
+  /** Spieler des eigenen Vereins */
+  eigen: boolean
+}
+
+/** Alle Partien der Ligen, in denen der Verein spielt; Grundlage für den Vergleich mit anderen Vereinen */
+export interface LeagueGames {
+  abgerufen: string
+  /** Schon gelesene Spielberichte; feststehende werden nicht noch einmal abgerufen */
+  berichte: Record<string, { fest: boolean }>
+  spiele: LeagueGame[]
+}
+
 export interface MatchBoard {
   brett: number
   heim: string
@@ -430,6 +458,8 @@ export interface Api {
   applyOnlineResults(data: OnlineApply): Promise<AppState>
   onOnlineProgress(cb: (done: number, total: number) => void): () => void
   updateSchedule(): Promise<AppState>
+  /** Liest die Spielberichte aller Mannschaften der eigenen Ligen; der Fortschritt kommt über onOnlineProgress */
+  updateLeagueGames(): Promise<AppState>
   fetchMatchReport(url: string): Promise<MatchReport | null>
   pickLogo(): Promise<AppState | null>
   removeLogo(): Promise<AppState>

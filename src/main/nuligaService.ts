@@ -2,13 +2,14 @@ import { app, net } from 'electron'
 import { displayName } from '../shared/fields'
 import {
   isNuligaUrl,
+  loadLeagueGames,
   loadOnlineResults,
   loadSchedule,
   parseReport,
   toMatchReport,
   type NuligaRequest
 } from '../shared/nuliga'
-import type { MatchReport, OnlineResults, Schedule } from '../shared/types'
+import type { LeagueGames, MatchReport, OnlineResults, Schedule } from '../shared/types'
 import type { Store } from './store'
 
 async function fetchPage({ url, form }: NuligaRequest): Promise<string> {
@@ -83,4 +84,20 @@ export async function fetchMatchReport(url: string): Promise<MatchReport | null>
   if (!isNuligaUrl(url)) return null
   const report = parseReport(await fetchPage({ url }))
   return report ? toMatchReport(report) : null
+}
+
+/**
+ * Liest für die Ligen des Vereins die Spielberichte aller Mannschaften. Bestätigte Berichte aus dem
+ * letzten Abruf werden nicht noch einmal geholt.
+ */
+export async function fetchLeagueGames(
+  schedule: Schedule,
+  previous: LeagueGames | null,
+  onProgress: (done: number, total: number) => void
+): Promise<LeagueGames> {
+  try {
+    return await loadLeagueGames({ schedule, previous, fetchPage, onProgress })
+  } catch (e) {
+    throw new Error(failure(e))
+  }
 }
