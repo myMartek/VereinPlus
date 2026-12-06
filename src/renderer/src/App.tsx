@@ -7,6 +7,7 @@ import { MemberDialog } from './MemberDialog'
 import { PlayerStatsDialog } from './PlayerStats'
 import { SearchPalette } from './Search'
 import { Dashboard } from './pages/Dashboard'
+import { CalendarPage } from './pages/Calendar'
 import { DwzPage } from './pages/Dwz'
 import { Honors } from './pages/Honors'
 import { ImportPage } from './pages/Import'
@@ -31,6 +32,7 @@ const NAV: { page: Page; label: string; icon: Parameters<typeof Icon>[0]['name']
   { page: 'mannschaft', label: 'Mannschaftskämpfe', icon: 'trophy' },
   { page: 'statistik', label: 'Statistiken', icon: 'trend' },
   { page: 'spielplan', label: 'Spielpläne', icon: 'calendar' },
+  { page: 'kalender', label: 'Kalender', icon: 'days' },
   { page: 'ehrungen', label: 'Ehrungen', icon: 'award' },
   { page: 'listen', label: 'Listen & Druck', icon: 'list' },
   { page: 'import', label: 'Import', icon: 'import' },
@@ -188,6 +190,7 @@ export function App() {
           {page === 'mannschaft' && <Teams />}
           {page === 'statistik' && <Statistics />}
           {page === 'spielplan' && <SchedulePage />}
+          {page === 'kalender' && <CalendarPage />}
           {page === 'ehrungen' && <Honors />}
           {page === 'listen' && <Lists />}
           {page === 'import' && <ImportPage />}

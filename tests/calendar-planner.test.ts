@@ -1,0 +1,119 @@
+import { describe, expect, it } from 'vitest'
+import { calendarEntries, toIcs } from '../src/shared/calendar'
+import { candidates, expectedLineup, lineupText, opponentPreview, suggestLineup } from '../src/shared/planner'
+import { emptyMember, type LeagueGame, type Member, type Schedule } from '../src/shared/types'
+
+const member = (patch: Partial<Member>): Member => ({ ...emptyMember(), id: patch.nachname ?? 'x', ...patch })
+
+describe('Kalender', () => {
+  const schedule: Schedule = {
+    ok: true,
+    quelle: '',
+    verein: 'SC Musterstadt',
+    abgerufen: '',
+    ligen: [
+      {
+        mannschaft: 'SC Musterstadt 1',
+        liga: 'Bezirksliga',
+        saison: '',
+        url: '',
+        tabelle: [],
+        spiele: [
+          { id: '1', datum: '2026-12-06', zeit: '09:00', runde: '5', heim: 'SC Musterstadt 1', gast: 'SK Beispielhausen 1', ergebnis: '', bericht: '', eigen: true },
+          { id: '2', datum: '2026-12-06', zeit: '09:00', runde: '5', heim: 'Fremd 1', gast: 'Anders 1', ergebnis: '', bericht: '', eigen: false },
+          { id: '3', datum: '2026-12-20', zeit: '09:00', runde: '6', heim: 'SC Musterstadt 1', gast: 'spielfrei', ergebnis: '', bericht: '', eigen: true }
+        ]
+      }
+    ]
+  }
+
+  it('sammelt Spiele, Geburtstage, Jubiläen und wiederkehrende Termine', () => {
+    const entries = calendarEntries({
+      members: [
+        member({ nachname: 'Muster', vorname: 'Max', geburtsdatum: '1966-12-24', eintritt: '2001-12-01' }),
+        member({ nachname: 'Weg', status: 'abgemeldet', geburtsdatum: '1970-12-10' })
+      ],
+      schedule,
+      events: [{ id: 'v', titel: 'Vereinsabend', datum: '2026-12-04', zeit: '19:30', ort: 'Vereinsheim', notiz: '', wiederholung: 'woechentlich', bis: '2026-12-18' }],
+      from: '2026-12-01',
+      to: '2026-12-31'
+    })
+    expect(entries.map((e) => [e.datum, e.art, e.titel, e.detail])).toEqual([
+      ['2026-12-01', 'jubilaeum', 'Jubiläum: Muster, Max', '25 Jahre Mitglied'],
+      ['2026-12-04', 'termin', 'Vereinsabend', ''],
+      ['2026-12-06', 'spiel', 'SC Musterstadt 1 – SK Beispielhausen 1', 'Bezirksliga · Runde 5 · Heimspiel'],
+      ['2026-12-11', 'termin', 'Vereinsabend', ''],
+      ['2026-12-18', 'termin', 'Vereinsabend', ''],
+      ['2026-12-24', 'geburtstag', 'Geburtstag: Muster, Max', 'wird 60']
+    ])
+  })
+
+  it('schreibt eine Kalenderdatei mit Zeiten und ganztägigen Einträgen', () => {
+    const ics = toIcs(
+      [
+        { id: 'a', datum: '2026-12-06', zeit: '09:00', art: 'spiel', titel: 'Heim – Gast; Runde 5', detail: '', ort: 'Vereinsheim, Saal' },
+        { id: 'b', datum: '2026-12-31', zeit: '', art: 'geburtstag', titel: 'Geburtstag', detail: 'wird 60', ort: '' }
+      ],
+      'SC Musterstadt',
+      new Date('2026-12-01T10:00:00Z')
+    )
+    expect(ics.startsWith('BEGIN:VCALENDAR\r\n')).toBe(true)
+    expect(ics).toContain('DTSTART:20261206T090000\r\nDTEND:20261206T130000')
+    expect(ics).toContain('SUMMARY:Heim – Gast\; Runde 5')
+    expect(ics).toContain('LOCATION:Vereinsheim\\, Saal')
+    expect(ics).toContain('DTSTART;VALUE=DATE:20261231\r\nDTEND;VALUE=DATE:20270101')
+    expect(ics.trimEnd().endsWith('END:VCALENDAR')).toBe(true)
+  })
+})
+
+describe('Aufstellungsplaner', () => {
+  const members = [
+    member({ nachname: 'Eins', mannschaft: '1', brett: 1, dwz: 2000 }),
+    member({ nachname: 'Zwei', mannschaft: '1', brett: 2 }),
+    member({ nachname: 'Unten', mannschaft: '2', brett: 1 }),
+    member({ nachname: 'Frei', dwz: 1500 }),
+    member({ nachname: 'Passiv', status: 'passiv', mannschaft: '1', brett: 3 })
+  ]
+
+  it('ordnet Stamm, Ersatz und Weitere und lässt höhere Mannschaften weg', () => {
+    const first = candidates(members, '1', undefined)
+    expect(first.map((c) => [c.name, c.gruppe])).toEqual([
+      ['Eins', 'stamm'],
+      ['Zwei', 'stamm'],
+      ['Unten', 'ersatz'],
+      ['Frei', 'weitere']
+    ])
+    // für die zweite Mannschaft kommen Spieler der ersten nicht in Frage
+    expect(candidates(members, '2', undefined).map((c) => c.name)).toEqual(['Unten', 'Frei'])
+  })
+
+  it('schlägt die Zugesagten in Rangfolge vor', () => {
+    const plan = { antworten: { Zwei: 'ja', Unten: 'ja', Eins: 'nein' } as const, bretter: 2, notiz: '' }
+    const list = candidates(members, '1', plan)
+    const lineup = suggestLineup(list, 2)
+    expect(lineup.map((c) => c.name)).toEqual(['Zwei', 'Unten'])
+    expect(lineupText({ titel: 'A – B', wann: 'So, 06.12.', aufstellung: lineup, bretter: 3, offen: 1, notiz: '' })).toBe(
+      'A – B\nSo, 06.12.\n\n1. Zwei\n2. Unten\n3. – offen –\n\nNoch ohne Antwort: 1'
+    )
+  })
+
+  it('zeigt, wer beim Gegner an welchem Brett saß', () => {
+    const game = (spieler: string, brett: number, punkte: number, datum: string, dwz: number | null): LeagueGame => ({
+      liga: 'SC Musterstadt 1', meeting: datum + brett, datum, team: 'SK Beispielhausen 1', spieler, brett, punkte, dwz, gegnerDwz: null, eigen: false
+    })
+    const games = [
+      game('Fremd, Frieda', 1, 1, '2026-09-06', 1900),
+      game('Fremd, Frieda', 1, 0.5, '2026-10-04', 1910),
+      game('Gegner, Gustav', 2, 0, '2026-09-06', 1700),
+      game('Gegner, Gustav', 1, 0, '2026-11-01', 1690),
+      game('Gegner, Gustav', 2, 1, '2026-10-04', 1700),
+      { ...game('Andere, Anna', 1, 1, '2026-09-06', 2100), team: 'Fremd 1' }
+    ]
+    const preview = opponentPreview(games, 'SC Musterstadt 1', 'SK Beispielhausen 1')
+    expect(preview.map((p) => [p.spieler, p.brett, p.spiele, p.punkte, p.dwz])).toEqual([
+      ['Fremd, Frieda', 1, 2, 1.5, 1910],
+      ['Gegner, Gustav', 2, 3, 1, 1690]
+    ])
+    expect(expectedLineup(preview, 3).map((p) => p?.spieler ?? null)).toEqual(['Fremd, Frieda', 'Gegner, Gustav', null])
+  })
+})

@@ -7,7 +7,9 @@ import {
   DEFAULT_SETTINGS,
   emptyMember,
   type DwzData,
+  type ClubEvent,
   type LeagueGames,
+  type MatchPlan,
   type Schedule,
   type Member,
   type Settings,
@@ -20,7 +22,9 @@ const FILES = {
   settings: 'einstellungen.json',
   dwz: 'dwz.json',
   schedule: 'spielplan.json',
-  leagueGames: 'ligaspiele.json'
+  leagueGames: 'ligaspiele.json',
+  events: 'termine.json',
+  plans: 'planung.json'
 } as const
 
 const BACKUP_DIR = 'backups'
@@ -62,6 +66,8 @@ export class Store {
   dwz: DwzData | null = null
   schedule: Schedule | null = null
   leagueGames: LeagueGames | null = null
+  events: ClubEvent[] = []
+  plans: Record<string, MatchPlan> = {}
 
   constructor() {
     const config = readJson<Partial<Config>>(configPath(), {})
@@ -93,6 +99,8 @@ export class Store {
     this.dwz = readJson<DwzData | null>(this.file('dwz'), null)
     this.schedule = readJson<Schedule | null>(this.file('schedule'), null)
     this.leagueGames = readJson<LeagueGames | null>(this.file('leagueGames'), null)
+    this.events = readJson<{ events?: ClubEvent[] }>(this.file('events'), {}).events ?? []
+    this.plans = readJson<{ plans?: Record<string, MatchPlan> }>(this.file('plans'), {}).plans ?? {}
   }
 
   private saveMembers(): void {
@@ -238,6 +246,22 @@ export class Store {
     if (!this.settings.logo) return
     fs.rmSync(path.join(this.dataDir, path.basename(this.settings.logo)), { force: true })
     this.saveSettings({ logo: '' })
+  }
+
+  upsertEvent(input: ClubEvent): void {
+    if (!input.id) this.events.push({ ...input, id: randomUUID() })
+    else this.events = this.events.map((e) => (e.id === input.id ? input : e))
+    writeJson(this.file('events'), { version: 1, events: this.events })
+  }
+
+  deleteEvent(id: string): void {
+    this.events = this.events.filter((e) => e.id !== id)
+    writeJson(this.file('events'), { version: 1, events: this.events })
+  }
+
+  savePlan(key: string, plan: MatchPlan): void {
+    this.plans = { ...this.plans, [key]: plan }
+    writeJson(this.file('plans'), { version: 1, plans: this.plans })
   }
 
   saveLeagueGames(data: LeagueGames): void {

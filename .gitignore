@@ -20,3 +20,5 @@ dwz.json
 !tests/fixtures/*.csv
 spielplan.json
 ligaspiele.json
+termine.json
+planung.json

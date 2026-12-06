@@ -238,6 +238,9 @@ export interface AppState {
   schedule: Schedule | null
   /** Partien aller Mannschaften der eigenen Ligen, null wenn noch nie abgerufen */
   leagueGames: LeagueGames | null
+  events: ClubEvent[]
+  /** Planungen je Spiel, Schlüssel ist eigene Mannschaft und Begegnung */
+  plans: Record<string, MatchPlan>
   dataDir: string
   /** Vereinslogo als Data-URL, leer wenn keines gesetzt ist */
   logo: string
@@ -416,6 +419,28 @@ export interface LeagueGames {
   spiele: LeagueGame[]
 }
 
+/** Eigener Termin des Vereins, etwa der Vereinsabend */
+export interface ClubEvent {
+  id: string
+  titel: string
+  /** ISO-Datum des (ersten) Termins */
+  datum: string
+  zeit: string
+  ort: string
+  notiz: string
+  wiederholung: 'keine' | 'woechentlich'
+  /** Letzter Tag einer Wiederholung, leer für ein Jahr ab dem ersten Termin */
+  bis: string
+}
+
+/** Planung eines Spieltags: wer zugesagt oder abgesagt hat */
+export interface MatchPlan {
+  /** Mitglieds-id → Antwort; ohne Eintrag ist die Antwort offen */
+  antworten: Record<string, 'ja' | 'nein'>
+  bretter: number
+  notiz: string
+}
+
 export interface MatchBoard {
   brett: number
   heim: string
@@ -460,6 +485,11 @@ export interface Api {
   updateSchedule(): Promise<AppState>
   /** Liest die Spielberichte aller Mannschaften der eigenen Ligen; der Fortschritt kommt über onOnlineProgress */
   updateLeagueGames(): Promise<AppState>
+  saveEvent(event: ClubEvent): Promise<AppState>
+  deleteEvent(id: string): Promise<AppState>
+  savePlan(key: string, plan: MatchPlan): Promise<AppState>
+  /** Speichert Text in eine Datei, die der Nutzer wählt (Kalenderexport) */
+  exportText(defaultName: string, text: string): Promise<boolean>
   fetchMatchReport(url: string): Promise<MatchReport | null>
   pickLogo(): Promise<AppState | null>
   removeLogo(): Promise<AppState>

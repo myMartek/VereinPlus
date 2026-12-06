@@ -1132,6 +1132,140 @@ tr.off td {
   white-space: nowrap;
 }
 
+/* Kalender */
+
+.cal-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(260px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-top: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.cal-head {
+  padding: 6px 8px;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-soft);
+  color: var(--text-2);
+  font-size: calc(var(--fs) - 1px);
+  font-weight: 550;
+}
+
+.cal-cell {
+  min-height: 104px;
+  padding: 4px;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.cal-cell.blank {
+  background: var(--bg-soft);
+}
+
+.cal-day {
+  display: inline-block;
+  min-width: 22px;
+  margin-bottom: 2px;
+  padding: 1px 5px;
+  border-radius: 11px;
+  color: var(--text-2);
+  font-size: calc(var(--fs) - 1px);
+  text-align: center;
+}
+
+.cal-cell.today .cal-day {
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.cal-entry {
+  display: block;
+  width: 100%;
+  margin-bottom: 2px;
+  padding: 1px 5px;
+  border: 0;
+  border-left: 3px solid var(--text-3);
+  border-radius: 3px;
+  background: var(--gray-bg);
+  font-size: calc(var(--fs) - 2px);
+  line-height: 1.5;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cal-time {
+  margin-right: 4px;
+  color: var(--text-2);
+}
+
+.cal-entry.spiel {
+  border-left-color: var(--accent);
+  background: var(--blue-bg);
+}
+
+.cal-entry.termin {
+  border-left-color: var(--green);
+  background: var(--green-bg);
+}
+
+.cal-entry.geburtstag {
+  border-left-color: var(--orange);
+  background: var(--orange-bg);
+}
+
+.cal-entry.jubilaeum {
+  border-left-color: var(--red);
+  background: var(--red-bg);
+}
+
+.cal-dot {
+  flex: none;
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+
+.cal-dot.spiel {
+  background: var(--accent);
+}
+
+.cal-dot.termin {
+  background: var(--green);
+}
+
+.cal-dot.geburtstag {
+  background: var(--orange);
+}
+
+.cal-dot.jubilaeum {
+  background: var(--red);
+}
+
+/* Aufstellungsplaner */
+
+.planner {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 16px;
+  align-items: start;
+}
+
 /* Spielpläne */
 
 .grid.league {

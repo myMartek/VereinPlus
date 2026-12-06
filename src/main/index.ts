@@ -5,9 +5,11 @@ import { mergeFunktionen } from '../shared/fields'
 import { applyLineup, newResults, normalizeTeam } from '../shared/teamstats'
 import type {
   AppState,
+  ClubEvent,
   ExportSheet,
   ImportApply,
   LineupEntry,
+  MatchPlan,
   Member,
   OnlineApply,
   ResultsApply,
@@ -51,6 +53,8 @@ function state(): AppState {
     dwz: store.dwz,
     schedule: store.schedule,
     leagueGames: store.leagueGames,
+    events: store.events,
+    plans: store.plans,
     dataDir: store.dataDir,
     logo: store.logoDataUrl(),
     platform: process.platform,
@@ -231,6 +235,28 @@ function registerIpc(): void {
       )
     )
     return state()
+  })
+
+  handle('saveEvent', (event: ClubEvent) => {
+    store.upsertEvent(event)
+    return state()
+  })
+  handle('deleteEvent', (id: string) => {
+    store.deleteEvent(id)
+    return state()
+  })
+  handle('savePlan', (key: string, plan: MatchPlan) => {
+    store.savePlan(String(key), plan)
+    return state()
+  })
+  handle('exportText', async (defaultName: string, text: string) => {
+    const testDir = !app.isPackaged ? process.env.MV_TEST_PDF_DIR : undefined
+    const result = testDir
+      ? { canceled: false, filePath: path.join(testDir, defaultName) }
+      : await dialog.showSaveDialog(win!, { defaultPath: path.join(app.getPath('documents'), defaultName) })
+    if (result.canceled || !result.filePath) return false
+    fs.writeFileSync(result.filePath, text, 'utf8')
+    return true
   })
 
   handle('pickLogo', async () => {

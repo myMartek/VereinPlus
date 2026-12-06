@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Fixture, League, MatchReport } from '../../../shared/types'
 import { onlineSource } from '../OnlineResults'
+import { PlannerDialog, planKey } from '../Planner'
 import { Icon, Modal, Segmented, Toolbar, useApp } from '../ui'
 
 const day = (iso: string) =>
@@ -111,7 +112,17 @@ function ReportDialog({ fixture, onClose }: { fixture: Fixture; onClose: () => v
   )
 }
 
-function Fixtures({ league, own, onOpen }: { league: League; own: boolean; onOpen: (f: Fixture) => void }) {
+function Fixtures({
+  league,
+  own,
+  onOpen,
+  onPlan
+}: {
+  league: League
+  own: boolean
+  onOpen: (f: Fixture) => void
+  onPlan: (f: Fixture) => void
+}) {
   const rounds = useMemo(() => {
     const map = new Map<string, Fixture[]>()
     for (const f of league.spiele) {
@@ -127,7 +138,7 @@ function Fixtures({ league, own, onOpen }: { league: League; own: boolean; onOpe
     <table className="table compact">
       <tbody>
         {rounds.map(([runde, list]) => (
-          <FixtureRound key={runde} runde={runde} list={list} team={league.mannschaft} onOpen={onOpen} compact={own} />
+          <FixtureRound key={runde} runde={runde} list={list} team={league.mannschaft} onOpen={onOpen} onPlan={onPlan} compact={own} />
         ))}
       </tbody>
     </table>
@@ -139,12 +150,14 @@ function FixtureRound({
   list,
   team,
   onOpen,
+  onPlan,
   compact
 }: {
   runde: string
   list: Fixture[]
   team: string
   onOpen: (f: Fixture) => void
+  onPlan: (f: Fixture) => void
   compact: boolean
 }) {
   return (
@@ -179,7 +192,19 @@ function FixtureRound({
             >
               {f.ergebnis.replace(':', ' : ')}
             </td>
-            <td style={{ width: 70, textAlign: 'right' }}>{f.bericht && <span className="link">Bericht</span>}</td>
+            <td style={{ width: 70, textAlign: 'right' }}>
+              {f.bericht ? (
+                <span className="link">Bericht</span>
+              ) : (
+                f.eigen &&
+                !bye &&
+                !f.ergebnis && (
+                  <button className="link" onClick={() => onPlan(f)}>
+                    Planen
+                  </button>
+                )
+              )}
+            </td>
           </tr>
         )
       })}
@@ -194,6 +219,7 @@ export function SchedulePage() {
   const [selected, setSelected] = useState('')
   const [scope, setScope] = useState<'eigene' | 'alle'>('eigene')
   const [report, setReport] = useState<Fixture | null>(null)
+  const [planning, setPlanning] = useState<{ league: League; fixture: Fixture } | null>(null)
   const verband = onlineSource(state)
 
   const update = async () => {
@@ -300,9 +326,21 @@ export function SchedulePage() {
                         <span className="muted"> – </span>
                         <span style={{ fontWeight: f.gast === l.mannschaft ? 650 : undefined }}>{f.gast}</span>
                       </span>
+                      {(() => {
+                        const plan = state.plans[planKey(l, f)]
+                        const yes = plan ? Object.values(plan.antworten).filter((a) => a === 'ja').length : 0
+                        return plan && yes > 0 ? (
+                          <span className={'badge ' + (yes >= plan.bretter ? 'green' : 'orange')}>
+                            {yes}/{plan.bretter} zugesagt
+                          </span>
+                        ) : null
+                      })()}
                       <span className={'badge ' + (f.heim === l.mannschaft ? 'green' : 'blue')}>
                         {f.heim === l.mannschaft ? 'Heim' : 'Auswärts'}
                       </span>
+                      <button className="btn small" onClick={() => setPlanning({ league: l, fixture: f })}>
+                        Planen
+                      </button>
                     </div>
                   ))}
                 </div>
@@ -363,13 +401,19 @@ export function SchedulePage() {
                     ]}
                   />
                 </h2>
-                <Fixtures league={league} own={scope === 'eigene'} onOpen={setReport} />
+                <Fixtures
+                  league={league}
+                  own={scope === 'eigene'}
+                  onOpen={setReport}
+                  onPlan={(f) => setPlanning({ league, fixture: f })}
+                />
               </div>
             </div>
           </>
         )}
       </div>
       {report && <ReportDialog fixture={report} onClose={() => setReport(null)} />}
+      {planning && <PlannerDialog league={planning.league} fixture={planning.fixture} onClose={() => setPlanning(null)} />}
     </>
   )
 }
