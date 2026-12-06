@@ -46,6 +46,7 @@ function readTeamResults(rows: unknown[][]): TeamResult[] {
     const mannschaft = col('mannschaft')
     const brett = col('brett')
     const dwz = col('gegnerdwz', 'dwzgegner', 'dwz')
+    const datum = col('datum', 'spieltag')
     const results: TeamResult[] = []
     for (const row of rows.slice(h + 1)) {
       const name = String(row?.[spieler] ?? '').trim()
@@ -62,7 +63,8 @@ function readTeamResults(rows: unknown[][]): TeamResult[] {
         mannschaft: mannschaft === -1 ? '' : normalizeTeam(row[mannschaft]),
         brett: brett === -1 ? null : toNumber(row[brett]),
         punkte: points,
-        gegnerDwz: rating && rating > 0 ? rating : null
+        gegnerDwz: rating && rating > 0 ? rating : null,
+        datum: datum === -1 ? '' : parseDate(row[datum]) || ''
       })
     }
     return results

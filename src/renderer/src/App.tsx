@@ -5,6 +5,7 @@ import appIcon from './assets/app-icon.png'
 import { compareWithFederation } from './federation'
 import { MemberDialog } from './MemberDialog'
 import { PlayerStatsDialog } from './PlayerStats'
+import { SearchPalette } from './Search'
 import { Dashboard } from './pages/Dashboard'
 import { DwzPage } from './pages/Dwz'
 import { ImportPage } from './pages/Import'
@@ -41,6 +42,7 @@ export function App() {
   const [player, setPlayer] = useState<string | null>(null)
   const [update, setUpdate] = useState<UpdateInfo | null>(null)
   const [progress, setProgress] = useState<number | null>(null)
+  const [searching, setSearching] = useState(false)
   const [toasts, setToasts] = useState<Toast[]>([])
 
   const setState = useCallback((s: AppState) => setStateRaw(s), [])
@@ -86,6 +88,18 @@ export function App() {
 
   useEffect(() => window.api.onUpdateProgress(setProgress), [])
 
+  // Suche über alles: Cmd+K auf dem Mac, Strg+K unter Windows
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setSearching((s) => !s)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
   const install = useCallback(async () => {
     setProgress(0)
     try {
@@ -127,6 +141,11 @@ export function App() {
               {state.settings.zps ? `Vereinsnummer ${state.settings.zps}` : 'Noch kein Verein eingerichtet'}
             </div>
           </div>
+          <button className="nav-search" onClick={() => setSearching(true)}>
+            <Icon name="search" size={14} />
+            Suchen
+            <kbd>{state.platform === 'darwin' ? '⌘K' : 'Strg K'}</kbd>
+          </button>
           {NAV.map((n) => (
             <button
               key={n.page}
@@ -172,6 +191,7 @@ export function App() {
           {page === 'einstellungen' && <SettingsPage />}
         </main>
       </div>
+      {searching && <SearchPalette pages={NAV} onClose={() => setSearching(false)} />}
       {player && <PlayerStatsDialog name={player} onClose={() => setPlayer(null)} />}
       {editing && <MemberDialog member={editing.member} hint={editing.hint} onClose={() => setEditing(null)} />}
       <div className="toasts">

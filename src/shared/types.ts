@@ -118,6 +118,8 @@ export interface TeamResult {
   punkte: number | null
   /** DWZ des Gegners */
   gegnerDwz: number | null
+  /** Spieltag als ISO-Datum, soweit bekannt (aus dem Abruf beim Verband oder von Hand) */
+  datum?: string
 }
 
 /** Eintrag der aktuellen Aufstellung aus einer Importdatei */
@@ -300,7 +302,7 @@ export interface OnlineResult {
   gegner: string
   /** 'abweichend': in der App steht vermutlich dieselbe Partie mit anderem Brett, Ergebnis oder anderer Gegner-DWZ */
   status: 'neu' | 'vorhanden' | 'abweichend'
-  /** Bei 'abweichend' der Eintrag in der App */
+  /** Der Eintrag in der App: bei 'abweichend' der vermutlich gemeinte, bei 'vorhanden' der gleiche */
   vorhanden?: TeamResult
 }
 
@@ -404,6 +406,8 @@ export interface OnlineApply {
   add: TeamResult[]
   /** Korrigierte Ergebnisse; die id nennt den Eintrag, der ersetzt wird */
   replace: TeamResult[]
+  /** Spieltage für schon vorhandene Ergebnisse, denen das Datum noch fehlt */
+  dates?: { id: string; datum: string }[]
 }
 
 export interface Api {
@@ -437,6 +441,8 @@ export interface Api {
   checkForUpdate(): Promise<UpdateInfo>
   installUpdate(): Promise<{ ok: boolean; message: string }>
   onUpdateProgress(cb: (percent: number) => void): () => void
+  /** Öffnet das Mail-Programm mit den Adressen als Blindkopie; false, wenn es zu viele sind */
+  openMail(addresses: string[]): Promise<boolean>
   openExternal(url: string): Promise<void>
   onStateChanged(cb: (s: AppState) => void): () => void
 }

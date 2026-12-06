@@ -238,16 +238,19 @@ function registerIpc(): void {
     fetchOnlineResults(store, jahr, (done, total) => win?.webContents.send('online-progress', done, total))
   )
   handle('applyOnlineResults', (data: OnlineApply) => {
-    const clean = ({ id, spieler, jahr, mannschaft, brett, punkte, gegnerDwz }: TeamResult): TeamResult => ({
+    const isoDay = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '')
+    const clean = ({ id, spieler, jahr, mannschaft, brett, punkte, gegnerDwz, datum }: TeamResult): TeamResult => ({
       id,
       spieler: String(spieler).trim(),
       jahr,
       mannschaft: normalizeTeam(mannschaft),
       brett,
       punkte,
-      gegnerDwz
+      gegnerDwz,
+      datum: isoDay(datum)
     })
     store.mergeTeamResults(data.add.map(clean), data.replace.map(clean))
+    store.setResultDates((data.dates ?? []).map((d) => ({ id: String(d.id), datum: isoDay(d.datum) })))
     return state()
   })
 
@@ -317,6 +320,16 @@ function registerIpc(): void {
   })
   handle('print', (landscape: boolean) => {
     win?.webContents.print({ landscape, printBackground: true })
+  })
+  handle('openMail', (addresses: string[]) => {
+    const valid = (Array.isArray(addresses) ? addresses : []).filter(
+      (a) => typeof a === 'string' && /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/.test(a)
+    )
+    const url = `mailto:?bcc=${encodeURIComponent(valid.join(','))}`
+    // Sehr lange Adresszeilen schneiden manche Mail-Programme ab
+    if (valid.length === 0 || url.length > 1900) return false
+    void shell.openExternal(url)
+    return true
   })
   handle('openExternal', (url: string) => {
     if (/^https:\/\//.test(url)) void shell.openExternal(url)

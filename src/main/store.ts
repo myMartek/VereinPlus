@@ -83,7 +83,8 @@ export class Store {
       mannschaft: normalizeTeam(r.mannschaft),
       brett: r.brett,
       punkte: r.punkte,
-      gegnerDwz: r.gegnerDwz ?? r.dwz ?? null
+      gegnerDwz: r.gegnerDwz ?? r.dwz ?? null,
+      datum: r.datum ?? ''
     }))
     this.settings = { ...DEFAULT_SETTINGS, ...readJson<Partial<Settings>>(this.file('settings'), {}) }
     this.dwz = readJson<DwzData | null>(this.file('dwz'), null)
@@ -171,6 +172,14 @@ export class Store {
       ...this.teamResults.map((r) => byId.get(r.id) ?? r),
       ...add.map((r) => ({ ...r, id: randomUUID() }))
     ]
+    this.saveTeamResults()
+  }
+
+  /** Trägt bei vorhandenen Ergebnissen den Spieltag nach; ein schon gesetztes Datum bleibt. */
+  setResultDates(dates: { id: string; datum: string }[]): void {
+    const byId = new Map(dates.filter((d) => d.id && d.datum).map((d) => [d.id, d.datum]))
+    if (byId.size === 0) return
+    this.teamResults = this.teamResults.map((r) => (!r.datum && byId.has(r.id) ? { ...r, datum: byId.get(r.id) } : r))
     this.saveTeamResults()
   }
 

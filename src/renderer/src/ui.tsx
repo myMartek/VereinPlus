@@ -46,7 +46,9 @@ const ICONS: Record<string, string> = {
   refresh: 'M20 11a8 8 0 0 0-14.9-3M4 5v3.5h3.5M4 13a8 8 0 0 0 14.9 3M20 19v-3.5h-3.5',
   close: 'M6 6l12 12M18 6 6 18',
   trend: 'M3 17l6-6 4 4 8-8M15 7h6v6',
-  calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4'
+  calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+  search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM20 20l-4-4',
+  mail: 'M4 6h16v12H4zM4 7l8 6 8-6'
 }
 
 export function Icon({ name, size = 16 }: { name: keyof typeof ICONS; size?: number }) {

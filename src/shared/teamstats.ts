@@ -228,6 +228,135 @@ export function distribution(results: TeamResult[]): {
   }
 }
 
+export interface RecordEntry {
+  spieler: string
+  /** Wert für die Rangfolge */
+  wert: number
+  /** Anzeige des Werts, z. B. "124,5 Punkte" */
+  text: string
+  /** Zusatz, z. B. die Saison oder der Zeitraum */
+  detail: string
+}
+
+export interface RecordList {
+  titel: string
+  hinweis?: string
+  eintraege: RecordEntry[]
+}
+
+const de = (n: number, digits = 0) =>
+  n.toLocaleString('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits })
+const span = (von: number | null, bis: number | null) => (von === null ? '' : von === bis ? String(von) : `${von}–${bis}`)
+const dayText = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`
+
+/** Längste Folge von Partien, die die Bedingung erfüllen; nur Partien mit bekanntem Spieltag zählen. */
+function streak(results: TeamResult[], ok: (r: TeamResult) => boolean): { laenge: number; von: string; bis: string } {
+  const dated = results
+    .filter((r) => r.datum)
+    .sort((a, b) => a.datum!.localeCompare(b.datum!) || a.mannschaft.localeCompare(b.mannschaft, 'de', { numeric: true }))
+  let best = { laenge: 0, von: '', bis: '' }
+  let run = 0
+  let start = ''
+  for (const r of dated) {
+    if (ok(r)) {
+      if (run === 0) start = r.datum!
+      run++
+      if (run > best.laenge) best = { laenge: run, von: start, bis: r.datum! }
+    } else run = 0
+  }
+  return best
+}
+
+/** Bestwerte des Vereins aus allen Mannschaftskämpfen. */
+export function records(results: TeamResult[], top = 5): RecordList[] {
+  const players = playerTable(results)
+  const rank = (entries: RecordEntry[]) => entries.sort((a, b) => b.wert - a.wert || a.spieler.localeCompare(b.spieler, 'de')).slice(0, top)
+  const seasons = players.flatMap((p) =>
+    [...groupBy(p.results, (r) => r.jahr)]
+      .filter(([jahr]) => jahr !== null)
+      .map(([jahr, list]) => ({ spieler: p.spieler, jahr: jahr as number, ...tally(list) }))
+  )
+  const dated = results.filter((r) => r.datum).length
+  const streakNote = dated
+    ? `Aus ${de(dated)} Partien mit bekanntem Spieltag.`
+    : 'Noch keine Partien mit bekanntem Spieltag. Der Abruf beim Verband trägt das Datum nach.'
+  const lists: RecordList[] = [
+    {
+      titel: 'Meiste Einsätze',
+      eintraege: rank(players.map((p) => ({ spieler: p.spieler, wert: p.spiele, text: `${de(p.spiele)} Spiele`, detail: span(p.von, p.bis) })))
+    },
+    {
+      titel: 'Meiste Punkte',
+      eintraege: rank(players.map((p) => ({ spieler: p.spieler, wert: p.punkte, text: `${de(p.punkte, 1)} Punkte`, detail: `aus ${de(p.spiele)} Spielen` })))
+    },
+    {
+      titel: 'Meiste Spielzeiten',
+      eintraege: rank(players.map((p) => ({ spieler: p.spieler, wert: p.spielzeiten, text: `${p.spielzeiten} Spielzeiten`, detail: span(p.von, p.bis) })))
+    },
+    {
+      titel: 'Beste Quote',
+      hinweis: 'Ab 30 Spielen.',
+      eintraege: rank(
+        players
+          .filter((p) => p.spiele >= 30 && p.score !== null)
+          .map((p) => ({ spieler: p.spieler, wert: p.score!, text: `${de(p.score! * 100, 1)} %`, detail: `${de(p.punkte, 1)} aus ${de(p.spiele)}` }))
+      )
+    },
+    {
+      titel: 'Beste Leistung',
+      hinweis: 'Ab 30 Spielen mit bekannter Gegner-DWZ.',
+      eintraege: rank(
+        players
+          .filter((p) => p.leistung !== null && p.results.filter((r) => r.gegnerDwz).length >= 30)
+          .map((p) => ({ spieler: p.spieler, wert: p.leistung!, text: de(p.leistung!), detail: `Ø Gegner ${de(p.gegnerDwz ?? 0)}` }))
+      )
+    },
+    {
+      titel: 'Meiste Punkte in einer Saison',
+      eintraege: rank(seasons.map((x) => ({ spieler: x.spieler, wert: x.punkte, text: `${de(x.punkte, 1)} aus ${x.spiele}`, detail: seasonLabel(x.jahr) })))
+    },
+    {
+      titel: 'Beste Saison nach Leistung',
+      hinweis: 'Ab 5 Spielen in der Saison.',
+      eintraege: rank(
+        seasons
+          .filter((x) => x.spiele >= 5 && x.leistung !== null)
+          .map((x) => ({ spieler: x.spieler, wert: x.leistung!, text: de(x.leistung!), detail: `${seasonLabel(x.jahr)} · ${de(x.punkte, 1)} aus ${x.spiele}` }))
+      )
+    },
+    {
+      titel: 'Saison ohne Punktverlust',
+      hinweis: 'Alle Partien gewonnen, ab 4 Spielen.',
+      eintraege: rank(
+        seasons
+          .filter((x) => x.spiele >= 4 && x.siege === x.spiele)
+          .map((x) => ({ spieler: x.spieler, wert: x.spiele, text: `${x.spiele} Siege`, detail: seasonLabel(x.jahr) }))
+      )
+    },
+    {
+      titel: 'Längste Siegesserie',
+      hinweis: streakNote,
+      eintraege: rank(
+        players
+          .map((p) => ({ p, s: streak(p.results, (r) => r.punkte === 1) }))
+          .filter((x) => x.s.laenge >= 2)
+          .map((x) => ({ spieler: x.p.spieler, wert: x.s.laenge, text: `${x.s.laenge} Siege`, detail: `${dayText(x.s.von)} bis ${dayText(x.s.bis)}` }))
+      )
+    },
+    {
+      titel: 'Längste Serie ohne Niederlage',
+      hinweis: streakNote,
+      eintraege: rank(
+        players
+          .map((p) => ({ p, s: streak(p.results, (r) => (r.punkte ?? 0) > 0) }))
+          .filter((x) => x.s.laenge >= 2)
+          .map((x) => ({ spieler: x.p.spieler, wert: x.s.laenge, text: `${x.s.laenge} Partien`, detail: `${dayText(x.s.von)} bis ${dayText(x.s.bis)}` }))
+      )
+    }
+  ]
+  return lists
+}
+
 export interface TeamSeason extends Tally {
   jahr: number | null
   mannschaft: string
@@ -388,7 +517,7 @@ export function newResults(existing: TeamResult[], incoming: TeamResult[]): Team
 
 export interface ResultMatch {
   status: 'neu' | 'vorhanden' | 'abweichend'
-  /** Bei 'abweichend' der vorhandene Eintrag, der vermutlich dieselbe Partie meint */
+  /** Der vorhandene Eintrag: bei 'abweichend' vermutlich dieselbe Partie, bei 'vorhanden' dieselbe */
   vorhanden?: TeamResult
 }
 
@@ -404,9 +533,10 @@ export function matchResults(existing: TeamResult[], incoming: TeamResult[]): Re
     if (list) list.push(r)
     else exact.set(resultKey(r), [r])
   }
-  const matches: (ResultMatch | null)[] = incoming.map((r) =>
-    exact.get(resultKey(r))?.pop() ? { status: 'vorhanden' } : null
-  )
+  const matches: (ResultMatch | null)[] = incoming.map((r) => {
+    const old = exact.get(resultKey(r))?.pop()
+    return old ? { status: 'vorhanden', vorhanden: old } : null
+  })
   const group = (r: TeamResult) => [playerKey(r.spieler), r.jahr, r.mannschaft].join('|')
   const left = new Map<string, TeamResult[]>()
   for (const list of exact.values()) {

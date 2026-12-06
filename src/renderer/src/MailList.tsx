@@ -1,0 +1,100 @@
+import { useMemo, useState } from 'react'
+import { displayName } from '../../shared/fields'
+import type { Member } from '../../shared/types'
+import { Modal, Segmented, useApp } from './ui'
+
+const isMember = (m: Member) => m.status === 'aktiv' || m.status === 'passiv'
+
+/** Stellt die E-Mail-Adressen einer Gruppe zusammen, zum Kopieren oder für das Mail-Programm. */
+export function MailListDialog({ current, onClose }: { current: Member[]; onClose: () => void }) {
+  const { state, toast } = useApp()
+  const [group, setGroup] = useState('auswahl')
+  const [separator, setSeparator] = useState<'; ' | ', '>('; ')
+
+  const groups = useMemo(() => {
+    const members = state.members.filter(isMember)
+    const teams = [...new Set(members.map((m) => m.mannschaft).filter(Boolean))].sort((a, b) =>
+      a.localeCompare(b, 'de', { numeric: true })
+    )
+    return [
+      { key: 'auswahl', label: 'Aktuelle Auswahl in der Liste', list: current },
+      { key: 'mitglieder', label: 'Alle Mitglieder (aktiv und passiv)', list: members },
+      { key: 'aktiv', label: 'Aktive Mitglieder', list: members.filter((m) => m.status === 'aktiv') },
+      { key: 'passiv', label: 'Passive Mitglieder', list: members.filter((m) => m.status === 'passiv') },
+      { key: 'funktion', label: 'Vorstand und Funktionsträger', list: members.filter((m) => m.funktion.trim()) },
+      ...teams.map((t) => ({ key: `team:${t}`, label: `${t}. Mannschaft (festgelegte Aufstellung)`, list: members.filter((m) => m.mannschaft === t) }))
+    ]
+  }, [state.members, current])
+
+  const list = groups.find((g) => g.key === group)?.list ?? []
+  const addresses = [...new Set(list.map((m) => m.email.trim()).filter(Boolean).map((e) => e.toLowerCase()))]
+  const missing = list.filter((m) => !m.email.trim())
+  const text = addresses.join(separator)
+
+  const copy = async () => {
+    await navigator.clipboard.writeText(text)
+    toast(`${addresses.length} Adressen kopiert.`)
+  }
+
+  const openMail = async () => {
+    const ok = await window.api.openMail(addresses)
+    if (!ok) toast('Für das Mail-Programm sind es zu viele Adressen. Bitte kopieren und einfügen.', 'error')
+  }
+
+  return (
+    <Modal
+      title="E-Mail-Verteiler"
+      onClose={onClose}
+      footer={
+        <>
+          <span className="muted" style={{ alignSelf: 'center' }}>
+            {addresses.length} Adressen von {list.length} Personen
+          </span>
+          <div className="spacer" />
+          <button className="btn" disabled={addresses.length === 0} onClick={openMail} title="Öffnet eine neue Nachricht mit allen Adressen als Blindkopie">
+            Im Mail-Programm öffnen
+          </button>
+          <button className="btn primary" disabled={addresses.length === 0} onClick={copy}>
+            Kopieren
+          </button>
+        </>
+      }
+    >
+      <div className="form-grid">
+        <label className="field w4">
+          <span>Gruppe</span>
+          <select className="select" value={group} onChange={(e) => setGroup(e.target.value)}>
+            {groups.map((g) => (
+              <option key={g.key} value={g.key}>
+                {g.label} – {g.list.length}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="field">
+          <span>Trennzeichen</span>
+          <Segmented
+            value={separator}
+            onChange={setSeparator}
+            options={[
+              { value: '; ', label: 'Semikolon' },
+              { value: ', ', label: 'Komma' }
+            ]}
+          />
+        </div>
+        <label className="field w6">
+          <span>Adressen</span>
+          <textarea className="input" rows={7} readOnly value={text} onFocus={(e) => e.target.select()} />
+        </label>
+      </div>
+      {missing.length > 0 && (
+        <div className="note" style={{ marginTop: 12 }}>
+          Ohne E-Mail-Adresse ({missing.length}): {missing.map(displayName).join(' · ')}
+        </div>
+      )}
+      <div className="faint" style={{ marginTop: 10, lineHeight: 1.4 }}>
+        Tipp: Bei Rundmails die Adressen ins Feld „Blindkopie“ (BCC) setzen, damit sie untereinander nicht sichtbar sind.
+      </div>
+    </Modal>
+  )
+}

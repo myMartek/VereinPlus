@@ -35,6 +35,7 @@ const channels = [
   'exportTable',
   'exportPdf',
   'print',
+  'openMail',
   'openExternal'
 ] as const
 

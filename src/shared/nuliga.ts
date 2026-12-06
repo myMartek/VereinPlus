@@ -261,7 +261,8 @@ export function ownResults(
           mannschaft: teamLabel(s.team, club.name, meeting.championship),
           brett: board.brett,
           punkte: points[s.me],
-          gegnerDwz: board[s.opp].dwz
+          gegnerDwz: board[s.opp].dwz,
+          datum: meeting.datum
         }
       })
     }

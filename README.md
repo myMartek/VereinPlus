@@ -16,8 +16,8 @@ Alle Daten bleiben lokal auf dem eigenen Rechner; es gibt keinen Server und kein
   Ergebnissen einer Saison abgeleitet). Ergebnisse lassen sich aus Excel oder CSV übernehmen oder – für Vereine in
   Hessen – aus dem Ergebnisdienst des Verbands abrufen und prüfen.
 - **Statistiken**: Saison- und ewige Rangliste (Quote, Gegnerschnitt, Leistung), Bilanz und Verlauf je Mannschaft,
-  Spielzeiten je Spieler als Übersicht über alle Jahre, Einsätze nach Brett und Mannschaft, dazu eine Statistik je
-  Spieler mit Diagrammen.
+  Spielzeiten je Spieler als Übersicht über alle Jahre, Einsätze nach Brett und Mannschaft, Rekorde (auch Serien,
+  soweit der Spieltag bekannt ist), dazu eine Statistik je Spieler mit Diagrammen.
 - **Spielpläne**: Für die Ligen, in denen die eigenen Mannschaften spielen, die aktuelle Tabelle mit allen
   Mannschaften, der Spielplan und die Spielberichte je Brett – per Knopfdruck aus dem Ergebnisdienst des Verbands
   (derzeit Hessen).
@@ -28,6 +28,8 @@ Alle Daten bleiben lokal auf dem eigenen Rechner; es gibt keinen Server und kein
 - **Import** aus Excel und CSV, zum Beispiel aus einer bisherigen Excel-Mitgliederliste oder dem Export der
   Mitgliederverwaltung des Verbands. Die Spalten sind frei wählbar; vor dem Import zeigt eine Vorschau jede
   Änderung, einzelne Zeilen lassen sich ausschließen.
+- **Suche über alles** mit Cmd+K bzw. Strg+K und ein **E-Mail-Verteiler**, der die Adressen einer Gruppe zum
+  Kopieren zusammenstellt.
 - **Speicherort** frei wählbar, etwa ein Ordner auf einem verschlüsselten Laufwerk.
 - **Updates**: Die App sucht auf GitHub nach neuen Versionen und installiert sie auf Knopfdruck.
 

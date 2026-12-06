@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { formatDate } from '../../../shared/dates'
 import { displayName, normalize } from '../../../shared/fields'
 import {
   derivedLineup,
@@ -114,6 +115,15 @@ function ResultDialog({ result, onClose }: { result: TeamResult; onClose: () => 
             <option value="0.5">Remis (½)</option>
             <option value="0">Niederlage (0)</option>
           </select>
+        </label>
+        <label className="field w6">
+          <span>Spieltag (wenn bekannt)</span>
+          <input
+            className="input"
+            type="date"
+            value={r.datum ?? ''}
+            onChange={(e) => setR({ ...r, datum: e.target.value })}
+          />
         </label>
         <label className="field w3">
           <span>DWZ des Gegners</span>
@@ -283,6 +293,7 @@ export function Teams() {
         .sort(
           (a, b) =>
             (b.jahr ?? 0) - (a.jahr ?? 0) ||
+            (b.datum ?? '').localeCompare(a.datum ?? '') ||
             a.mannschaft.localeCompare(b.mannschaft, 'de', { numeric: true }) ||
             (a.brett ?? 99) - (b.brett ?? 99)
         ),
@@ -518,6 +529,7 @@ export function Teams() {
               <thead>
                 <tr>
                   <th>Saison</th>
+                  <th>Spieltag</th>
                   <th>Mannschaft</th>
                   <th className="num">Brett</th>
                   <th>Spieler</th>
@@ -530,6 +542,7 @@ export function Teams() {
                 {results.slice(0, limit).map((r) => (
                   <tr key={r.id} className="clickable" onClick={() => setEditing(r)}>
                     <td>{seasonLabel(r.jahr)}</td>
+                    <td className="muted nowrap">{formatDate(r.datum)}</td>
                     <td>{r.mannschaft}</td>
                     <td className="num muted">{r.brett ?? ''}</td>
                     <td style={{ fontWeight: 550 }}>{r.spieler}</td>

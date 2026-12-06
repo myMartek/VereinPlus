@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { displayName, normalize } from '../../../shared/fields'
 import { ageOf, membershipYears, summarizeTeamResults, teamKey, teamSummaryText } from '../../../shared/stats'
 import { emptyMember, type Member } from '../../../shared/types'
+import { MailListDialog } from '../MailList'
 import { Icon, Segmented, StatusBadge, Toolbar, dwzText, useApp } from '../ui'
 
 type Filter = 'mitglieder' | 'aktiv' | 'passiv' | 'offen' | 'abgemeldet' | 'alle'
@@ -20,6 +21,7 @@ export function Members() {
   const { state, today, openMember, openPlayer, navigate } = useApp()
   const [filter, setFilter] = useState<Filter>('mitglieder')
   const [query, setQuery] = useState('')
+  const [mailing, setMailing] = useState(false)
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'name', dir: 1 })
 
   const team = useMemo(() => summarizeTeamResults(state.teamResults), [state.teamResults])
@@ -104,11 +106,16 @@ export function Members() {
         <div className="spacer" />
         <input
           className="input search"
+          style={{ width: 170 }}
           type="search"
           placeholder="Suchen"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
+        <button className="btn" onClick={() => setMailing(true)} title="E-Mail-Adressen einer Gruppe zusammenstellen">
+          <Icon name="mail" size={14} />
+          Verteiler
+        </button>
         <button className="btn primary" onClick={() => openMember(emptyMember())}>
           <Icon name="plus" size={14} />
           Neues Mitglied
@@ -185,6 +192,7 @@ export function Members() {
           </table>
         )}
       </div>
+      {mailing && <MailListDialog current={rows.map((r) => r.m)} onClose={() => setMailing(false)} />}
     </>
   )
 }

@@ -76,6 +76,11 @@ export function OnlineResultsDialog({ onClose }: { onClose: () => void }) {
     setSelected(next)
   }
 
+  // Vorhandene Ergebnisse ohne Spieltag bekommen das Datum aus dem Spielbericht
+  const dates = rows
+    .filter((r) => r.status === 'vorhanden' && r.vorhanden && !r.vorhanden.datum && r.result.datum)
+    .map((r) => ({ id: r.vorhanden!.id, datum: r.result.datum! }))
+
   const apply = async () => {
     const chosen = open.filter((r) => selected.has(r.key))
     setBusy(true)
@@ -83,10 +88,18 @@ export function OnlineResultsDialog({ onClose }: { onClose: () => void }) {
       setState(
         await window.api.applyOnlineResults({
           add: chosen.filter((r) => r.status === 'neu').map((r) => r.result),
-          replace: chosen.filter((r) => r.status === 'abweichend').map((r) => ({ ...r.result, id: r.vorhanden!.id }))
+          replace: chosen.filter((r) => r.status === 'abweichend').map((r) => ({ ...r.result, id: r.vorhanden!.id })),
+          dates
         })
       )
-      toast(`${chosen.length.toLocaleString('de-DE')} Einzelergebnisse übernommen.`)
+      toast(
+        [
+          chosen.length ? `${chosen.length.toLocaleString('de-DE')} Einzelergebnisse übernommen` : '',
+          dates.length ? `bei ${dates.length} Ergebnissen den Spieltag ergänzt` : ''
+        ]
+          .filter(Boolean)
+          .join(', ') + '.'
+      )
       onClose()
     } catch (e) {
       toast(`Die Übernahme ist fehlgeschlagen: ${e instanceof Error ? e.message : e}`, 'error')
@@ -110,7 +123,7 @@ export function OnlineResultsDialog({ onClose }: { onClose: () => void }) {
           <button className="btn" onClick={onClose}>
             Abbrechen
           </button>
-          <button className="btn primary" disabled={busy || chosen === 0} onClick={apply}>
+          <button className="btn primary" disabled={busy || (chosen === 0 && dates.length === 0)} onClick={apply}>
             Übernehmen
           </button>
         </>
@@ -183,7 +196,8 @@ export function OnlineResultsDialog({ onClose }: { onClose: () => void }) {
           <div className="note" style={{ marginBottom: 12 }}>
             {meetings.length} Mannschaftskämpfe gelesen: <b>{count('neu')} neu</b>, {count('abweichend')} abweichend,{' '}
             {count('vorhanden')} schon in der App.
-            {kampflos > 0 && ` ${kampflos} kampflose Partien werden nicht übernommen.`} Nichts wird gespeichert, bevor du
+            {kampflos > 0 && ` ${kampflos} kampflose Partien werden nicht übernommen.`}
+            {dates.length > 0 && ` Bei ${dates.length} vorhandenen Ergebnissen wird der Spieltag ergänzt.`} Nichts wird gespeichert, bevor du
             auf „Übernehmen“ klickst.
           </div>
           {visible.length === 0 && <div className="muted">Alle Ergebnisse dieser Saison sind schon in der App.</div>}

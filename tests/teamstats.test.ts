@@ -148,3 +148,27 @@ describe('Spielzeiten und Einsätze', () => {
     expect(dist.spieler[0].mannschaften.get('2')).toBe(1)
   })
 })
+
+describe('Rekorde', () => {
+  it('ermittelt Bestwerte und Serien aus Partien mit Spieltag', async () => {
+    const { records } = await import('../src/shared/teamstats')
+    const results = [
+      result({ jahr: 2024, datum: '2024-09-01', punkte: 1 }),
+      result({ jahr: 2024, datum: '2024-10-01', punkte: 1 }),
+      result({ jahr: 2024, datum: '2024-11-01', punkte: 0.5 }),
+      result({ jahr: 2024, datum: '2024-12-01', punkte: 0 }),
+      result({ jahr: 2024, datum: '2025-01-01', punkte: 1 }),
+      // ohne Spieltag: zählt für Einsätze, nicht für Serien
+      result({ jahr: 2010, punkte: 1 }),
+      result({ spieler: 'Neu, Nora', jahr: 2024, datum: '2024-09-01', punkte: 0 })
+    ]
+    const lists = new Map(records(results).map((l) => [l.titel, l]))
+    expect(lists.get('Meiste Einsätze')!.eintraege[0]).toMatchObject({ spieler: 'Muster, Max', wert: 6, text: '6 Spiele', detail: '2010–2024' })
+    expect(lists.get('Längste Siegesserie')!.eintraege).toEqual([
+      { spieler: 'Muster, Max', wert: 2, text: '2 Siege', detail: '01.09.2024 bis 01.10.2024' }
+    ])
+    expect(lists.get('Längste Serie ohne Niederlage')!.eintraege[0]).toMatchObject({ wert: 3, detail: '01.09.2024 bis 01.11.2024' })
+    expect(lists.get('Längste Siegesserie')!.hinweis).toBe('Aus 6 Partien mit bekanntem Spieltag.')
+    expect(lists.get('Meiste Punkte in einer Saison')!.eintraege[0]).toMatchObject({ text: '3,5 aus 5', detail: '2024/25' })
+  })
+})

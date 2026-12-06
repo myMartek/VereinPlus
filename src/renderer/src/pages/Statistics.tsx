@@ -5,6 +5,7 @@ import {
   latestSeason,
   playerKey,
   playerTable,
+  records,
   seasonLabel,
   seasonMatrix,
   tally,
@@ -19,7 +20,7 @@ import { Segmented, StatusBadge, Toolbar, fmt, useApp } from '../ui'
 const PAGE_SIZE = 300
 const TEAM_COLORS = ['var(--accent)', 'var(--green)', 'var(--orange)', 'var(--text-3)']
 
-type View = 'saison' | 'ewig' | 'mannschaften' | 'spielzeiten' | 'einsaetze'
+type View = 'saison' | 'ewig' | 'mannschaften' | 'spielzeiten' | 'einsaetze' | 'rekorde'
 type Metric = 'leistung' | 'gegnerDwz' | 'score'
 type SortKey =
   | 'spieler'
@@ -228,6 +229,7 @@ export function Statistics() {
   const seasons = useMemo(() => teamSeasons(state.teamResults), [state.teamResults])
   const matrix = useMemo(() => seasonMatrix(state.teamResults), [state.teamResults])
   const dist = useMemo(() => distribution(state.teamResults), [state.teamResults])
+  const recordLists = useMemo(() => records(state.teamResults), [state.teamResults])
 
   const chart = useMemo(() => {
     const chartYears = [...new Set(seasons.map((s) => s.jahr).filter((y): y is number => y !== null))].sort()
@@ -250,7 +252,7 @@ export function Statistics() {
   const matrixRows = matrix.spieler.filter((p) => keep(p.key, p.spieler, p.spiele, true))
   const matrixMax = Math.max(1, ...matrix.spieler.flatMap((p) => [...p.jahre.values()].map((c) => c.spiele)))
   const distRows = dist.spieler.filter((p) => keep(p.key, p.spieler, p.spiele, true))
-  const playerView = view !== 'mannschaften'
+  const playerView = view !== 'mannschaften' && view !== 'rekorde'
   const empty = state.teamResults.length === 0
 
   return (
@@ -264,13 +266,14 @@ export function Statistics() {
             { value: 'ewig', label: 'Ewige Rangliste' },
             { value: 'mannschaften', label: 'Mannschaften' },
             { value: 'spielzeiten', label: 'Spielzeiten' },
-            { value: 'einsaetze', label: 'Einsätze' }
+            { value: 'einsaetze', label: 'Einsätze' },
+            { value: 'rekorde', label: 'Rekorde' }
           ]}
         />
         <div className="spacer" />
         {!empty && <span className="muted">{state.teamResults.length.toLocaleString('de-DE')} Partien ausgewertet</span>}
       </Toolbar>
-      {!empty && (
+      {!empty && view !== 'rekorde' && (
         <div className="subbar">
           {view === 'saison' && (
             <select className="select" style={{ width: 190 }} value={year} onChange={(e) => setYear(e.target.value)}>
@@ -323,7 +326,7 @@ export function Statistics() {
           )}
         </div>
       )}
-      <div className={'content' + (view === 'mannschaften' || empty ? '' : ' flush')}>
+      <div className={'content' + (view === 'mannschaften' || view === 'rekorde' || empty ? '' : ' flush')}>
         {empty ? (
           <div className="empty">
             <h2>Noch keine Mannschaftskämpfe</h2>
@@ -390,6 +393,39 @@ export function Statistics() {
                 </tbody>
               </table>
             </div>
+          </div>
+        ) : view === 'rekorde' ? (
+          <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(440px, 1fr))' }}>
+            {recordLists.map((list) => (
+              <div className="card" key={list.titel}>
+                <h2>{list.titel}</h2>
+                {list.eintraege.length === 0 ? (
+                  <div className="faint">Noch kein Eintrag</div>
+                ) : (
+                  <div className="rows">
+                    {list.eintraege.map((e, i) => (
+                      <div className="row" key={e.spieler + e.detail}>
+                        <span className="muted" style={{ width: 18, textAlign: 'right' }}>
+                          {i + 1}
+                        </span>
+                        <button className="link grow" style={{ textAlign: 'left' }} onClick={() => openPlayer(e.spieler)}>
+                          {e.spieler}
+                        </button>
+                        <span className="muted nowrap">{e.detail}</span>
+                        <span className="nowrap" style={{ minWidth: 96, textAlign: 'right', fontWeight: 550 }}>
+                          {e.text}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {list.hinweis && (
+                  <div className="faint" style={{ marginTop: 8 }}>
+                    {list.hinweis}
+                  </div>
+                )}
+              </div>
+            ))}
           </div>
         ) : view === 'spielzeiten' ? (
           <div className="matrix-wrap">
