@@ -6,6 +6,19 @@ export function isMember(m: Member): boolean {
   return m.status === 'aktiv' || m.status === 'passiv'
 }
 
+// Auch Schreibweisen aus importierten Listen
+const GENDER: Record<string, string> = {
+  maennlich: 'männlich', männlich: 'männlich', m: 'männlich', mann: 'männlich', herr: 'männlich',
+  weiblich: 'weiblich', w: 'weiblich', f: 'weiblich', frau: 'weiblich',
+  divers: 'divers', d: 'divers'
+}
+
+/** Geschlecht zur Anzeige; ohne Eintrag „ohne Angabe“, damit Summen zur Mitgliederzahl passen */
+export function genderLabel(m: Member): string {
+  const raw = m.geschlecht.trim()
+  return raw ? (GENDER[raw.toLowerCase()] ?? raw) : 'ohne Angabe'
+}
+
 /** Alter in vollen Jahren; für abgemeldete Mitglieder wird kein Alter geführt. */
 export function ageOf(m: Member, today: string): number | null {
   if (!m.geburtsdatum || m.status === 'abgemeldet') return null
@@ -158,22 +171,12 @@ export function computeStats(members: Member[], today: string): ClubStats {
     }
     return [...map].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count)
   }
-  // Auch Schreibweisen aus importierten Listen; ohne Eintrag zählt als „ohne Angabe“, damit die Summe stimmt
-  const GENDER: Record<string, string> = {
-    maennlich: 'männlich', männlich: 'männlich', m: 'männlich', mann: 'männlich', herr: 'männlich',
-    weiblich: 'weiblich', w: 'weiblich', f: 'weiblich', frau: 'weiblich',
-    divers: 'divers', d: 'divers'
-  }
-  const gender = (m: Member): string => {
-    const raw = m.geschlecht.trim()
-    return raw ? (GENDER[raw.toLowerCase()] ?? raw) : 'ohne Angabe'
-  }
   const rated = current.filter((m) => m.dwz !== null).sort((a, b) => b.dwz! - a.dwz!)
 
   return {
     bestand,
     orte: countBy((m) => m.ort.trim()),
-    geschlecht: countBy(gender),
+    geschlecht: countBy(genderLabel),
     dwzSchnitt: avg(rated.map((m) => m.dwz!)),
     dwzAnzahl: rated.length,
     dwzBeste: rated.slice(0, 8),

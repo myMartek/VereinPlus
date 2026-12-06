@@ -2395,3 +2395,100 @@ tr.off td {
 .table.matches tbody tr:last-child td {
   border-bottom: none;
 }
+
+/* ───────── Filter der Mitgliederliste ───────── */
+
+.subbar.facets {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.facet {
+  position: relative;
+}
+
+.btn.facet-btn {
+  padding: 0 9px;
+}
+
+.facet-btn b {
+  font-weight: 600;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.facet-btn.active {
+  border-color: var(--accent);
+  background: var(--blue-bg);
+  color: var(--accent);
+}
+
+.facet-caret {
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1;
+}
+
+.facet-btn.active .facet-caret {
+  color: inherit;
+}
+
+.facet-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  min-width: 210px;
+  max-height: 340px;
+  overflow-y: auto;
+  padding: 5px;
+  border-radius: var(--radius);
+  background: var(--bg);
+  box-shadow: var(--shadow);
+}
+
+.facet-menu label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: var(--radius-s);
+  white-space: nowrap;
+}
+
+.facet-menu label:hover {
+  background: var(--bg-hover);
+}
+
+.facet-menu label.none {
+  color: var(--text-3);
+}
+
+.facet-menu .count {
+  margin-left: auto;
+  padding-left: 14px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.facet-empty,
+.facet-clear {
+  display: block;
+  padding: 6px 8px;
+}
+
+.facet-clear {
+  margin-top: 4px;
+  border-top: 1px solid var(--border);
+  width: 100%;
+  text-align: left;
+}
+
+.table tr.group-head td {
+  padding-top: 9px;
+  padding-bottom: 9px;
+  background: var(--bg-soft);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}

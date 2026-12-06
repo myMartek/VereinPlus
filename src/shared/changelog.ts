@@ -12,6 +12,17 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.9.0',
+    datum: '2026-12-06',
+    titel: 'Mitgliederliste filtern und gruppieren',
+    aenderungen: [
+      'Mitglieder: Filter nach Geschlecht, Alter, Funktion, Ort, Spielstärke, Vereinszugehörigkeit, Mannschaft und Kontaktdaten',
+      'Je Filter lassen sich mehrere Werte ankreuzen; die Zahl dahinter zeigt, wie viele Mitglieder übrig bleiben',
+      'Die Liste lässt sich nach jeder dieser Eigenschaften in Gruppen mit Überschrift und Anzahl teilen',
+      'Der Verteiler nimmt die gefilterte Liste als „Aktuelle Auswahl“'
+    ]
+  },
+  {
     version: '1.8.2',
     datum: '2026-12-06',
     titel: 'Fehlende Leistung erklärt, Geschlecht zählt alle Mitglieder',
