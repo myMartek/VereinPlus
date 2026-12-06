@@ -1,8 +1,8 @@
 import { useMemo } from 'react'
 import { displayName } from '../../shared/fields'
-import { playerKey, playerStats, seasonLabel, type Tally } from '../../shared/teamstats'
+import { partien, playerKey, playerStats, ratingRule, seasonLabel, type Tally } from '../../shared/teamstats'
 import { LineChart } from './charts'
-import { Modal, StatusBadge, dwzText, fmt, useApp } from './ui'
+import { Leistung, Modal, StatusBadge, dwzText, fmt, useApp } from './ui'
 
 export function percent(score: number | null): string {
   return score === null ? '–' : `${fmt(score * 100)} %`
@@ -18,7 +18,9 @@ function Cells({ t }: { t: Tally }) {
       <td className="num">{fmt(t.punkte, 1)}</td>
       <td className="num">{percent(t.score)}</td>
       <td className="num muted">{t.gegnerDwz === null ? '' : fmt(t.gegnerDwz)}</td>
-      <td className="num">{t.leistung === null ? '' : fmt(t.leistung)}</td>
+      <td className="num">
+        <Leistung t={t} />
+      </td>
     </>
   )
 }
@@ -40,7 +42,8 @@ export function PlayerStatsDialog({ name, onClose }: { name: string; onClose: ()
   const { state, openMember } = useApp()
   const key = playerKey(name)
   const results = useMemo(() => state.teamResults.filter((r) => playerKey(r.spieler) === key), [state.teamResults, key])
-  const stats = useMemo(() => playerStats(results), [results])
+  const rule = ratingRule(state.settings)
+  const stats = useMemo(() => playerStats(results, rule.ab), [results, rule.ab])
   const member = state.members.find((m) => playerKey(displayName(m)) === key)
   const g = stats.gesamt
   const years = stats.jahre.filter((j) => j.jahr !== null)
@@ -104,7 +107,9 @@ export function PlayerStatsDialog({ name, onClose }: { name: string; onClose: ()
             </div>
             <div className="card">
               <div className="tile-label">Leistung</div>
-              <div className="tile-value">{g.leistung === null ? '–' : fmt(g.leistung)}</div>
+              <div className="tile-value">
+                <Leistung t={g} />
+              </div>
               <div className="tile-sub">Ø Gegner-DWZ {g.gegnerDwz === null ? '–' : fmt(g.gegnerDwz)}</div>
             </div>
           </div>
@@ -176,7 +181,9 @@ export function PlayerStatsDialog({ name, onClose }: { name: string; onClose: ()
                       <td className="num">{b.spiele}</td>
                       <td className="num">{fmt(b.punkte, 1)}</td>
                       <td className="num">{percent(b.score)}</td>
-                      <td className="num">{b.leistung === null ? '' : fmt(b.leistung)}</td>
+                      <td className="num">
+                        <Leistung t={b} />
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -201,7 +208,9 @@ export function PlayerStatsDialog({ name, onClose }: { name: string; onClose: ()
                       <td className="num">{t.spiele}</td>
                       <td className="num">{fmt(t.punkte, 1)}</td>
                       <td className="num">{percent(t.score)}</td>
-                      <td className="num">{t.leistung === null ? '' : fmt(t.leistung)}</td>
+                      <td className="num">
+                        <Leistung t={t} />
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -210,7 +219,9 @@ export function PlayerStatsDialog({ name, onClose }: { name: string; onClose: ()
           </div>
           <div className="faint" style={{ marginTop: 10, lineHeight: 1.4 }}>
             Leistung: Durchschnitt der Gegner-DWZ plus Zuschlag nach Erfolgsquote (FIDE-Tabelle), nur aus Partien mit
-            bekannter Gegner-DWZ und ab drei solchen Partien.
+            bekannter Gegner-DWZ und ab {partien(rule.ab)} dieser Art
+            {rule.grauUnter > rule.ab ? `; grau mit weniger als ${partien(rule.grauUnter)}` : ''}. Die Schwellen stehen in den
+            Einstellungen.
           </div>
         </>
       )}

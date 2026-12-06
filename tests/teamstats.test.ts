@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyLineup, lineup, matchGroups, newResults, normalizeTeam, playerStats, playerTable, tally, teamSeasons } from '../src/shared/teamstats'
+import { applyLineup, lineup, matchGroups, newResults, normalizeTeam, playerStats, playerTable, ratingRanges, ratingRule, ratingState, tally, teamSeasons } from '../src/shared/teamstats'
 import { emptyMember, type Member, type TeamResult } from '../src/shared/types'
 import { compareVersions, pickAsset } from '../src/shared/update'
 
@@ -9,6 +9,23 @@ function result(patch: Partial<TeamResult>): TeamResult {
 }
 
 describe('Mannschaftsstatistik', () => {
+  it('rechnet und graut die Leistung nach zwei einstellbaren Schwellen', () => {
+    const rule = ratingRule({ leistungAb: 2, leistungGrauUnter: 5 })
+    expect([0, 1, 2, 4, 5, 9].map((n) => ratingState(n, rule))).toEqual(['keine', 'keine', 'grau', 'grau', 'normal', 'normal'])
+    expect(ratingRanges(rule)).toEqual(['0 bis 1 Partien: keine Leistung', '2 bis 4 Partien: grau', 'ab 5 Partien: normal'])
+    // Vorgabe und unbrauchbare Werte: beides drei, nichts grau
+    expect(ratingRule({})).toEqual({ ab: 3, grauUnter: 3 })
+    expect(ratingRule({ leistungAb: 0, leistungGrauUnter: 'x' })).toEqual({ ab: 3, grauUnter: 3 })
+    expect(ratingRanges(ratingRule({}))).toEqual(['0 bis 2 Partien: keine Leistung', 'ab 3 Partien: normal'])
+    expect(ratingRanges({ ab: 1, grauUnter: 2 })).toEqual(['0 Partien: keine Leistung', '1 Partie: grau', 'ab 2 Partien: normal'])
+    // die Berechnung folgt der ersten Schwelle
+    const two = [result({}), result({ punkte: 0 })]
+    expect(tally(two).leistung).toBeNull()
+    expect(tally(two, 2).leistung).not.toBeNull()
+    expect(tally(two, 2).gewertet).toBe(2)
+    expect(playerTable(two, 2)[0].leistung).not.toBeNull()
+  })
+
   it('zählt Ergebnisse und berechnet die Leistung aus der Gegner-DWZ', () => {
     const t = tally([
       result({ punkte: 1, gegnerDwz: 1500 }),

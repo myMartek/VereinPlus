@@ -167,6 +167,10 @@ export interface Settings {
   urkunde: { ort: string; name1: string; rolle1: string; name2: string; rolle2: string }
   /** Spieler der Verbandsliste, die nicht mehr vorgeschlagen werden sollen */
   ignorierteVorschlaege: string[]
+  /** Leistungszahl: berechnet ab so vielen Partien mit bekannter Gegner-DWZ */
+  leistungAb: number
+  /** Leistungszahl: mit weniger Partien steht sie ausgegraut */
+  leistungGrauUnter: number
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -191,7 +195,9 @@ export const DEFAULT_SETTINGS: Settings = {
   ],
   autoUpdate: true,
   urkunde: { ort: '', name1: '', rolle1: '', name2: '', rolle2: '' },
-  ignorierteVorschlaege: []
+  ignorierteVorschlaege: [],
+  leistungAb: 3,
+  leistungGrauUnter: 3
 }
 
 /** Spieler aus der DWZ-Liste des Schachbunds */

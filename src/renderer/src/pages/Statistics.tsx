@@ -5,7 +5,9 @@ import {
   latestSeason,
   playerKey,
   playerTable,
-  MIN_GAMES_FOR_RATING,
+  partien,
+  ratingRule,
+  ratingState,
   records,
   seasonLabel,
   seasonMatrix,
@@ -17,7 +19,7 @@ import type { Member, TeamResult } from '../../../shared/types'
 import { LineChart } from '../charts'
 import { onlineSource } from '../OnlineResults'
 import { percent } from '../PlayerStats'
-import { Icon, Segmented, StatusBadge, Toolbar, fmt, useApp } from '../ui'
+import { Icon, Leistung, Segmented, StatusBadge, Toolbar, fmt, useApp } from '../ui'
 
 const PAGE_SIZE = 300
 const TEAM_COLORS = ['var(--accent)', 'var(--green)', 'var(--orange)', 'var(--text-3)']
@@ -69,7 +71,8 @@ function Ranking({
   /** Ligavergleich: Spieler aller Vereine, die eigenen hervorgehoben */
   league?: boolean
 }) {
-  const { openPlayer } = useApp()
+  const { openPlayer, state } = useApp()
+  const rule = ratingRule(state.settings)
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: defaultSort, dir: -1 })
   const [limit, setLimit] = useState(PAGE_SIZE)
   const list = useMemo(
@@ -98,10 +101,9 @@ function Ranking({
   )
 
   const unrated = rows.filter((r) => r.leistung === null).length
-  const noRating = (r: RankRow) =>
-    r.gewertet === 0
-      ? 'Keine Partie mit bekannter Gegner-DWZ'
-      : `Erst ${r.gewertet} von ${MIN_GAMES_FOR_RATING} nötigen Partien mit bekannter Gegner-DWZ`
+  const weak = rows.filter((r) => r.leistung !== null && ratingState(r.gewertet, rule) === 'grau').length
+  /** Abgeleitete Werte einer grauen Leistung treten ebenfalls zurück */
+  const dim = (r: RankRow) => (r.leistung !== null && ratingState(r.gewertet, rule) === 'grau' ? 0.45 : undefined)
 
   const signed = (v: number | null) =>
     v === null ? '' : Math.round(v) === 0 ? '±0' : `${v > 0 ? '+' : '−'}${fmt(Math.abs(v))}`
@@ -128,7 +130,7 @@ function Ranking({
             {th(
               'leistung',
               'Leistung',
-              `Gegnerschnitt plus Zuschlag nach Erfolgsquote, ab ${MIN_GAMES_FOR_RATING} Partien mit bekannter Gegner-DWZ`
+              `Gegnerschnitt plus Zuschlag nach Erfolgsquote, ab ${partien(rule.ab)} mit bekannter Gegner-DWZ`
             )}
             {career
               ? th('trend', '+/− Saison', `Veränderung der Leistung durch die Saison ${seasonLabel(saison)}`)
@@ -170,15 +172,9 @@ function Ranking({
               <td className="num">{percent(r.score)}</td>
               <td className="num muted">{r.gegnerDwz === null ? '' : fmt(r.gegnerDwz)}</td>
               <td className="num">
-                {r.leistung === null ? (
-                  <span className="faint" title={noRating(r)}>
-                    –
-                  </span>
-                ) : (
-                  fmt(r.leistung)
-                )}
+                <Leistung t={r} />
               </td>
-              <td className="num" style={{ color: color(career ? r.trend : r.tendenz) }}>
+              <td className="num" style={{ color: color(career ? r.trend : r.tendenz), opacity: dim(r) }}>
                 {signed(career ? r.trend : r.tendenz)}
               </td>
               {career && (
@@ -190,10 +186,12 @@ function Ranking({
           ))}
         </tbody>
       </table>
-      {unrated > 0 && (
+      {(unrated > 0 || weak > 0) && (
         <div className="faint" style={{ padding: '10px 16px', lineHeight: 1.4 }}>
-          Leistung erscheint ab {MIN_GAMES_FOR_RATING} Partien mit bekannter Gegner-DWZ. Bei {unrated} von {rows.length} Spielern
-          reicht es dafür noch nicht; sie stehen mit „–“ in der Spalte.
+          Leistung erscheint ab {partien(rule.ab)} mit bekannter Gegner-DWZ.
+          {unrated > 0 && ` Bei ${unrated} von ${rows.length} Spielern reicht es dafür noch nicht; sie stehen mit „–“ in der Spalte.`}
+          {weak > 0 && ` Grau steht sie bei ${weak} Spielern mit weniger als ${partien(rule.grauUnter)}.`} Die Schwellen
+          stehen in den Einstellungen.
         </div>
       )}
       {list.length > limit && (
@@ -215,6 +213,7 @@ function heat(value: number, max: number): string | undefined {
 
 export function Statistics() {
   const { state, setState, navigate, openPlayer, toast } = useApp()
+  const rule = ratingRule(state.settings)
   const [view, setView] = useState<View>('saison')
   const [leagueMode, setLeagueMode] = useState(false)
   const [leagueKey, setLeagueKey] = useState('')
@@ -274,7 +273,7 @@ export function Statistics() {
       const member = memberByKey.get(r.key) ?? null
       const dwz = member?.dwz ?? null
       const current = r.results.filter((x: TeamResult) => x.jahr === latest)
-      const before = career && current.length ? tally(r.results.filter((x) => x.jahr !== latest)) : null
+      const before = career && current.length ? tally(r.results.filter((x) => x.jahr !== latest), rule.ab) : null
       return {
         ...r,
         member,
@@ -288,14 +287,14 @@ export function Statistics() {
 
   const seasonRows = useMemo(
     () =>
-      enrich(playerTable(state.teamResults.filter((r) => r.jahr === season)), false).filter((r) =>
+      enrich(playerTable(state.teamResults.filter((r) => r.jahr === season), rule.ab), false).filter((r) =>
         keep(r.key, r.spieler, r.spiele, false)
       ),
-    [state.teamResults, season, q, onlyMembers, memberByKey]
+    [state.teamResults, season, q, onlyMembers, memberByKey, rule.ab]
   )
   const allRows = useMemo(
-    () => enrich(playerTable(state.teamResults), true).filter((r) => keep(r.key, r.spieler, r.spiele, true)),
-    [state.teamResults, q, minGames, onlyMembers, memberByKey, latest]
+    () => enrich(playerTable(state.teamResults, rule.ab), true).filter((r) => keep(r.key, r.spieler, r.spiele, true)),
+    [state.teamResults, q, minGames, onlyMembers, memberByKey, latest, rule.ab]
   )
   // Ligavergleich: alle Spieler der gewählten Liga aus den Spielberichten des Verbands
   const ligen = state.schedule?.ligen ?? []
@@ -316,7 +315,7 @@ export function Statistics() {
     }
     return [...byPlayer]
       .map(([key, e]) => {
-        const t = tally(e.list)
+        const t = tally(e.list, rule.ab)
         return {
           key,
           spieler: e.list[0].spieler,
@@ -333,12 +332,12 @@ export function Statistics() {
         }
       })
       .filter((r) => !q || normalize(`${r.spieler} ${r.team}`).includes(q))
-  }, [state.leagueGames, league, q])
+  }, [state.leagueGames, league, q, rule.ab])
 
-  const seasons = useMemo(() => teamSeasons(state.teamResults), [state.teamResults])
+  const seasons = useMemo(() => teamSeasons(state.teamResults, rule.ab), [state.teamResults, rule.ab])
   const matrix = useMemo(() => seasonMatrix(state.teamResults), [state.teamResults])
   const dist = useMemo(() => distribution(state.teamResults), [state.teamResults])
-  const recordLists = useMemo(() => records(state.teamResults), [state.teamResults])
+  const recordLists = useMemo(() => records(state.teamResults, 5, rule.ab), [state.teamResults, rule.ab])
 
   const chart = useMemo(() => {
     const chartYears = [...new Set(seasons.map((s) => s.jahr).filter((y): y is number => y !== null))].sort()
@@ -556,7 +555,9 @@ export function Statistics() {
                       </td>
                       <td className="num">{percent(s.score)}</td>
                       <td className="num muted">{s.gegnerDwz === null ? '' : fmt(s.gegnerDwz)}</td>
-                      <td className="num">{s.leistung === null ? '' : fmt(s.leistung)}</td>
+                      <td className="num">
+                        <Leistung t={s} />
+                      </td>
                     </tr>
                   ))}
                 </tbody>

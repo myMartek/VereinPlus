@@ -1,11 +1,36 @@
 import { useEffect, useState } from 'react'
 import { formatDate } from '../../../shared/dates'
 import { mergeFunktionen, normalize, splitFunktionen } from '../../../shared/fields'
+import { ratingRanges, ratingRule } from '../../../shared/teamstats'
 import type { Club, DataDirCheck, DwzSchedule, Settings } from '../../../shared/types'
 import { ChangelogDialog } from '../Changelog'
 import { Modal, Toolbar, useApp } from '../ui'
 
 const REPO_URL = 'https://github.com/myMartek/schachverein-mitgliederverwaltung'
+
+/** Zahlenfeld für eine Anzahl von 1 bis 99; gespeichert wird, sobald eine gültige Zahl dasteht */
+function Count({ value, onSave, label }: { value: number; onSave: (n: number) => void; label: string }) {
+  const [text, setText] = useState(String(value))
+  useEffect(() => setText(String(value)), [value])
+  const change = (raw: string) => {
+    setText(raw)
+    const n = Number(raw)
+    if (raw.trim() && Number.isInteger(n) && n >= 1 && n <= 99 && n !== value) onSave(n)
+  }
+  return (
+    <input
+      className="input"
+      type="number"
+      min={1}
+      max={99}
+      style={{ width: 70 }}
+      aria-label={label}
+      value={text}
+      onChange={(e) => change(e.target.value)}
+      onBlur={() => setText(String(value))}
+    />
+  )
+}
 
 export function SettingsPage() {
   const { state, setState, toast, update, updateProgress, checkUpdate, installUpdate } = useApp()
@@ -19,6 +44,8 @@ export function SettingsPage() {
   const [pending, setPending] = useState<DataDirCheck | null>(null)
 
   useEffect(() => setDraft(settings), [settings])
+
+  const rule = ratingRule(draft)
 
   const save = async (patch: Partial<Settings>) => {
     setDraft((d) => ({ ...d, ...patch }))
@@ -271,6 +298,33 @@ export function SettingsPage() {
                   ? `${new Date(state.dwz.abgerufen).toLocaleString('de-DE')} · Stand der Liste ${formatDate(state.dwz.stand) || 'unbekannt'}`
                   : 'Noch nicht abgerufen'}
               </div>
+            </div>
+          </div>
+
+          <div className="card">
+            <h2>Leistungszahl</h2>
+            <div className="setting">
+              <div className="setting-label">
+                Berechnet ab
+                <small>So viele Partien mit bekannter Gegner-DWZ braucht ein Spieler, damit eine Leistung erscheint.</small>
+              </div>
+              <div className="inline">
+                <Count value={rule.ab} onSave={(n) => save({ leistungAb: n })} label="Berechnet ab" />
+                <span className="muted">Partien</span>
+              </div>
+            </div>
+            <div className="setting">
+              <div className="setting-label">
+                Ausgegraut unter
+                <small>Mit weniger Partien steht die Leistung grau, als Zeichen für eine unsichere Zahl.</small>
+              </div>
+              <div className="inline">
+                <Count value={rule.grauUnter} onSave={(n) => save({ leistungGrauUnter: n })} label="Ausgegraut unter" />
+                <span className="muted">Partien</span>
+              </div>
+            </div>
+            <div className="muted" style={{ marginTop: 10 }}>
+              {ratingRanges(rule).join(' · ')}
             </div>
           </div>
 

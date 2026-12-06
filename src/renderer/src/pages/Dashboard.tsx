@@ -1,10 +1,10 @@
 import { useMemo } from 'react'
 import { formatDate, fullYears, yearOf } from '../../../shared/dates'
 import { computeStats, type Jubilee } from '../../../shared/stats'
-import { currentLineup, latestSeason, playerTable, seasonLabel, teamSeasons } from '../../../shared/teamstats'
+import { ratingRule, currentLineup, latestSeason, playerTable, seasonLabel, teamSeasons } from '../../../shared/teamstats'
 import { LineChart } from '../charts'
 import { percent } from '../PlayerStats'
-import { Toolbar, dwzText, fmt, useApp } from '../ui'
+import { Leistung, Toolbar, dwzText, fmt, useApp } from '../ui'
 
 const MONTHS = [
   'Januar',
@@ -76,8 +76,9 @@ export function Dashboard() {
   const aufstellung = useMemo(() => currentLineup(state.members, state.teamResults), [state.members, state.teamResults])
   const teams = aufstellung.teams
   const seasonResults = useMemo(() => state.teamResults.filter((r) => r.jahr === season), [state.teamResults, season])
-  const seasonTeams = useMemo(() => teamSeasons(seasonResults), [seasonResults])
-  const topScorers = useMemo(() => playerTable(seasonResults).slice(0, 5), [seasonResults])
+  const leistungAb = ratingRule(state.settings).ab
+  const seasonTeams = useMemo(() => teamSeasons(seasonResults, leistungAb), [seasonResults, leistungAb])
+  const topScorers = useMemo(() => playerTable(seasonResults, leistungAb).slice(0, 5), [seasonResults, leistungAb])
   const year = yearOf(today)!
   const month = MONTHS[Number(today.slice(5, 7)) - 1]
 
@@ -294,7 +295,7 @@ export function Dashboard() {
                         {fmt(t.punkte, 1)} aus {t.spiele} · {percent(t.score)}
                       </span>
                       <span style={{ minWidth: 50, textAlign: 'right' }}>
-                        {t.leistung === null ? '' : fmt(t.leistung)}
+                        <Leistung t={t} />
                       </span>
                     </div>
                   ))}
@@ -307,7 +308,7 @@ export function Dashboard() {
                         {fmt(p.punkte, 1)} aus {p.spiele}
                       </span>
                       <span style={{ minWidth: 50, textAlign: 'right' }}>
-                        {p.leistung === null ? '' : fmt(p.leistung)}
+                        <Leistung t={p} />
                       </span>
                     </div>
                   ))}

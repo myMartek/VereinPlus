@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, type ReactNode } from 'react'
+import { partien, ratingRule, ratingState } from '../../shared/teamstats'
 import type { AppState, Member, Status, UpdateInfo } from '../../shared/types'
 
 export type Page =
@@ -159,4 +160,35 @@ export function fmt(n: number | null | undefined, digits = 0): string {
 export function dwzText(m: { dwz: number | null; dwzIndex: number | null }): string {
   if (m.dwz === null) return ''
   return m.dwzIndex === null ? String(m.dwz) : `${m.dwz}\u00a0–\u00a0${m.dwzIndex}`
+}
+
+/** Leistungszahl nach den Schwellen aus den Einstellungen: Strich, ausgegraut oder normal */
+export function Leistung({ t }: { t: { leistung: number | null; gewertet: number } }) {
+  const { state } = useApp()
+  const rule = ratingRule(state.settings)
+  if (t.leistung === null) {
+    return (
+      <span
+        className="faint"
+        title={
+          t.gewertet === 0
+            ? 'Keine Partie mit bekannter Gegner-DWZ'
+            : `Erst ${t.gewertet} von ${rule.ab} nötigen Partien mit bekannter Gegner-DWZ`
+        }
+      >
+        –
+      </span>
+    )
+  }
+  if (ratingState(t.gewertet, rule) === 'grau') {
+    return (
+      <span
+        className="rating-weak"
+        title={`Nur ${partien(t.gewertet)} mit bekannter Gegner-DWZ; unter ${rule.grauUnter} steht die Leistung grau`}
+      >
+        {fmt(t.leistung)}
+      </span>
+    )
+  }
+  return <>{fmt(t.leistung)}</>
 }

@@ -2492,3 +2492,8 @@ tr.off td {
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
 }
+
+/* Leistungszahl aus wenigen Partien */
+.rating-weak {
+  color: var(--text-3);
+}

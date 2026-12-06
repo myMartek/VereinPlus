@@ -39,10 +39,46 @@ export interface Tally {
   spielzeiten: number
 }
 
-/** Mindestens so viele gewertete Partien, bevor eine Leistungszahl gezeigt wird */
+/** Vorgabe: mindestens so viele gewertete Partien, bevor eine Leistungszahl gezeigt wird */
 export const MIN_GAMES_FOR_RATING = 3
 
-export function tally(results: TeamResult[]): Tally {
+/** Zwei Schwellen für die Leistungszahl, gezählt in Partien mit bekannter Gegner-DWZ */
+export interface RatingRule {
+  /** Berechnet ab so vielen Partien */
+  ab: number
+  /** Mit weniger Partien steht die Zahl ausgegraut */
+  grauUnter: number
+}
+
+const count = (value: unknown): number => {
+  const n = Math.round(Number(value))
+  return isFinite(n) && n >= 1 ? Math.min(n, 99) : MIN_GAMES_FOR_RATING
+}
+
+export function ratingRule(settings: { leistungAb?: unknown; leistungGrauUnter?: unknown }): RatingRule {
+  return { ab: count(settings.leistungAb), grauUnter: count(settings.leistungGrauUnter) }
+}
+
+export type RatingState = 'keine' | 'grau' | 'normal'
+
+export function ratingState(gewertet: number, rule: RatingRule): RatingState {
+  return gewertet < rule.ab ? 'keine' : gewertet < rule.grauUnter ? 'grau' : 'normal'
+}
+
+export function partien(n: number): string {
+  return `${n} ${n === 1 ? 'Partie' : 'Partien'}`
+}
+
+/** Die Stufen in Worten, etwa für die Einstellungen */
+export function ratingRanges(rule: RatingRule): string[] {
+  const span = (from: number, to: number) => (from === to ? partien(from) : `${from} bis ${to} Partien`)
+  const list = [`${span(0, rule.ab - 1)}: keine Leistung`]
+  if (rule.grauUnter > rule.ab) list.push(`${span(rule.ab, rule.grauUnter - 1)}: grau`)
+  list.push(`ab ${partien(Math.max(rule.ab, rule.grauUnter))}: normal`)
+  return list
+}
+
+export function tally(results: TeamResult[], min = MIN_GAMES_FOR_RATING): Tally {
   let siege = 0
   let remis = 0
   let niederlagen = 0
@@ -76,7 +112,7 @@ export function tally(results: TeamResult[]): Tally {
     gegnerDwz,
     gewertet: ratedGames,
     leistung:
-      gegnerDwz !== null && ratedGames >= MIN_GAMES_FOR_RATING ? gegnerDwz + dp(ratedPoints / ratedGames) : null,
+      gegnerDwz !== null && ratedGames >= Math.max(1, min) ? gegnerDwz + dp(ratedPoints / ratedGames) : null,
     von: years.size ? Math.min(...years) : null,
     bis: years.size ? Math.max(...years) : null,
     spielzeiten: years.size
@@ -117,10 +153,10 @@ export interface PlayerRow extends Tally {
 }
 
 /** Auswertung je Spieler, absteigend nach Punkten */
-export function playerTable(results: TeamResult[]): PlayerRow[] {
+export function playerTable(results: TeamResult[], min = MIN_GAMES_FOR_RATING): PlayerRow[] {
   return [...groupBy(results, (r) => playerKey(r.spieler))]
     .filter(([key]) => key)
-    .map(([key, list]) => ({ key, spieler: list[0].spieler, results: list, ...tally(list) }))
+    .map(([key, list]) => ({ key, spieler: list[0].spieler, results: list, ...tally(list, min) }))
     .sort((a, b) => b.punkte - a.punkte || a.spieler.localeCompare(b.spieler, 'de'))
 }
 
@@ -131,22 +167,22 @@ export interface PlayerStats {
   mannschaften: ({ mannschaft: string } & Tally)[]
 }
 
-export function playerStats(results: TeamResult[]): PlayerStats {
+export function playerStats(results: TeamResult[], min = MIN_GAMES_FOR_RATING): PlayerStats {
   const sortNum = (a: number | null, b: number | null) => (a ?? 9999) - (b ?? 9999)
   return {
-    gesamt: tally(results),
+    gesamt: tally(results, min),
     jahre: [...groupBy(results, (r) => r.jahr)]
       .map(([jahr, list]) => ({
         jahr,
         mannschaften: [...new Set(list.map((r) => r.mannschaft).filter(Boolean))].sort(),
-        ...tally(list)
+        ...tally(list, min)
       }))
       .sort((a, b) => sortNum(a.jahr, b.jahr)),
     bretter: [...groupBy(results, (r) => r.brett)]
-      .map(([brett, list]) => ({ brett, ...tally(list) }))
+      .map(([brett, list]) => ({ brett, ...tally(list, min) }))
       .sort((a, b) => sortNum(a.brett, b.brett)),
     mannschaften: [...groupBy(results, (r) => r.mannschaft)]
-      .map(([mannschaft, list]) => ({ mannschaft, ...tally(list) }))
+      .map(([mannschaft, list]) => ({ mannschaft, ...tally(list, min) }))
       .sort((a, b) => a.mannschaft.localeCompare(b.mannschaft, 'de', { numeric: true }))
   }
 }
@@ -271,13 +307,13 @@ function streak(results: TeamResult[], ok: (r: TeamResult) => boolean): { laenge
 }
 
 /** Bestwerte des Vereins aus allen Mannschaftskämpfen. */
-export function records(results: TeamResult[], top = 5): RecordList[] {
-  const players = playerTable(results)
+export function records(results: TeamResult[], top = 5, min = MIN_GAMES_FOR_RATING): RecordList[] {
+  const players = playerTable(results, min)
   const rank = (entries: RecordEntry[]) => entries.sort((a, b) => b.wert - a.wert || a.spieler.localeCompare(b.spieler, 'de')).slice(0, top)
   const seasons = players.flatMap((p) =>
     [...groupBy(p.results, (r) => r.jahr)]
       .filter(([jahr]) => jahr !== null)
-      .map(([jahr, list]) => ({ spieler: p.spieler, jahr: jahr as number, ...tally(list) }))
+      .map(([jahr, list]) => ({ spieler: p.spieler, jahr: jahr as number, ...tally(list, min) }))
   )
   const dated = results.filter((r) => r.datum).length
   const streakNote = dated
@@ -367,13 +403,13 @@ export interface TeamSeason extends Tally {
 }
 
 /** Bilanz je Mannschaft und Saison */
-export function teamSeasons(results: TeamResult[]): TeamSeason[] {
+export function teamSeasons(results: TeamResult[], min = MIN_GAMES_FOR_RATING): TeamSeason[] {
   return [...groupBy(results, (r) => `${r.jahr}|${r.mannschaft}`).values()]
     .map((list) => ({
       jahr: list[0].jahr,
       mannschaft: list[0].mannschaft,
       spieler: new Set(list.map((r) => playerKey(r.spieler))).size,
-      ...tally(list)
+      ...tally(list, min)
     }))
     .sort(
       (a, b) =>

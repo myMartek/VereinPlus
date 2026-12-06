@@ -12,6 +12,16 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.10.0',
+    datum: '2026-12-06',
+    titel: 'Schwellen für die Leistungszahl einstellbar',
+    aenderungen: [
+      'Einstellungen: „Berechnet ab“ legt fest, ab wie vielen Partien mit bekannter Gegner-DWZ eine Leistung erscheint',
+      'Einstellungen: „Ausgegraut unter“ legt fest, bis zu welcher Partienzahl die Leistung grau steht',
+      'Beide Werte stehen zu Beginn auf 3, wie bisher; sie gelten in Statistiken, Spielerstatistik und Übersicht'
+    ]
+  },
+  {
     version: '1.9.0',
     datum: '2026-12-06',
     titel: 'Mitgliederliste filtern und gruppieren',
