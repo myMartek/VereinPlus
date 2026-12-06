@@ -13,7 +13,14 @@ import {
 import { STATUS, STATUS_LABEL, type ExportSheet, type Member, type Status } from '../../../shared/types'
 import { Segmented, Toolbar, dwzText, fmt, useApp } from '../ui'
 
-type Doc = 'liste' | 'intern' | 'statistik'
+type Doc = 'liste' | 'intern' | 'statistik' | 'paket'
+type ListDoc = 'liste' | 'intern'
+
+const TITLES: Record<Exclude<Doc, 'paket'>, string> = {
+  liste: 'Mitgliederliste',
+  intern: 'Interne Mitgliederliste mit Kontaktdaten, Alter und Vereinszugehörigkeit',
+  statistik: 'Vereinsstatistik'
+}
 
 interface Extra {
   alter: number | null
@@ -201,6 +208,7 @@ export function Lists() {
   const [doc, setDoc] = useState<Doc>('liste')
   const [statuses, setStatuses] = useState<Set<Status>>(new Set(['aktiv', 'passiv']))
   const [hidden, setHidden] = useState<Set<string>>(new Set())
+  const [paketTitel, setPaketTitel] = useState('')
 
   const verein = state.settings.vereinsname
   const year = yearOf(today)!
@@ -213,15 +221,11 @@ export function Lists() {
     return all.length ? Math.min(...all) : null
   }, [state.teamResults])
 
-  const available = useMemo(
-    () => columnsFor(firstYear).filter((c) => doc === 'intern' || !c.internOnly),
-    [firstYear, doc]
-  )
-  const columns = available.filter((c) => !hidden.has(c.key))
-
-  const rows = useMemo(
-    () =>
-      state.members
+  const tables = useMemo(() => {
+    const build = (d: ListDoc) => {
+      const available = columnsFor(firstYear).filter((c) => d === 'intern' || !c.internOnly)
+      const columns = available.filter((c) => !hidden.has(c.key))
+      const rows = state.members
         .filter((m) => statuses.has(m.status))
         .sort((a, b) => displayName(a).localeCompare(displayName(b), 'de'))
         .map((m) => {
@@ -237,9 +241,13 @@ export function Lists() {
             dot: activityColor(extra.pause),
             cells: columns.map((c) => (m.anonym && c.privat ? [] : c.value(m, extra).filter(Boolean)))
           }
-        }),
-    [state.members, statuses, columns, team, today, year]
-  )
+        })
+      return { available, columns, rows }
+    }
+    return { liste: build('liste'), intern: build('intern') }
+  }, [state.members, statuses, hidden, team, today, year, firstYear])
+  const listDoc: ListDoc = doc === 'intern' ? 'intern' : 'liste'
+  const { available } = tables[listDoc]
 
   const stats = useMemo(() => computeStats(state.members, today), [state.members, today])
   const byStatus = useMemo(() => {
@@ -256,18 +264,16 @@ export function Lists() {
     return { aktiv: of('aktiv'), passiv: of('passiv') }
   }, [state.members, today])
 
-  const title =
-    doc === 'liste'
-      ? 'Mitgliederliste'
-      : doc === 'intern'
-        ? 'Interne Mitgliederliste mit Kontaktdaten, Alter und Vereinszugehörigkeit'
-        : 'Vereinsstatistik'
+  const paketName = paketTitel.trim() || `Jahreshauptversammlung ${year}`
+  const title = doc === 'paket' ? paketName : TITLES[doc]
   const fileName =
     (doc === 'liste'
       ? 'Anlage 1 - Aktuelle Mitgliederliste mit Kontaktdaten'
       : doc === 'intern'
         ? 'Anlage 2 - Interne Mitgliederliste mit Kontaktdaten und Vereinszugehörigkeit'
-        : 'Anlage 3 - Vereinsstatistik') + (verein ? ` - ${verein}` : '')
+        : doc === 'statistik'
+          ? 'Anlage 3 - Vereinsstatistik'
+          : `Unterlagen ${paketName}`) + (verein ? ` - ${verein}` : '')
 
   const jahre = (n: number | null, suffix = '') => (n === null ? '–' : `${n} Jahre${suffix}`)
   const statRows: [string, string, string?, string?][] = [
@@ -323,45 +329,48 @@ export function Lists() {
 
   const exportTable = async () => {
     const plain = (label: string) => label.replace(/-(?=[a-zäöü])/g, '').replace('\n', ' ')
+    const memberSheetData = (d: ListDoc, name: string): ExportSheet => ({
+      name,
+      rows: [
+        tables[d].columns.map((c) => plain(c.label)),
+        ...tables[d].rows.map((r) => r.cells.map((lines, i) => lines.join(tables[d].columns[i].key === 'telefon' ? ' / ' : ' ')))
+      ]
+    })
+    const statSheets: ExportSheet[] = [
+      { name: 'Vereinsstatistik', rows: statRows.map((r) => [r[0], r[1], r[2] ?? '', r[3] ?? '']) },
+      {
+        name: 'Altersstruktur',
+        rows: [['Altersgruppe', 'Mitglieder'], ...stats.altersstruktur.map((a, i) => [`${AGE_LABELS[i]} Jahre`, a.count])]
+      },
+      {
+        name: 'Jubiläen',
+        rows: jubilees.flatMap(([heading, items]) => [
+          [heading, ''],
+          ...items.map((j): (string | number)[] => [j.name, `${j.value} Jahre`]),
+          ['', '']
+        ])
+      }
+    ]
     const sheets: ExportSheet[] =
       doc === 'statistik'
-        ? [
-            { name: 'Vereinsstatistik', rows: statRows.map((r) => [r[0], r[1], r[2] ?? '', r[3] ?? '']) },
-            {
-              name: 'Altersstruktur',
-              rows: [['Altersgruppe', 'Mitglieder'], ...stats.altersstruktur.map((a, i) => [`${AGE_LABELS[i]} Jahre`, a.count])]
-            },
-            {
-              name: 'Jubiläen',
-              rows: jubilees.flatMap(([heading, items]) => [
-                [heading, ''],
-                ...items.map((j): (string | number)[] => [j.name, `${j.value} Jahre`]),
-                ['', '']
-              ])
-            }
-          ]
-        : [
-            {
-              name: 'Mitglieder',
-              rows: [
-                columns.map((c) => plain(c.label)),
-                ...rows.map((r) => r.cells.map((lines, i) => lines.join(columns[i].key === 'telefon' ? ' / ' : ' ')))
-              ]
-            }
-          ]
+        ? statSheets
+        : doc === 'paket'
+          ? [memberSheetData('liste', 'Mitgliederliste'), memberSheetData('intern', 'Interne Liste'), ...statSheets]
+          : [memberSheetData(doc, 'Mitglieder')]
     if (await window.api.exportTable(`${fileName}.xlsx`, sheets)) toast('Exportiert.')
   }
 
   const exportPdf = async () => {
     const footer = [verein, title, `Stand ${stand}`].filter(Boolean).join(' · ')
-    if (await window.api.exportPdf(`${fileName}.pdf`, landscape, footer)) toast('PDF gespeichert.')
+    // Das Paket mischt Hoch- und Querformat; die Seiten legen ihr Format selbst fest
+    if (await window.api.exportPdf(`${fileName}.pdf`, landscape, footer, doc === 'paket')) toast('PDF gespeichert.')
   }
 
-  const head = (extra?: ReactNode) => (
+  const head = (heading: string, extra?: ReactNode) => (
     <div className="sheet-head">
       {state.logo && <img src={state.logo} alt="" />}
       <div className="sheet-title">
-        <h1>{title}</h1>
+        <h1>{heading}</h1>
         <div>{verein}</div>
       </div>
       <div className="sheet-meta">
@@ -371,62 +380,9 @@ export function Lists() {
     </div>
   )
 
-  return (
-    <>
-      {/* Seitenformat je Dokument: Listen mit vielen Spalten quer, sonst hoch */}
-      <style>{`@page { size: A4 ${landscape ? 'landscape' : 'portrait'}; margin: 10mm; }`}</style>
-      <Toolbar title="Listen & Druck">
-        <Segmented
-          value={doc}
-          onChange={setDoc}
-          options={[
-            { value: 'liste', label: 'Mitgliederliste' },
-            { value: 'intern', label: 'Interne Liste' },
-            { value: 'statistik', label: 'Vereinsstatistik' }
-          ]}
-        />
-        <div className="spacer" />
-        <button className="btn" onClick={exportTable}>
-          Excel / CSV…
-        </button>
-        <button className="btn" onClick={exportPdf}>
-          PDF…
-        </button>
-        <button className="btn primary" onClick={() => window.api.print(landscape)}>
-          Drucken…
-        </button>
-      </Toolbar>
-      <div className="content flush">
-        {doc !== 'statistik' && (
-          <div className="no-print" style={{ padding: '14px 20px', borderBottom: '1px solid var(--border)' }}>
-            <div className="inline" style={{ gap: 16 }}>
-              <b style={{ fontWeight: 550 }}>Status</b>
-              {STATUS.map((s) => (
-                <label className="check" key={s}>
-                  <input type="checkbox" checked={statuses.has(s)} onChange={() => setStatuses(toggle(statuses, s))} />
-                  {STATUS_LABEL[s]}
-                </label>
-              ))}
-            </div>
-            <div className="inline" style={{ gap: '6px 16px', marginTop: 10 }}>
-              <b style={{ fontWeight: 550 }}>Spalten</b>
-              {available.map((c) => (
-                <label className="check" key={c.key}>
-                  <input type="checkbox" checked={!hidden.has(c.key)} onChange={() => setHidden(toggle(hidden, c.key))} />
-                  {c.label.split('\n')[0].replace(/-(?=[a-zäöü])/g, '')}
-                </label>
-              ))}
-            </div>
-            <div className="muted" style={{ marginTop: 10 }}>
-              {doc === 'liste' ? 'Hochformat.' : 'Querformat.'} Bei anonymen Mitgliedern bleiben Adresse und Rufnummern
-              leer, die E-Mail-Adresse wird ausgegeben.
-            </div>
-          </div>
-        )}
-        <div className="sheet-wrap">
-          {doc === 'statistik' ? (
+  const statSheet = () => (
             <div className="sheet narrow">
-              {head()}
+              {head(TITLES.statistik)}
               <table className="sheet-table stat">
                 <tbody>
                   {statRows.slice(0, 2).map((r) => (
@@ -461,10 +417,14 @@ export function Lists() {
                 ))}
               </div>
             </div>
-          ) : (
-            <div className={'sheet' + (doc === 'liste' ? ' narrow' : '')}>
-              {head(<div>{rows.length} Mitglieder</div>)}
-              <table className={'sheet-table members' + (doc === 'intern' ? ' with-dot' : '')}>
+  )
+
+  const memberSheet = (d: ListDoc) => {
+    const { columns, rows } = tables[d]
+    return (
+            <div className={'sheet' + (d === 'liste' ? ' narrow' : ' quer')}>
+              {head(TITLES[d], <div>{rows.length} Mitglieder</div>)}
+              <table className={'sheet-table members' + (d === 'intern' ? ' with-dot' : '')}>
                 <thead>
                   <tr>
                     {columns.map((c) => {
@@ -488,7 +448,7 @@ export function Lists() {
                             key={c.key}
                             className={`col-${c.key}` + (c.align === 'left' ? ' left' : '') + (c.gruppe ? ' gruppe' : '')}
                           >
-                            {c.key === 'einsaetze' && doc === 'intern' && r.dot && lines.length > 0 && (
+                            {c.key === 'einsaetze' && d === 'intern' && r.dot && lines.length > 0 && (
                               <i className="dot" style={{ background: r.dot }} />
                             )}
                             {lines.map((line, n) => (
@@ -501,7 +461,7 @@ export function Lists() {
                   ))}
                 </tbody>
               </table>
-              {doc === 'intern' && columns.some((c) => c.key === 'einsaetze') && (
+              {d === 'intern' && columns.some((c) => c.key === 'einsaetze') && (
                 <div className="sheet-legend">
                   Letzter Mannschaftskampf aktiver Mitglieder:
                   <span>
@@ -521,6 +481,155 @@ export function Lists() {
                 </div>
               )}
             </div>
+    )
+  }
+
+  const cover = () => (
+    <div className="sheet narrow cover">
+      {state.logo && <img src={state.logo} alt="" />}
+      <h1>{paketName}</h1>
+      <div className="cover-club">{verein}</div>
+      <div className="cover-stand">Stand: {stand}</div>
+      <ol>
+        <li>Anlage 1 – Aktuelle Mitgliederliste mit Kontaktdaten</li>
+        <li>Anlage 2 – Interne Mitgliederliste mit Kontaktdaten, Alter und Vereinszugehörigkeit</li>
+        <li>Anlage 3 – Vereinsstatistik</li>
+        <li>Ehrungen {year}</li>
+      </ol>
+    </div>
+  )
+
+  const honorSheet = () => {
+    const rows = [
+      ...ascending(stats.jubilaeen).map((j) => ({
+        id: `j${j.member.id}`,
+        name: j.name,
+        anlass: `${j.value} Jahre Mitglied`,
+        datum: `seit ${formatDate(j.member.wiedereintritt || j.member.eintritt)}`
+      })),
+      ...ascending(stats.rundeGeburtstage).map((j) => ({
+        id: `g${j.member.id}`,
+        name: j.name,
+        anlass: `${j.value}. Geburtstag`,
+        datum: `am ${formatDate(j.date).slice(0, 6)}`
+      }))
+    ]
+    return (
+      <div className="sheet narrow">
+        {head(`Ehrungen ${year}`, <div>{rows.length} Ehrungen</div>)}
+        <table className="sheet-table honors-table">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Anlass</th>
+              <th>Datum</th>
+              <th>Urkunde überreicht</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id}>
+                <td className="col-name">{r.name}</td>
+                <td>{r.anlass}</td>
+                <td>{r.datum}</td>
+                <td>
+                  <i className="tick" />
+                </td>
+              </tr>
+            ))}
+            {rows.length === 0 && (
+              <tr>
+                <td colSpan={4}>In diesem Jahr stehen keine Ehrungen an.</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    )
+  }
+
+  return (
+    <>
+      {/* Seitenformat je Dokument: Listen mit vielen Spalten quer, sonst hoch */}
+      <style>{`@page { size: A4 ${landscape ? 'landscape' : 'portrait'}; margin: 10mm; } @page quer { size: A4 landscape; margin: 10mm; }`}</style>
+      <Toolbar title="Listen & Druck">
+        <Segmented
+          value={doc}
+          onChange={setDoc}
+          options={[
+            { value: 'liste', label: 'Mitgliederliste' },
+            { value: 'intern', label: 'Interne Liste' },
+            { value: 'statistik', label: 'Vereinsstatistik' },
+            { value: 'paket', label: 'Paket zur Versammlung' }
+          ]}
+        />
+        <div className="spacer" />
+        <button className="btn" onClick={exportTable}>
+          Excel / CSV…
+        </button>
+        <button className="btn" onClick={exportPdf}>
+          PDF…
+        </button>
+        <button className="btn primary" onClick={() => window.api.print(landscape, doc === 'paket')}>
+          Drucken…
+        </button>
+      </Toolbar>
+      <div className="content flush">
+        {doc === 'paket' && (
+          <div className="no-print inline" style={{ padding: '14px 20px', borderBottom: '1px solid var(--border)' }}>
+            <b style={{ fontWeight: 550 }}>Titel</b>
+            <input
+              className="input"
+              style={{ width: 320 }}
+              placeholder={`Jahreshauptversammlung ${year}`}
+              value={paketTitel}
+              onChange={(e) => setPaketTitel(e.target.value)}
+            />
+            <span className="muted">
+              Ein PDF mit Deckblatt, Anlage 1 bis 3 und der Ehrungsliste. Status und Spalten gelten wie bei den
+              einzelnen Listen eingestellt.
+            </span>
+          </div>
+        )}
+        {(doc === 'liste' || doc === 'intern') && (
+          <div className="no-print" style={{ padding: '14px 20px', borderBottom: '1px solid var(--border)' }}>
+            <div className="inline" style={{ gap: 16 }}>
+              <b style={{ fontWeight: 550 }}>Status</b>
+              {STATUS.map((s) => (
+                <label className="check" key={s}>
+                  <input type="checkbox" checked={statuses.has(s)} onChange={() => setStatuses(toggle(statuses, s))} />
+                  {STATUS_LABEL[s]}
+                </label>
+              ))}
+            </div>
+            <div className="inline" style={{ gap: '6px 16px', marginTop: 10 }}>
+              <b style={{ fontWeight: 550 }}>Spalten</b>
+              {available.map((c) => (
+                <label className="check" key={c.key}>
+                  <input type="checkbox" checked={!hidden.has(c.key)} onChange={() => setHidden(toggle(hidden, c.key))} />
+                  {c.label.split('\n')[0].replace(/-(?=[a-zäöü])/g, '')}
+                </label>
+              ))}
+            </div>
+            <div className="muted" style={{ marginTop: 10 }}>
+              {doc === 'liste' ? 'Hochformat.' : 'Querformat.'} Bei anonymen Mitgliedern bleiben Adresse und Rufnummern
+              leer, die E-Mail-Adresse wird ausgegeben.
+            </div>
+          </div>
+        )}
+        <div className="sheet-wrap">
+          {doc === 'statistik' ? (
+            statSheet()
+          ) : doc === 'paket' ? (
+            <div className="paket">
+              {cover()}
+              {memberSheet('liste')}
+              {memberSheet('intern')}
+              {statSheet()}
+              {honorSheet()}
+            </div>
+          ) : (
+            memberSheet(doc)
           )}
         </div>
       </div>

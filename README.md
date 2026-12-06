@@ -25,6 +25,9 @@ Alle Daten bleiben lokal auf dem eigenen Rechner; es gibt keinen Server und kein
   mit Kontaktdaten (Hochformat), die interne Liste mit Alter und Vereinszugehörigkeit (Querformat) und die
   Vereinsstatistik mit Altersstruktur und Jubiläen. Auf Wunsch mit dem eigenen Vereinslogo; bei anonymen
   Mitgliedern bleiben Adresse und Rufnummern leer.
+- **Ehrungen**: Urkunden im Format A4 für Vereinsjubiläen und runde Geburtstage, mit Vereinslogo und Schachmotiv;
+  jeder Text ist vor dem Export änderbar. Dazu ein **Paket zur Versammlung**: Deckblatt, die drei Anlagen und die
+  Ehrungsliste in einem PDF.
 - **Import** aus Excel und CSV, zum Beispiel aus einer bisherigen Excel-Mitgliederliste oder dem Export der
   Mitgliederverwaltung des Verbands. Die Spalten sind frei wählbar; vor dem Import zeigt eine Vorschau jede
   Änderung, einzelne Zeilen lassen sich ausschließen.

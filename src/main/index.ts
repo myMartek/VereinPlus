@@ -293,7 +293,7 @@ function registerIpc(): void {
     writeTable(result.filePath, sheets)
     return true
   })
-  handle('exportPdf', async (defaultName: string, landscape: boolean, footer: string) => {
+  handle('exportPdf', async (defaultName: string, landscape: boolean, footer: string, randlos?: boolean) => {
     // Nur für automatisierte Tests der Entwicklungsversion: ohne Dialog in einen Ordner schreiben
     const testDir = !app.isPackaged ? process.env.MV_TEST_PDF_DIR : undefined
     const result = testDir
@@ -303,23 +303,32 @@ function registerIpc(): void {
           filters: [{ name: 'PDF', extensions: ['pdf'] }]
         })
     if (result.canceled || !result.filePath) return false
-    const pdf = await win!.webContents.printToPDF({
-      landscape,
-      pageSize: 'A4',
-      printBackground: true,
-      displayHeaderFooter: true,
-      headerTemplate: '<span></span>',
-      footerTemplate: `<div style="width:100%;padding:0 10mm;font:7pt -apple-system,'Segoe UI',sans-serif;color:#666;display:flex;justify-content:space-between"><span>${escapeHtml(
-        footer
-      )}</span><span>Seite <span class="pageNumber"></span> von <span class="totalPages"></span></span></div>`,
-      margins: { top: 0.4, bottom: 0.55, left: 0.4, right: 0.4 }
-    })
+    const pdf = await win!.webContents.printToPDF(
+      randlos
+        ? // Die Seiten legen Format und Ränder selbst über @page fest
+          { pageSize: 'A4', printBackground: true, preferCSSPageSize: true, margins: { top: 0, bottom: 0, left: 0, right: 0 } }
+        : {
+            landscape,
+            pageSize: 'A4',
+            printBackground: true,
+            displayHeaderFooter: true,
+            headerTemplate: '<span></span>',
+            footerTemplate: `<div style="width:100%;padding:0 10mm;font:7pt -apple-system,'Segoe UI',sans-serif;color:#666;display:flex;justify-content:space-between"><span>${escapeHtml(
+              footer
+            )}</span><span>Seite <span class="pageNumber"></span> von <span class="totalPages"></span></span></div>`,
+            margins: { top: 0.4, bottom: 0.55, left: 0.4, right: 0.4 }
+          }
+    )
     fs.writeFileSync(result.filePath, pdf)
     if (!testDir) void shell.openPath(result.filePath)
     return true
   })
-  handle('print', (landscape: boolean) => {
-    win?.webContents.print({ landscape, printBackground: true })
+  handle('print', (landscape: boolean, randlos?: boolean) => {
+    win?.webContents.print({
+      landscape,
+      printBackground: true,
+      ...(randlos ? { margins: { marginType: 'none' as const } } : {})
+    })
   })
   handle('openMail', (addresses: string[]) => {
     const valid = (Array.isArray(addresses) ? addresses : []).filter(

@@ -163,6 +163,8 @@ export interface Settings {
   funktionen: string[]
   /** Beim Start und regelmäßig nach neuen Versionen suchen */
   autoUpdate: boolean
+  /** Vorgaben für Urkunden: Ort und die beiden Unterzeichner */
+  urkunde: { ort: string; name1: string; rolle1: string; name2: string; rolle2: string }
   /** Spieler der Verbandsliste, die nicht mehr vorgeschlagen werden sollen */
   ignorierteVorschlaege: string[]
 }
@@ -188,6 +190,7 @@ export const DEFAULT_SETTINGS: Settings = {
     'Ehrenvorsitzender'
   ],
   autoUpdate: true,
+  urkunde: { ort: '', name1: '', rolle1: '', name2: '', rolle2: '' },
   ignorierteVorschlaege: []
 }
 
@@ -436,8 +439,9 @@ export interface Api {
   changeDataDir(path: string, mode: 'move' | 'use'): Promise<AppState>
   revealDataDir(): Promise<void>
   exportTable(defaultName: string, sheets: ExportSheet[]): Promise<boolean>
-  exportPdf(defaultName: string, landscape: boolean, footer: string): Promise<boolean>
-  print(landscape: boolean): Promise<void>
+  /** randlos: ohne Seitenränder und Fußzeile, die Seite bestimmt ihr Format selbst (Urkunden, Paket) */
+  exportPdf(defaultName: string, landscape: boolean, footer: string, randlos?: boolean): Promise<boolean>
+  print(landscape: boolean, randlos?: boolean): Promise<void>
   checkForUpdate(): Promise<UpdateInfo>
   installUpdate(): Promise<{ ok: boolean; message: string }>
   onUpdateProgress(cb: (percent: number) => void): () => void

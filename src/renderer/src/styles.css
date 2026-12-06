@@ -1613,6 +1613,68 @@ tr.off td {
   gap: 5px;
 }
 
+/* Paket zur Versammlung: mehrere Blätter hintereinander */
+
+.paket {
+  display: grid;
+  gap: 20px;
+}
+
+.sheet.cover {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 560px;
+  padding-top: 90px;
+  text-align: center;
+}
+
+.sheet.cover img {
+  max-height: 90px;
+  max-width: 340px;
+  margin-bottom: 50px;
+  object-fit: contain;
+}
+
+.sheet.cover h1 {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.cover-club {
+  margin-top: 8px;
+  color: var(--ink-2);
+  font-size: 16px;
+}
+
+.cover-stand {
+  margin-top: 4px;
+  color: var(--ink-2);
+}
+
+.sheet.cover ol {
+  margin: 60px 0 0;
+  padding: 18px 0 0 20px;
+  border-top: 2px solid var(--ink);
+  font-size: 13px;
+  line-height: 2;
+  text-align: left;
+}
+
+.sheet-table.honors-table td {
+  padding: 7px;
+  font-size: 12px;
+}
+
+.tick {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--ink);
+}
+
 /* Vereinsstatistik */
 
 .sheet-table.stat {
@@ -1677,6 +1739,274 @@ tr.off td {
   font-size: 12px;
 }
 
+/* ───────── Urkunde (A4 hochkant) ───────── */
+
+.urk {
+  --urk-ink: #1c2530;
+  --urk-soft: #46505c;
+  --urk-gold: #a9872f;
+  position: relative;
+  width: 210mm;
+  height: 297mm;
+  padding: 13mm;
+  background: #fff;
+  color: var(--urk-ink);
+  font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+  font-size: 12pt;
+  user-select: none;
+}
+
+.urk-frame {
+  position: relative;
+  height: 100%;
+  border: 0.5mm solid var(--urk-ink);
+  padding: 2.2mm;
+}
+
+.urk-inner {
+  position: relative;
+  height: 100%;
+  border: 0.18mm solid var(--urk-gold);
+  padding: 15mm 20mm 14mm;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  overflow: hidden;
+}
+
+.urk-inner > :not(.urk-band):not(.urk-board) {
+  position: relative;
+  z-index: 1;
+}
+
+.urk-board {
+  position: absolute;
+  z-index: 0;
+  left: 50%;
+  top: 51%;
+  width: 118mm;
+  height: 118mm;
+  color: var(--urk-ink);
+  opacity: 0.055;
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.urk-band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 5mm;
+  background: conic-gradient(var(--urk-ink) 25%, transparent 0 50%, var(--urk-ink) 0 75%, transparent 0) 0 0 / 5mm 5mm;
+  opacity: 0.92;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.urk-band.top {
+  top: 0;
+}
+
+.urk-band.bottom {
+  bottom: 0;
+}
+
+.urk-logo {
+  flex: none;
+  margin-top: 9mm;
+  max-height: 24mm;
+  max-width: 120mm;
+  object-fit: contain;
+}
+
+.urk-logo-gap {
+  height: 14mm;
+}
+
+.urk-kicker {
+  margin-top: 11mm;
+  padding-left: 0.42em;
+  color: var(--urk-gold);
+  font-family: 'Helvetica Neue', 'Segoe UI', Arial, sans-serif;
+  font-size: 9.5pt;
+  letter-spacing: 0.42em;
+  text-transform: uppercase;
+}
+
+.urk-title {
+  margin: 3mm 0 0;
+  font-size: 40pt;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  line-height: 1.05;
+}
+
+.urk-title.long {
+  font-size: 31pt;
+}
+
+.urk-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 2.6mm;
+  margin-top: 6mm;
+  color: var(--urk-gold);
+}
+
+.urk-row::before,
+.urk-row::after {
+  content: '';
+  align-self: center;
+  width: 16mm;
+  margin: 0 2mm;
+  border-top: 0.18mm solid var(--urk-gold);
+}
+
+.urk-piece {
+  width: 6.4mm;
+  height: 7.7mm;
+}
+
+.urk-lead {
+  margin-top: 8mm;
+  color: var(--urk-soft);
+  font-size: 13pt;
+  font-style: italic;
+}
+
+.urk-name {
+  margin-top: 5mm;
+  font-size: 33pt;
+  line-height: 1.12;
+}
+
+.urk-medal {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 46mm;
+  height: 46mm;
+  margin-top: 9mm;
+  border: 0.5mm solid var(--urk-ink);
+  border-radius: 50%;
+  outline: 0.18mm solid var(--urk-gold);
+  outline-offset: 1.6mm;
+  background: #fff;
+}
+
+.urk-medal b {
+  font-size: 46pt;
+  font-weight: 400;
+  line-height: 0.95;
+}
+
+.urk-medal span {
+  margin-top: 1mm;
+  padding-left: 0.3em;
+  color: var(--urk-soft);
+  font-family: 'Helvetica Neue', 'Segoe UI', Arial, sans-serif;
+  font-size: 8.5pt;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+}
+
+.urk-reason {
+  margin-top: 9mm;
+  font-size: 17pt;
+  line-height: 1.3;
+}
+
+.urk-text {
+  max-width: 128mm;
+  margin-top: 5mm;
+  color: var(--urk-soft);
+  font-size: 11.5pt;
+  line-height: 1.55;
+  white-space: pre-line;
+}
+
+.urk-foot {
+  width: 100%;
+  margin-top: auto;
+  padding-bottom: 9mm;
+}
+
+.urk-place {
+  margin: 8mm 0 13mm;
+  color: var(--urk-soft);
+  font-size: 11pt;
+}
+
+.urk-signs {
+  display: flex;
+  justify-content: space-between;
+  gap: 16mm;
+}
+
+.urk-sign {
+  flex: 1;
+  padding-top: 2mm;
+  border-top: 0.18mm solid var(--urk-ink);
+  font-size: 10pt;
+}
+
+.urk-sign small {
+  display: block;
+  margin-top: 0.6mm;
+  color: #6b7480;
+  font-family: 'Helvetica Neue', 'Segoe UI', Arial, sans-serif;
+  font-size: 7.5pt;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+/* Verkleinerte Vorschau am Bildschirm */
+.urk-preview {
+  --scale: 0.5;
+  flex: none;
+  width: calc(210mm * var(--scale));
+  height: calc(297mm * var(--scale));
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14), 0 8px 24px rgba(0, 0, 0, 0.1);
+}
+
+.urk-preview .urk {
+  transform: scale(var(--scale));
+  transform-origin: top left;
+}
+
+.print-only {
+  display: none;
+}
+
+.honors {
+  display: grid;
+  grid-template-columns: minmax(300px, 380px) 1fr;
+  height: 100%;
+  min-height: 0;
+}
+
+.honors-list {
+  overflow: auto;
+  border-right: 1px solid var(--border);
+}
+
+.honors-main {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+  overflow: auto;
+  padding: 20px;
+  background: var(--bg-soft);
+}
+
+.honors-form {
+  flex: 1;
+  min-width: 240px;
+  max-width: 380px;
+}
+
 /* ───────── Druck und PDF ───────── */
 
 @media print {
@@ -1698,9 +2028,22 @@ tr.off td {
 
   .sidebar,
   .toolbar,
+  .subbar,
   .toasts,
   .no-print {
     display: none !important;
+  }
+
+  .print-only {
+    display: block;
+  }
+
+  .print-only .urk {
+    break-after: page;
+  }
+
+  .print-only .urk:last-child {
+    break-after: auto;
   }
 
   .main {
@@ -1761,6 +2104,36 @@ tr.off td {
 
   .sheet.narrow {
     max-width: none;
+  }
+
+  .paket {
+    display: block;
+  }
+
+  .paket > .sheet {
+    break-before: page;
+  }
+
+  .paket > .sheet:first-child {
+    break-before: auto;
+  }
+
+  .paket > .sheet.quer {
+    page: quer;
+  }
+
+  .sheet.cover {
+    min-height: 0;
+    padding-top: 45mm;
+  }
+
+  .sheet.cover h1 {
+    font-size: 24pt;
+  }
+
+  .sheet-table.honors-table td {
+    padding: 5px 7px;
+    font-size: 9.5pt;
   }
 
   .sheet-table.members {

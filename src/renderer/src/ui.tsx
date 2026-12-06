@@ -8,6 +8,7 @@ export type Page =
   | 'mannschaft'
   | 'statistik'
   | 'spielplan'
+  | 'ehrungen'
   | 'listen'
   | 'import'
   | 'einstellungen'
@@ -48,7 +49,8 @@ const ICONS: Record<string, string> = {
   trend: 'M3 17l6-6 4 4 8-8M15 7h6v6',
   calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM20 20l-4-4',
-  mail: 'M4 6h16v12H4zM4 7l8 6 8-6'
+  mail: 'M4 6h16v12H4zM4 7l8 6 8-6',
+  award: 'M12 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12ZM8.5 14l-1.5 7 5-3 5 3-1.5-7'
 }
 
 export function Icon({ name, size = 16 }: { name: keyof typeof ICONS; size?: number }) {
