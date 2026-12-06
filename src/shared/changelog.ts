@@ -12,6 +12,15 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.7.1',
+    datum: '2026-12-06',
+    titel: 'Nächste Spiele nur für die gewählte Mannschaft',
+    aenderungen: [
+      'Spielpläne: „Nächste Spiele“ zeigt nur noch die Spiele der oben gewählten Mannschaft, mit Runde',
+      'Alle Mannschaften zusammen stehen weiter im Kalender'
+    ]
+  },
+  {
     version: '1.7.0',
     datum: '2026-12-06',
     titel: 'Änderungsverlauf in der App',

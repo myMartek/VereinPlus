@@ -236,13 +236,14 @@ export function SchedulePage() {
   const ligen = schedule?.ligen ?? []
   const league = ligen.find((l) => l.mannschaft === selected) ?? ligen[0]
 
+  // Die nächsten Spiele der gewählten Mannschaft; alle Mannschaften zusammen zeigt der Kalender
   const next = useMemo(
     () =>
-      ligen
+      (league ? [league] : [])
         .flatMap((l) => l.spiele.filter((f) => f.eigen && !f.ergebnis && !isBye(f) && f.datum >= today).map((f) => ({ f, l })))
-        .sort((a, b) => a.f.datum.localeCompare(b.f.datum) || a.l.mannschaft.localeCompare(b.l.mannschaft, 'de', { numeric: true }))
-        .slice(0, 6),
-    [ligen, today]
+        .sort((a, b) => a.f.datum.localeCompare(b.f.datum))
+        .slice(0, 4),
+    [league, today]
   )
 
   const button = (
@@ -310,7 +311,9 @@ export function SchedulePage() {
           <>
             {next.length > 0 && (
               <div className="card" style={{ marginBottom: 14 }}>
-                <h2>Nächste Spiele</h2>
+                <h2>
+                  Nächste Spiele <span className="muted">· {league.mannschaft}</span>
+                </h2>
                 <div className="rows">
                   {next.map(({ f, l }) => (
                     <div className="row" key={l.mannschaft + f.id}>
@@ -318,8 +321,8 @@ export function SchedulePage() {
                         {day(f.datum)}
                         {f.zeit && <span className="muted"> · {f.zeit}</span>}
                       </span>
-                      <span className="muted" style={{ width: 130 }}>
-                        {l.liga}
+                      <span className="muted" style={{ width: 80 }}>
+                        {f.runde && `Runde ${f.runde}`}
                       </span>
                       <span className="grow">
                         <span style={{ fontWeight: f.heim === l.mannschaft ? 650 : undefined }}>{f.heim}</span>
