@@ -39,6 +39,25 @@ describe('Statistik', () => {
     expect(stats.altersstruktur.find((a) => a.label === '51–60')?.count).toBe(1)
   })
 
+  it('zählt beim Geschlecht jedes Mitglied, auch ohne Angabe', () => {
+    const stats = computeStats(
+      [
+        member({ nachname: 'A', geschlecht: 'maennlich' }),
+        member({ nachname: 'B', geschlecht: 'M' }),
+        member({ nachname: 'C', geschlecht: 'weiblich' }),
+        member({ nachname: 'D', geschlecht: '' }),
+        member({ nachname: 'E', status: 'abgemeldet', geschlecht: '' })
+      ],
+      TODAY
+    )
+    expect(stats.geschlecht).toEqual([
+      { label: 'männlich', count: 2 },
+      { label: 'weiblich', count: 1 },
+      { label: 'ohne Angabe', count: 1 }
+    ])
+    expect(stats.geschlecht.reduce((n, g) => n + g.count, 0)).toBe(stats.gesamt)
+  })
+
   it('fasst Mannschaftskämpfe zusammen', () => {
     const map = summarizeTeamResults([
       { id: '1', spieler: 'Muster, Max', jahr: 1998, mannschaft: '1', brett: 1, punkte: 1, gegnerDwz: null },

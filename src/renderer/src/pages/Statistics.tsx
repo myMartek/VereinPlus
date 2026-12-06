@@ -5,6 +5,7 @@ import {
   latestSeason,
   playerKey,
   playerTable,
+  MIN_GAMES_FOR_RATING,
   records,
   seasonLabel,
   seasonMatrix,
@@ -96,6 +97,12 @@ function Ranking({
     </th>
   )
 
+  const unrated = rows.filter((r) => r.leistung === null).length
+  const noRating = (r: RankRow) =>
+    r.gewertet === 0
+      ? 'Keine Partie mit bekannter Gegner-DWZ'
+      : `Erst ${r.gewertet} von ${MIN_GAMES_FOR_RATING} nötigen Partien mit bekannter Gegner-DWZ`
+
   const signed = (v: number | null) =>
     v === null ? '' : Math.round(v) === 0 ? '±0' : `${v > 0 ? '+' : '−'}${fmt(Math.abs(v))}`
   const color = (v: number | null) =>
@@ -118,7 +125,11 @@ function Ranking({
             {career && th('saisonPunkte', seasonLabel(saison), `Punkte und Spiele in der Saison ${seasonLabel(saison)}`)}
             {th('score', 'Quote')}
             {th('gegnerDwz', 'Ø Gegner', 'Durchschnittliche DWZ der Gegner')}
-            {th('leistung', 'Leistung', 'Gegnerschnitt plus Zuschlag nach Erfolgsquote')}
+            {th(
+              'leistung',
+              'Leistung',
+              `Gegnerschnitt plus Zuschlag nach Erfolgsquote, ab ${MIN_GAMES_FOR_RATING} Partien mit bekannter Gegner-DWZ`
+            )}
             {career
               ? th('trend', '+/− Saison', `Veränderung der Leistung durch die Saison ${seasonLabel(saison)}`)
               : th('tendenz', '+/− DWZ', 'Leistung im Vergleich zur aktuellen DWZ')}
@@ -158,7 +169,15 @@ function Ranking({
               )}
               <td className="num">{percent(r.score)}</td>
               <td className="num muted">{r.gegnerDwz === null ? '' : fmt(r.gegnerDwz)}</td>
-              <td className="num">{r.leistung === null ? '' : fmt(r.leistung)}</td>
+              <td className="num">
+                {r.leistung === null ? (
+                  <span className="faint" title={noRating(r)}>
+                    –
+                  </span>
+                ) : (
+                  fmt(r.leistung)
+                )}
+              </td>
               <td className="num" style={{ color: color(career ? r.trend : r.tendenz) }}>
                 {signed(career ? r.trend : r.tendenz)}
               </td>
@@ -171,6 +190,12 @@ function Ranking({
           ))}
         </tbody>
       </table>
+      {unrated > 0 && (
+        <div className="faint" style={{ padding: '10px 16px', lineHeight: 1.4 }}>
+          Leistung erscheint ab {MIN_GAMES_FOR_RATING} Partien mit bekannter Gegner-DWZ. Bei {unrated} von {rows.length} Spielern
+          reicht es dafür noch nicht; sie stehen mit „–“ in der Spalte.
+        </div>
+      )}
       {list.length > limit && (
         <div style={{ padding: 16, textAlign: 'center' }}>
           <button className="btn" onClick={() => setLimit(limit + PAGE_SIZE)}>

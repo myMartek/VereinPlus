@@ -30,6 +30,8 @@ export interface Tally {
   score: number | null
   /** Durchschnittliche DWZ der Gegner (nur Partien mit bekannter Gegner-DWZ) */
   gegnerDwz: number | null
+  /** Partien mit bekannter Gegner-DWZ; nur sie zählen für die Leistung */
+  gewertet: number
   /** Leistung: Gegnerschnitt plus Zuschlag nach Erfolgsquote, nur aus Partien mit bekannter Gegner-DWZ */
   leistung: number | null
   von: number | null
@@ -72,6 +74,7 @@ export function tally(results: TeamResult[]): Tally {
     punkte,
     score: spiele ? punkte / spiele : null,
     gegnerDwz,
+    gewertet: ratedGames,
     leistung:
       gegnerDwz !== null && ratedGames >= MIN_GAMES_FOR_RATING ? gegnerDwz + dp(ratedPoints / ratedGames) : null,
     von: years.size ? Math.min(...years) : null,

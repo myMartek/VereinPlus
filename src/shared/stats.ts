@@ -158,13 +158,22 @@ export function computeStats(members: Member[], today: string): ClubStats {
     }
     return [...map].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count)
   }
-  const GENDER: Record<string, string> = { maennlich: 'männlich', weiblich: 'weiblich', divers: 'divers' }
+  // Auch Schreibweisen aus importierten Listen; ohne Eintrag zählt als „ohne Angabe“, damit die Summe stimmt
+  const GENDER: Record<string, string> = {
+    maennlich: 'männlich', männlich: 'männlich', m: 'männlich', mann: 'männlich', herr: 'männlich',
+    weiblich: 'weiblich', w: 'weiblich', f: 'weiblich', frau: 'weiblich',
+    divers: 'divers', d: 'divers'
+  }
+  const gender = (m: Member): string => {
+    const raw = m.geschlecht.trim()
+    return raw ? (GENDER[raw.toLowerCase()] ?? raw) : 'ohne Angabe'
+  }
   const rated = current.filter((m) => m.dwz !== null).sort((a, b) => b.dwz! - a.dwz!)
 
   return {
     bestand,
     orte: countBy((m) => m.ort.trim()),
-    geschlecht: countBy((m) => GENDER[m.geschlecht] ?? ''),
+    geschlecht: countBy(gender),
     dwzSchnitt: avg(rated.map((m) => m.dwz!)),
     dwzAnzahl: rated.length,
     dwzBeste: rated.slice(0, 8),

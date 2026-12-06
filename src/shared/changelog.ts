@@ -12,6 +12,16 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.8.2',
+    datum: '2026-12-06',
+    titel: 'Fehlende Leistung erklärt, Geschlecht zählt alle Mitglieder',
+    aenderungen: [
+      'Statistiken: Ohne Leistungszahl steht „–“; die Maus darüber zeigt, wie viele gewertete Partien noch fehlen',
+      'Unter der Rangliste steht, bei wie vielen Spielern es für eine Leistungszahl noch nicht reicht',
+      'Übersicht: Mitglieder ohne eingetragenes Geschlecht zählen als „ohne Angabe“, die Summe passt zur Mitgliederzahl'
+    ]
+  },
+  {
     version: '1.8.1',
     datum: '2026-12-06',
     titel: 'Einzelergebnisse nach Spielbericht geordnet',
