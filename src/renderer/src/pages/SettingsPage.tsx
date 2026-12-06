@@ -143,6 +143,80 @@ export function SettingsPage() {
       <div className="content">
         <div className="content-narrow grid">
           <div className="card">
+            <h2>Updates</h2>
+            <div className="setting">
+              <div className="setting-label">
+                Automatisch suchen
+                <small>Beim Start und alle sechs Stunden auf GitHub nach einer neuen Version sehen</small>
+              </div>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={draft.autoUpdate}
+                  onChange={(e) => save({ autoUpdate: e.target.checked })}
+                />
+                Nach neuen Versionen suchen
+              </label>
+            </div>
+            <div className="setting">
+              <div className="setting-label">
+                Version {state.version}
+                <small>
+                  {update?.available ? `Version ${update.latest} ist verfügbar` : update ? 'Die App ist aktuell' : ''}
+                </small>
+              </div>
+              <div className="inline">
+                <button className="btn" onClick={() => setChangelog(true)}>
+                  Änderungen anzeigen
+                </button>
+                <button className="btn" onClick={searchUpdate} disabled={checking}>
+                  {checking && <span className="spinner" />}
+                  Jetzt suchen
+                </button>
+                {update?.available &&
+                  (updateProgress !== null ? (
+                    <span className="muted">Lade herunter … {updateProgress} %</span>
+                  ) : update.installable ? (
+                    <button className="btn primary" onClick={installUpdate}>
+                      Version {update.latest} installieren
+                    </button>
+                  ) : (
+                    <button className="btn" onClick={() => window.api.openExternal(update.url)}>
+                      Zur Download-Seite
+                    </button>
+                  ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="card">
+            <h2>Daten</h2>
+            <div className="setting">
+              <div className="setting-label">
+                Speicherort
+                <small>Alle Daten liegen nur auf diesem Rechner in diesem Ordner.</small>
+              </div>
+              <div>
+                <div className="path">{state.dataDir}</div>
+                <div className="inline" style={{ marginTop: 8 }}>
+                  <button className="btn" onClick={pickDir}>
+                    Speicherort ändern…
+                  </button>
+                  <button className="btn" onClick={() => window.api.revealDataDir()}>
+                    Ordner öffnen
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div className="setting">
+              <div className="setting-label">Bestand</div>
+              <div className="muted">
+                {state.members.length} Mitglieder · {state.teamResults.length.toLocaleString('de-DE')} Einzelergebnisse
+              </div>
+            </div>
+          </div>
+
+          <div className="card">
             <h2>Verein</h2>
             <div className="setting">
               <div className="setting-label">
@@ -325,80 +399,6 @@ export function SettingsPage() {
             </div>
             <div className="muted" style={{ marginTop: 10 }}>
               {ratingRanges(rule).join(' · ')}
-            </div>
-          </div>
-
-          <div className="card">
-            <h2>Daten</h2>
-            <div className="setting">
-              <div className="setting-label">
-                Speicherort
-                <small>Alle Daten liegen nur auf diesem Rechner in diesem Ordner.</small>
-              </div>
-              <div>
-                <div className="path">{state.dataDir}</div>
-                <div className="inline" style={{ marginTop: 8 }}>
-                  <button className="btn" onClick={pickDir}>
-                    Speicherort ändern…
-                  </button>
-                  <button className="btn" onClick={() => window.api.revealDataDir()}>
-                    Ordner öffnen
-                  </button>
-                </div>
-              </div>
-            </div>
-            <div className="setting">
-              <div className="setting-label">Bestand</div>
-              <div className="muted">
-                {state.members.length} Mitglieder · {state.teamResults.length.toLocaleString('de-DE')} Einzelergebnisse
-              </div>
-            </div>
-          </div>
-
-          <div className="card">
-            <h2>Updates</h2>
-            <div className="setting">
-              <div className="setting-label">
-                Automatisch suchen
-                <small>Beim Start und alle sechs Stunden auf GitHub nach einer neuen Version sehen</small>
-              </div>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={draft.autoUpdate}
-                  onChange={(e) => save({ autoUpdate: e.target.checked })}
-                />
-                Nach neuen Versionen suchen
-              </label>
-            </div>
-            <div className="setting">
-              <div className="setting-label">
-                Version {state.version}
-                <small>
-                  {update?.available ? `Version ${update.latest} ist verfügbar` : update ? 'Die App ist aktuell' : ''}
-                </small>
-              </div>
-              <div className="inline">
-                <button className="btn" onClick={() => setChangelog(true)}>
-                  Änderungen anzeigen
-                </button>
-                <button className="btn" onClick={searchUpdate} disabled={checking}>
-                  {checking && <span className="spinner" />}
-                  Jetzt suchen
-                </button>
-                {update?.available &&
-                  (updateProgress !== null ? (
-                    <span className="muted">Lade herunter … {updateProgress} %</span>
-                  ) : update.installable ? (
-                    <button className="btn primary" onClick={installUpdate}>
-                      Version {update.latest} installieren
-                    </button>
-                  ) : (
-                    <button className="btn" onClick={() => window.api.openExternal(update.url)}>
-                      Zur Download-Seite
-                    </button>
-                  ))}
-              </div>
             </div>
           </div>
 

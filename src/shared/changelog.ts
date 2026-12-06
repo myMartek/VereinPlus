@@ -12,6 +12,12 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.10.2',
+    datum: '2026-12-06',
+    titel: 'Einstellungen: Updates und Speicherort zuerst',
+    aenderungen: ['Die Karte „Updates“ steht ganz oben, darunter „Daten“ mit dem Speicherort; der Rest folgt wie bisher']
+  },
+  {
     version: '1.10.1',
     datum: '2026-12-06',
     titel: 'Tippfehler bei der Gegner-DWZ verzerren die Leistung nicht mehr',
