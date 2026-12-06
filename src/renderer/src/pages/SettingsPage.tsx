@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { formatDate } from '../../../shared/dates'
 import { mergeFunktionen, normalize, splitFunktionen } from '../../../shared/fields'
 import type { Club, DataDirCheck, DwzSchedule, Settings } from '../../../shared/types'
+import { ChangelogDialog } from '../Changelog'
 import { Modal, Toolbar, useApp } from '../ui'
 
 const REPO_URL = 'https://github.com/myMartek/schachverein-mitgliederverwaltung'
@@ -9,6 +10,7 @@ const REPO_URL = 'https://github.com/myMartek/schachverein-mitgliederverwaltung'
 export function SettingsPage() {
   const { state, setState, toast, update, updateProgress, checkUpdate, installUpdate } = useApp()
   const [checking, setChecking] = useState(false)
+  const [changelog, setChangelog] = useState(false)
   const { settings } = state
   const [draft, setDraft] = useState(settings)
   const [query, setQuery] = useState('')
@@ -323,6 +325,9 @@ export function SettingsPage() {
                 </small>
               </div>
               <div className="inline">
+                <button className="btn" onClick={() => setChangelog(true)}>
+                  Änderungen anzeigen
+                </button>
                 <button className="btn" onClick={searchUpdate} disabled={checking}>
                   {checking && <span className="spinner" />}
                   Jetzt suchen
@@ -355,6 +360,8 @@ export function SettingsPage() {
           </div>
         </div>
       </div>
+
+      {changelog && <ChangelogDialog onClose={() => setChangelog(false)} />}
 
       {pending && (
         <Modal

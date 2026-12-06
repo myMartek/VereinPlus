@@ -2325,3 +2325,56 @@ tr.off td {
     font-size: 6.6pt;
   }
 }
+
+
+/* Änderungsverlauf */
+.changelog-entry {
+  position: relative;
+  padding: 0 0 18px 20px;
+  border-left: 2px solid var(--border);
+  margin-left: 6px;
+}
+
+.changelog-entry:last-child {
+  padding-bottom: 0;
+}
+
+.changelog-entry::before {
+  content: '';
+  position: absolute;
+  left: -7px;
+  top: 3px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--bg);
+  border: 2px solid var(--text-3);
+}
+
+.changelog-entry.current::before {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.changelog-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.changelog-head .muted {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.changelog-title {
+  font-weight: 600;
+  margin: 4px 0 4px;
+}
+
+.changelog-entry ul {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text-2);
+  line-height: 1.45;
+}

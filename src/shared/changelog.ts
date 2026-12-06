@@ -1,0 +1,172 @@
+export interface ChangelogEntry {
+  version: string
+  /** Tag der Veröffentlichung, JJJJ-MM-TT */
+  datum: string
+  titel: string
+  aenderungen: string[]
+}
+
+/**
+ * Alle Versionen, die neueste zuerst. Zu jeder neuen Version gehört hier ein Eintrag;
+ * ein Test prüft, dass der oberste zur Version in package.json passt.
+ */
+export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.7.0',
+    datum: '2026-12-06',
+    titel: 'Änderungsverlauf in der App',
+    aenderungen: [
+      'Einstellungen: „Änderungen anzeigen“ öffnet den Verlauf aller Versionen mit Datum und Neuerungen',
+      'Die installierte Version ist markiert; der Verlauf ist auch ohne Netz lesbar'
+    ]
+  },
+  {
+    version: '1.6.1',
+    datum: '2026-12-06',
+    titel: 'Planer leitet die Aufstellung selbst ab',
+    aenderungen: [
+      'Ohne festgelegte Aufstellung nimmt der Planer Mannschaft und Brett aus den Ergebnissen der laufenden und der vorigen Saison',
+      'Die voraussichtliche Aufstellung zeigt Stammspieler schon vor der Zusage, mit Marke „offen“ oder „zugesagt“',
+      'Die Gegner-Vorschau vergleicht Brett für Brett, ohne dass vorher Antworten eingetragen sind',
+      'Der kopierte Text markiert Spieler ohne Zusage'
+    ]
+  },
+  {
+    version: '1.6.0',
+    datum: '2026-12-06',
+    titel: 'Aufstellungsplaner, Gegner-Vorschau und Kalender',
+    aenderungen: [
+      'Spielpläne: Planer je anstehendem Spiel mit Zu- und Absagen, Aufstellung nach Rangfolge und Text zum Verschicken',
+      'Gegner-Vorschau aus den Spielberichten der Liga: erwartete Aufstellung Brett für Brett mit DWZ-Vergleich',
+      'Neuer Reiter Kalender mit Spieltagen, Geburtstagen, Jubiläen und eigenen, auch wöchentlichen Terminen',
+      'Kalender lässt sich als Kalenderdatei für Handy und Rechner exportieren'
+    ]
+  },
+  {
+    version: '1.5.0',
+    datum: '2026-12-06',
+    titel: 'Saison-Rangliste im Vergleich mit der ganzen Liga',
+    aenderungen: [
+      'Statistiken: Die Saison-Rangliste lässt sich auf alle Spieler der eigenen Liga erweitern, die eigenen sind hervorgehoben',
+      'Die App liest dafür die Spielberichte aller Mannschaften beim Verband und holt ältere Berichte nicht noch einmal'
+    ]
+  },
+  {
+    version: '1.4.0',
+    datum: '2026-12-06',
+    titel: 'Ehrungen mit Urkunden, Paket zur Versammlung',
+    aenderungen: [
+      'Neuer Reiter Ehrungen: Vereinsjubiläen und runde Geburtstage des laufenden und des nächsten Jahres',
+      'Urkunden im Format A4 mit Vereinslogo, Figurenreihe und Schachbrett; Texte, Ort und Unterzeichner sind änderbar',
+      'Listen & Druck: Paket zur Versammlung mit Deckblatt, Anlage 1 bis 3 und Ehrungsliste in einem PDF'
+    ]
+  },
+  {
+    version: '1.3.0',
+    datum: '2026-12-06',
+    titel: 'Rekorde, Spieltag, E-Mail-Verteiler und Suche',
+    aenderungen: [
+      'Der Abruf beim Verband speichert den Spieltag jeder Partie und trägt ihn bei vorhandenen Ergebnissen nach',
+      'Statistiken: Ansicht Rekorde mit Bestwerten und den längsten Serien',
+      'Mitglieder: Verteiler stellt die E-Mail-Adressen einer Gruppe zum Kopieren oder für das Mail-Programm zusammen',
+      'Suche über Mitglieder, Spieler, Spiele und Seiten mit Cmd+K oder Strg+K'
+    ]
+  },
+  {
+    version: '1.2.0',
+    datum: '2026-12-06',
+    titel: 'Reiter Statistiken und Spielpläne',
+    aenderungen: [
+      'Statistiken als eigener Reiter: Ranglisten, Mannschaften, Spielzeiten je Spieler und Einsätze nach Brett',
+      'Spielpläne: Tabelle, Spielplan, nächste Spiele und Spielberichte je Brett für die Ligen der eigenen Mannschaften',
+      'Die Daten kommen auf Knopfdruck vom Verband und bleiben ohne Netz sichtbar'
+    ]
+  },
+  {
+    version: '1.1.0',
+    datum: '2026-12-05',
+    titel: 'Drei Dokumente in Listen & Druck',
+    aenderungen: [
+      'Mitgliederliste mit Kontaktdaten im Hochformat',
+      'Interne Mitgliederliste mit Alter und Vereinszugehörigkeit im Querformat',
+      'Vereinsstatistik mit Altersstruktur und Jubiläen'
+    ]
+  },
+  {
+    version: '1.0.4',
+    datum: '2026-12-05',
+    titel: 'Import-Vorschau trennt Ergänzung und Änderung',
+    aenderungen: [
+      'Zeilen, die nur leere Felder füllen, heißen Ergänzung und haben einen eigenen Filter',
+      'Die Vorschau zeigt getrennt, was ersetzt und was ergänzt wird'
+    ]
+  },
+  {
+    version: '1.0.3',
+    datum: '2026-12-05',
+    titel: 'Ergebnis-Abruf mit „Alle auswählen“',
+    aenderungen: ['Im Abruf-Dialog wählen zwei Knöpfe alle neuen und abweichenden Ergebnisse auf einmal aus oder ab']
+  },
+  {
+    version: '1.0.2',
+    datum: '2026-12-05',
+    titel: 'Werte unter der Maus in allen Diagrammen',
+    aenderungen: ['Linien- und Balkendiagramme zeigen die Werte der Stelle, über der die Maus steht']
+  },
+  {
+    version: '1.0.1',
+    datum: '2026-12-05',
+    titel: 'Mehrere Funktionen beim Import',
+    aenderungen: ['Eine Zelle mit mehreren Funktionen wird getrennt; jede landet beim Mitglied und in der Auswahlliste']
+  },
+  {
+    version: '1.0.0',
+    datum: '2026-12-05',
+    titel: 'Erste stabile Version',
+    aenderungen: [
+      'Mannschaftskämpfe: Ergebnisse der laufenden und vorigen Saison vom Verband abrufen, prüfen und übernehmen (Hessen)',
+      'Abgleich mit vorhandenen Ergebnissen: neu, vorhanden oder abweichend'
+    ]
+  },
+  {
+    version: '0.2.2',
+    datum: '2026-12-05',
+    titel: 'Funktionen im Verein als Auswahlliste',
+    aenderungen: [
+      'Funktion beim Mitglied als Auswahl, neue lassen sich direkt anlegen',
+      'Auswahlliste in den Einstellungen pflegen; der Import nimmt neue Funktionen von selbst auf'
+    ]
+  },
+  {
+    version: '0.2.1',
+    datum: '2026-12-05',
+    titel: 'Aufstellung aus Ergebnissen',
+    aenderungen: [
+      'Die Aufstellung lässt sich aus den Ergebnissen einer Saison ableiten und festlegen',
+      'Die Spielerstatistik öffnet sich direkt aus der Mitgliederliste'
+    ]
+  },
+  {
+    version: '0.2.0',
+    datum: '2026-12-05',
+    titel: 'Spielerstatistik, Vereinslogo und Update',
+    aenderungen: [
+      'Mannschaftskämpfe: DWZ des Gegners, Import von Einzelergebnissen, Ranglisten und Statistik je Spieler mit Leistungszahl',
+      'Übersicht mit Mitgliederbestand, Zusammensetzung, Aufstellung und bester DWZ',
+      'Vereinslogo in Einstellungen, Seitenleiste und auf gedruckten Listen',
+      'Listen: neues Druckbild, Weitergabe als Standard',
+      'Die App aktualisiert sich über GitHub; neues App-Icon'
+    ]
+  },
+  {
+    version: '0.1.0',
+    datum: '2026-12-05',
+    titel: 'Erste Version',
+    aenderungen: [
+      'Mitglieder verwalten, Daten liegen lokal in einem frei wählbaren Ordner',
+      'Import aus Excel und CSV mit Spaltenwahl und Vorschau',
+      'DWZ-Abgleich mit dem Schachbund, von Hand oder nach Zeitplan',
+      'Mannschaftskämpfe, Statistik, Listen und Druck'
+    ]
+  }
+]
