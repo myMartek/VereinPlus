@@ -232,7 +232,7 @@ describe('Abruf einer Saison', () => {
 
   it('meldet verständlich, wenn Verein oder Verband nicht passen', async () => {
     expect((await load({ zps: '59002' })).error).toContain('nicht gefunden')
-    expect((await load({ zps: 'C0501', lv: 'C' })).error).toContain('kein Ergebnisdienst')
+    expect((await load({ zps: '20501', lv: '2' })).error).toContain('kein Ergebnisdienst')
     expect((await load({ zps: '' })).ok).toBe(false)
   })
 })

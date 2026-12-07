@@ -274,6 +274,66 @@ export class Store {
     writeJson(this.file('schedule'), data)
   }
 
+  /** Schreibt einen Datenbereich nach einer Änderung durch den Abgleich */
+  persist(col: 'members' | 'teamResults' | 'events' | 'plans' | 'settings' | 'dwz' | 'schedule' | 'leagueGames'): void {
+    if (col === 'members') this.saveMembers()
+    else if (col === 'teamResults') this.saveTeamResults()
+    else if (col === 'events') writeJson(this.file('events'), { version: 1, events: this.events })
+    else if (col === 'plans') writeJson(this.file('plans'), { version: 1, plans: this.plans })
+    else if (col === 'settings') writeJson(this.file('settings'), this.settings)
+    else {
+      const data = this[col]
+      if (data) writeJson(this.file(col), data)
+      else fs.rmSync(this.file(col), { force: true })
+    }
+  }
+
+  /** Vereinslogo als Name und Inhalt (Base64), für den Abgleich */
+  logoFile(): { name: string; data: string } | null {
+    if (!this.settings.logo) return null
+    try {
+      const name = path.basename(this.settings.logo)
+      return { name, data: fs.readFileSync(path.join(this.dataDir, name)).toString('base64') }
+    } catch {
+      return null
+    }
+  }
+
+  /** Legt ein abgeglichenes Logo ab; null entfernt es */
+  writeLogoFile(logo: { name: string; data: string } | null): void {
+    if (!logo) return
+    const name = path.basename(logo.name)
+    if (!/^logo\.(png|jpg|svg|webp|gif)$/.test(name)) return
+    fs.writeFileSync(path.join(this.dataDir, name), Buffer.from(logo.data, 'base64'))
+  }
+
+  /** Sichert alle Dateien, bevor ein Beitritt sie mit den Daten des Vereins überschreibt */
+  backupAll(reason: string): string {
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+    const target = path.join(this.dataDir, BACKUP_DIR, `${reason}-${stamp}`)
+    fs.mkdirSync(target, { recursive: true })
+    const logo = this.settings.logo ? [path.basename(this.settings.logo)] : []
+    for (const entry of [...Object.values(FILES), ...logo]) {
+      const from = path.join(this.dataDir, entry)
+      if (fs.existsSync(from)) fs.copyFileSync(from, path.join(target, entry))
+    }
+    return target
+  }
+
+  /** Leert alle Vereinsdaten; Einstellungen des Geräts bleiben */
+  clearForSync(): void {
+    const keep = { dwzZeitplan: this.settings.dwzZeitplan, autoUpdate: this.settings.autoUpdate }
+    this.members = []
+    this.teamResults = []
+    this.events = []
+    this.plans = {}
+    this.dwz = null
+    this.schedule = null
+    this.leagueGames = null
+    this.settings = { ...DEFAULT_SETTINGS, ...keep }
+    for (const col of ['members', 'teamResults', 'events', 'plans', 'settings', 'dwz', 'schedule', 'leagueGames'] as const) this.persist(col)
+  }
+
   static hasData(dir: string): boolean {
     return fs.existsSync(path.join(dir, FILES.members))
   }

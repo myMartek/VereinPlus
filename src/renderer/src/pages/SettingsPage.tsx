@@ -4,7 +4,8 @@ import { mergeFunktionen, normalize, splitFunktionen } from '../../../shared/fie
 import { ratingRanges, ratingRule } from '../../../shared/teamstats'
 import type { Club, DataDirCheck, DwzSchedule, Settings } from '../../../shared/types'
 import { ChangelogDialog } from '../Changelog'
-import { Modal, Toolbar, useApp } from '../ui'
+import { SyncSettings } from '../SyncSettings'
+import { Modal, Segmented, Toolbar, can, useApp } from '../ui'
 
 const REPO_URL = 'https://github.com/myMartek/schachverein-mitgliederverwaltung'
 
@@ -66,6 +67,9 @@ export function SettingsPage() {
   const [checking, setChecking] = useState(false)
   const [changelog, setChangelog] = useState(false)
   const { settings } = state
+  const [tab, setTab] = useState<'allgemein' | 'sync'>('allgemein')
+  // Im Verein ohne Recht: Vereinsdaten nur ansehen
+  const locked = !can(state, 'einstellungen.bearbeiten')
   const [draft, setDraft] = useState(settings)
   const [query, setQuery] = useState('')
   const [clubs, setClubs] = useState<Club[] | null>(null)
@@ -168,9 +172,29 @@ export function SettingsPage() {
 
   return (
     <>
-      <Toolbar title="Einstellungen" />
+      <Toolbar title="Einstellungen">
+        <Segmented
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'allgemein', label: 'Allgemein' },
+            { value: 'sync', label: 'Synchronisierung' }
+          ]}
+        />
+      </Toolbar>
       <div className="content">
+        {tab === 'sync' ? (
+          <div className="content-narrow grid">
+            <SyncSettings />
+          </div>
+        ) : (
         <div className="content-narrow grid">
+          {locked && (
+            <div className="note">
+              Die Vereinseinstellungen ändert in diesem Verein, wer die Berechtigung dazu hat. Updates, DWZ-Zeitplan und Speicherort
+              gelten nur für diesen Rechner und bleiben frei.
+            </div>
+          )}
           <div className="card">
             <h2>Updates</h2>
             <div className="setting">
@@ -245,7 +269,7 @@ export function SettingsPage() {
             </div>
           </div>
 
-          <div className="card">
+          <div className={'card' + (locked ? ' locked' : '')} inert={locked || undefined}>
             <h2>Verein</h2>
             <div className="setting">
               <div className="setting-label">
@@ -334,7 +358,7 @@ export function SettingsPage() {
             </div>
           </div>
 
-          <div className="card">
+          <div className={'card' + (locked ? ' locked' : '')} inert={locked || undefined}>
             <h2>Funktionen im Verein</h2>
             <div className="muted" style={{ marginBottom: 10 }}>
               Diese Einträge stehen beim Mitglied zur Auswahl. Ein Mitglied kann mehrere Funktionen haben. Beim Import
@@ -446,7 +470,7 @@ export function SettingsPage() {
             </div>
           </div>
 
-          <div className="card">
+          <div className={'card' + (locked ? ' locked' : '')} inert={locked || undefined}>
             <h2>Leistungszahl</h2>
             <div className="setting">
               <div className="setting-label">
@@ -484,6 +508,7 @@ export function SettingsPage() {
             </div>
           </div>
         </div>
+        )}
       </div>
 
       {changelog && <ChangelogDialog onClose={() => setChangelog(false)} />}

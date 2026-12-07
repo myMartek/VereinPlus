@@ -19,7 +19,30 @@ import type {
  * Gelesen werden die öffentlichen Seiten; eine offene Schnittstelle gibt es nicht.
  */
 export const NULIGA_FEDERATIONS: Record<string, { origin: string; federation: string; name: string }> = {
-  '5': { origin: 'https://hsv-schach.liga.nu', federation: 'LV5 Hessen', name: 'Hessischer Schachverband' }
+  '1': { origin: 'https://bsv-schach.liga.nu', federation: 'LV1 Baden', name: 'Badischer Schachverband' },
+  '5': { origin: 'https://hsv-schach.liga.nu', federation: 'LV5 Hessen', name: 'Hessischer Schachverband' },
+  C: { origin: 'https://svw-schach.liga.nu', federation: 'LVC Württemberg', name: 'Schachverband Württemberg' },
+  F: { origin: 'https://svs-schach.liga.nu', federation: 'LVF Sachsen', name: 'Sächsischer Schachverband' }
+}
+
+/**
+ * Landesverbände ohne nuLiga: wo ihre Ligen stehen. Noch nicht angebunden; die App nennt das System,
+ * damit klar ist, warum Spielpläne fehlen. Stand der Recherche: Dezember 2026.
+ */
+export const OTHER_LEAGUE_SYSTEMS: Record<string, { name: string; system: string }> = {
+  '2': { name: 'Bayerischer Schachbund', system: 'Ligamanager des Bayerischen Schachbunds' },
+  '3': { name: 'Berliner Schachverband', system: 'Seiten des Berliner Schachverbands' },
+  '4': { name: 'Hamburger Schachverband', system: 'Seiten des Hamburger Schachverbands' },
+  '6': { name: 'Schachbund Nordrhein-Westfalen', system: 'Ergebnisdienst des Deutschen Schachbunds' },
+  '7': { name: 'Niedersächsischer Schachverband', system: 'Seiten des Niedersächsischen Schachverbands' },
+  '8': { name: 'Schachbund Rheinland-Pfalz', system: 'eigener Ergebnisdienst des Schachbunds Rheinland-Pfalz' },
+  '9': { name: 'Saarländischer Schachverband', system: 'Chess League Manager' },
+  A: { name: 'Schachverband Schleswig-Holstein', system: 'Chess League Manager' },
+  B: { name: 'Landesschachbund Bremen', system: 'Chess League Manager' },
+  D: { name: 'Landesschachbund Brandenburg', system: 'ChessOrganizer auf schachligen.de' },
+  E: { name: 'Landesschachverband Mecklenburg-Vorpommern', system: 'Chess League Manager' },
+  G: { name: 'Landesschachverband Sachsen-Anhalt', system: 'Chess League Manager' },
+  H: { name: 'Thüringer Schachbund', system: 'Chess League Manager' }
 }
 
 const APP = '/cgi-bin/WebObjects/nuLigaSCHACHDE.woa/wa'

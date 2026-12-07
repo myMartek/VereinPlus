@@ -3,7 +3,7 @@ import { candidates, expectedLineup, lineupText, opponentPreview, squad, suggest
 import { displayName } from '../../shared/fields'
 import { latestSeason, playerKey, seasonLabel } from '../../shared/teamstats'
 import type { Fixture, League, MatchPlan } from '../../shared/types'
-import { Modal, Segmented, dwzText, fmt, useApp } from './ui'
+import { Modal, Segmented, dwzText, fmt, useApp, useCan } from './ui'
 
 export const planKey = (league: League, fixture: Fixture) => `${league.mannschaft}|${fixture.id}`
 
@@ -17,6 +17,7 @@ const GROUP_LABEL = { stamm: 'Stammspieler', ersatz: 'Ersatz aus unteren Mannsch
 /** Planung eines Spieltags: Zu- und Absagen, vorgeschlagene Aufstellung und Blick auf den Gegner. */
 export function PlannerDialog({ league, fixture, onClose }: { league: League; fixture: Fixture; onClose: () => void }) {
   const { state, setState, toast } = useApp()
+  const may = useCan()
   const key = planKey(league, fixture)
   const team = league.mannschaft.split(' ').pop() ?? '1'
   const home = fixture.heim === league.mannschaft
@@ -189,7 +190,7 @@ export function PlannerDialog({ league, fixture, onClose }: { league: League; fi
                             <td style={{ width: 150, textAlign: 'right' }}>
                               <Segmented
                                 value={c.antwort}
-                                onChange={(v) => answer(c, v)}
+                                onChange={(v) => may('planung.antworten') && answer(c, v)}
                                 options={[
                                   { value: 'ja', label: 'Ja' },
                                   { value: 'offen', label: '?' },
@@ -219,6 +220,7 @@ export function PlannerDialog({ league, fixture, onClose }: { league: League; fi
                     min={1}
                     max={12}
                     value={plan.bretter}
+                    disabled={!may('planung.bearbeiten')}
                     onChange={(e) => {
                       const bretter = Math.max(1, Math.min(12, Number(e.target.value) || 1))
                       change((current) => ({ ...current, bretter }))
@@ -268,6 +270,7 @@ export function PlannerDialog({ league, fixture, onClose }: { league: League; fi
               <textarea
                 className="input"
                 rows={3}
+                disabled={!may('planung.bearbeiten')}
                 defaultValue={plan.notiz}
                 onBlur={(e) => {
                   const notiz = e.target.value

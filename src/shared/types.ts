@@ -1,3 +1,4 @@
+import type { PairPending, Profile, SyncAdmin, SyncInfo } from './sync'
 export const STATUS = ['aktiv', 'passiv', 'anmelden', 'abmelden', 'abgemeldet'] as const
 export type Status = (typeof STATUS)[number]
 
@@ -259,6 +260,12 @@ export interface AppState {
   platform: string
   version: string
   accentColor: string
+  /** Anmeldung beim Sync-Dienst; null: die App arbeitet allein auf diesem Rechner */
+  sync: SyncInfo | null
+  /** Laufende Anmeldung mit 6-stelligem Code */
+  syncPair: PairPending | null
+  /** Hinweis zum Abgleich, etwa nach dem Entfernen durch einen Admin */
+  syncNotice: string
 }
 
 export interface ImportSheetInfo {
@@ -525,6 +532,21 @@ export interface Api {
   /** randlos: ohne Seitenränder und Fußzeile, die Seite bestimmt ihr Format selbst (Urkunden, Paket) */
   exportPdf(defaultName: string, landscape: boolean, footer: string, randlos?: boolean): Promise<boolean>
   print(landscape: boolean, randlos?: boolean): Promise<void>
+  syncCreate(server: string, verein: string, name: string): Promise<AppState>
+  syncStartPair(server: string, kind: 'join' | 'device', name: string): Promise<AppState>
+  syncCancelPair(): Promise<AppState>
+  syncRestore(server: string, restoreKey: string): Promise<AppState>
+  syncApprove(code: string, profileId?: string): Promise<{ art: string; name: string }>
+  syncRestoreKey(): Promise<string>
+  syncRenewKey(): Promise<AppState>
+  syncLeave(): Promise<AppState>
+  syncNow(): Promise<AppState>
+  syncDismissNotice(): Promise<AppState>
+  syncAdmin(): Promise<SyncAdmin>
+  syncAdminUser(id: string, patch: { profileId?: string; name?: string; restoreKey?: 'neu' }): Promise<SyncAdmin>
+  syncAdminRemoveUser(id: string): Promise<SyncAdmin>
+  syncAdminProfile(profile: { id?: string; name: string; rechte: Profile['rechte'] }): Promise<SyncAdmin>
+  syncAdminDeleteProfile(id: string): Promise<SyncAdmin>
   checkForUpdate(): Promise<UpdateInfo>
   installUpdate(): Promise<{ ok: boolean; message: string }>
   onUpdateProgress(cb: (percent: number) => void): () => void

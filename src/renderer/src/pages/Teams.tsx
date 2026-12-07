@@ -18,7 +18,7 @@ import {
 import type { Member, ResultsFileInfo, TeamResult } from '../../../shared/types'
 import { OnlineResultsDialog, onlineSource } from '../OnlineResults'
 import { percent } from '../PlayerStats'
-import { Icon, Leistung, Modal, Segmented, Toolbar, dwzText, fmt, useApp } from '../ui'
+import { Icon, Leistung, Modal, Segmented, Toolbar, dwzText, fmt, useApp, useCan } from '../ui'
 
 const PAGE_SIZE = 300
 
@@ -445,6 +445,7 @@ function SeasonRanking({ results, members, saison, min }: { results: TeamResult[
 
 export function Teams() {
   const { state, today, navigate, openPlayer, toast } = useApp()
+  const may = useCan()
   const ligen = state.schedule?.ligen ?? []
   const hasMeldung = ligen.some((l) => (l.meldung?.length ?? 0) > 0)
   const rule = ratingRule(state.settings)
@@ -593,7 +594,7 @@ export function Teams() {
           Ranglisten und Auswertungen
         </button>
         <div className="spacer" />
-        {verband && (
+        {verband && may('ergebnisse.bearbeiten') && (
           <button
             className="btn"
             title={`Neue Ergebnisse beim ${verband.name} abrufen und prüfen; Spielpläne und Tabellen werden dabei aktualisiert`}
@@ -603,10 +604,12 @@ export function Teams() {
             Abrufen…
           </button>
         )}
-        <button className="btn" onClick={startImport}>
-          <Icon name="import" size={14} />
-          Importieren…
-        </button>
+        {may('ergebnisse.bearbeiten') && (
+          <button className="btn" onClick={startImport}>
+            <Icon name="import" size={14} />
+            Importieren…
+          </button>
+        )}
         {!empty && (
           <>
             <button className="btn" onClick={exportPdf} disabled={printing} title="Die gezeigte Ansicht als PDF speichern">
@@ -617,10 +620,12 @@ export function Teams() {
             </button>
           </>
         )}
-        <button className="btn primary" onClick={() => setEditing(emptyResult(latest ?? currentYear))}>
-          <Icon name="plus" size={14} />
-          Ergebnis
-        </button>
+        {may('ergebnisse.bearbeiten') && (
+          <button className="btn primary" onClick={() => setEditing(emptyResult(latest ?? currentYear))}>
+            <Icon name="plus" size={14} />
+            Ergebnis
+          </button>
+        )}
       </Toolbar>
       {view === 'aufstellung' && (hasMeldung || !empty) && (
         <div className="subbar">
@@ -796,7 +801,7 @@ export function Teams() {
                       </td>
                     </tr>
                     {g.results.map((r) => (
-                      <tr key={r.id} className="clickable" onClick={() => setEditing(r)}>
+                      <tr key={r.id} className={may('ergebnisse.bearbeiten') ? 'clickable' : ''} onClick={() => may('ergebnisse.bearbeiten') && setEditing(r)}>
                         <td className="num muted">{r.brett ?? ''}</td>
                         <td style={{ fontWeight: 550 }}>{r.spieler}</td>
                         <td className="num">{points(r.punkte)}</td>

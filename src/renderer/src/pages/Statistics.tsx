@@ -19,7 +19,7 @@ import type { Member, TeamResult } from '../../../shared/types'
 import { LineChart } from '../charts'
 import { onlineSource } from '../OnlineResults'
 import { percent } from '../PlayerStats'
-import { Icon, Leistung, Segmented, StatusBadge, Toolbar, fmt, useApp } from '../ui'
+import { Icon, Leistung, Segmented, StatusBadge, Toolbar, fmt, useApp, useCan } from '../ui'
 
 const PAGE_SIZE = 300
 
@@ -226,6 +226,7 @@ function heat(value: number, max: number): string | undefined {
 
 export function Statistics() {
   const { state, setState, navigate, openPlayer, toast } = useApp()
+  const may = useCan()
   const rule = ratingRule(state.settings)
   const [view, setView] = useState<View>('saison')
   const [leagueMode, setLeagueMode] = useState(false)
@@ -450,7 +451,7 @@ export function Statistics() {
           )}
           {view === 'saison' && leagueMode && (
             <>
-              <button className="btn" onClick={loadLeague} disabled={loading !== null}>
+              <button className="btn" onClick={loadLeague} disabled={loading !== null || !(may('spielplan.abrufen') || may('ergebnisse.bearbeiten'))}>
                 {loading ? <span className="spinner" /> : <Icon name="refresh" size={14} />}
                 {loading
                   ? loading.total
@@ -546,7 +547,7 @@ export function Statistics() {
                     {verband?.name ?? 'Verband'}. Das dauert beim ersten Mal etwa eine halbe Minute, danach werden nur
                     neue Berichte geholt.
                   </p>
-                  <button className="btn primary" onClick={loadLeague} disabled={loading !== null}>
+                  <button className="btn primary" onClick={loadLeague} disabled={loading !== null || !(may('spielplan.abrufen') || may('ergebnisse.bearbeiten'))}>
                     {loading && <span className="spinner" />}
                     Ligadaten abrufen
                   </button>

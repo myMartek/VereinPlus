@@ -1,0 +1,83 @@
+# Sync-Dienst der Mitgliederverwaltung
+
+Der Sync-Dienst hält die Vereinsdaten für alle angemeldeten Geräte und meldet jede Änderung sofort an die anderen.
+Er ist eine einzelne Datei ohne Fremdpakete und braucht nur **Node.js 20 oder neuer**.
+
+Die App arbeitet auch ohne den Dienst vollständig. Er wird erst gebraucht, wenn mehrere Rechner dieselben Daten nutzen sollen.
+
+## Was der Dienst tut
+
+- Er speichert je Verein die Datensätze, Nutzer, Geräte und Profile als JSON-Dateien in `DATA_DIR` (Dateirechte 600).
+- Er prüft jede Änderung gegen die Rechte des Nutzers. Wer etwas nicht darf, bekommt es nicht gespeichert, auch nicht über eine veränderte App.
+- Er gibt jedem Gerät nur die Daten, die das Profil sehen darf. Ohne „Alle Mitgliederdaten sehen“ kommen nur aktive und passive Mitglieder mit den Angaben der Mitgliederliste an.
+- Neue Stände meldet er über einen offenen Kanal (Server-Sent Events) sofort an alle verbundenen Geräte.
+
+## Einrichten auf einem Server (z. B. NetCup, Debian oder Ubuntu)
+
+1. **Node.js installieren** (Version 20 oder 22):
+
+   ```bash
+   curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt-get install -y nodejs
+   ```
+
+2. **Dienst ablegen.** Die Datei `sync-server.mjs` hängt an jeder Version auf GitHub unter „Releases“. Oder selbst bauen mit `npm run build:server` (liegt dann in `server/dist/`).
+
+   ```bash
+   sudo useradd --system --home /opt/mv-sync --shell /usr/sbin/nologin mvsync
+   sudo mkdir -p /opt/mv-sync/data && sudo cp sync-server.mjs /opt/mv-sync/
+   sudo chown -R mvsync: /opt/mv-sync && sudo chmod 700 /opt/mv-sync/data
+   ```
+
+3. **Als systemd-Dienst starten**, Datei `/etc/systemd/system/mv-sync.service`:
+
+   ```ini
+   [Unit]
+   Description=Mitgliederverwaltung Sync-Dienst
+   After=network.target
+
+   [Service]
+   User=mvsync
+   WorkingDirectory=/opt/mv-sync
+   Environment=PORT=8787
+   Environment=HOST=127.0.0.1
+   Environment=DATA_DIR=/opt/mv-sync/data
+   ExecStart=/usr/bin/node /opt/mv-sync/sync-server.mjs
+   Restart=always
+
+   [Install]
+   WantedBy=multi-user.target
+   ```
+
+   ```bash
+   sudo systemctl daemon-reload && sudo systemctl enable --now mv-sync
+   ```
+
+4. **HTTPS davor.** Die App spricht nur über `https://` mit dem Dienst. Am einfachsten mit Caddy, das das Zertifikat selbst holt. Eine Subdomain, z. B. `sync.example.de`, muss auf den Server zeigen. `/etc/caddy/Caddyfile`:
+
+   ```
+   sync.example.de {
+       reverse_proxy 127.0.0.1:8787 {
+           flush_interval -1
+       }
+   }
+   ```
+
+   `flush_interval -1` sorgt dafür, dass Änderungen sofort durchgereicht werden. Mit nginx entsprechend `proxy_buffering off;` und ein langes `proxy_read_timeout` setzen.
+
+5. **Prüfen:** `https://sync.example.de/api/health` zeigt `{"ok":true,...}`. Diese Adresse tragt ihr in der App unter Einstellungen › Synchronisierung ein.
+
+## Einstellungen
+
+| Variable | Vorgabe | Bedeutung |
+|---|---|---|
+| `PORT` | `8787` | Port, auf dem der Dienst lauscht |
+| `HOST` | `127.0.0.1` | Nur lokal lauschen; nach außen geht es über den HTTPS-Proxy |
+| `DATA_DIR` | `./sync-data` | Ordner für die Vereinsdaten |
+| `ALLOW_NEW_CLUBS` | `1` | `0` verbietet das Anlegen weiterer Vereine, sobald eurer steht |
+
+## Sicherheit und Datenschutz
+
+- **Mitgliederdaten liegen auf diesem Server.** Wer den Server betreibt, kann sie lesen. Für einen Verein heißt das: Der Server sollte einem Vereinsmitglied oder dem Verein gehören; bei einem Hoster wie NetCup braucht es den Vertrag zur Auftragsverarbeitung, den der Hoster anbietet.
+- **Nach dem Anlegen des Vereins `ALLOW_NEW_CLUBS=0` setzen**, damit niemand sonst den Dienst nutzt.
+- **Wiederherstellungsschlüssel** liegen im Klartext in `meta.json`, damit Admins sie anzeigen können. Geräte melden sich mit einem zufälligen Schlüssel an, von dem nur ein Hash gespeichert ist.
+- **Sicherung:** den Ordner `DATA_DIR` regelmäßig sichern, etwa täglich per `tar` oder Restic. Jede App hat zusätzlich ihre eigene vollständige Kopie.

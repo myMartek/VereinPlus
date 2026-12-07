@@ -22,3 +22,7 @@ spielplan.json
 ligaspiele.json
 termine.json
 planung.json
+
+# Sync-Dienst: gebaute Datei und Daten bleiben lokal
+server/dist/
+sync-data/

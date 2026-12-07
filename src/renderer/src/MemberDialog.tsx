@@ -4,7 +4,7 @@ import { displayName, joinFunktionen, mergeFunktionen, normalize, splitFunktione
 import { ageOf, membershipYears, summarizeTeamResults, teamKey, teamSummaryText } from '../../shared/stats'
 import { normalizeTeam } from '../../shared/teamstats'
 import { STATUS, STATUS_LABEL, type Member, type Status } from '../../shared/types'
-import { Modal, dwzText, useApp } from './ui'
+import { Modal, dwzText, useApp, can } from './ui'
 
 type TextKey = {
   [K in keyof Member]: Member[K] extends string ? K : never
@@ -91,6 +91,8 @@ function FunktionPicker({ value, onChange }: { value: string; onChange: (v: stri
 
 export function MemberDialog({ member, hint, onClose }: { member: Member; hint?: string; onClose: () => void }) {
   const { state, setState, today, toast, openPlayer } = useApp()
+  // Ohne Recht im Verein: nur ansehen
+  const readOnly = !can(state, 'mitglieder.bearbeiten')
   const [m, setM] = useState<Member>(member)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const isNew = !member.id
@@ -139,6 +141,17 @@ export function MemberDialog({ member, hint, onClose }: { member: Member; hint?:
       title={isNew ? 'Neues Mitglied' : displayName(member)}
       onClose={onClose}
       footer={
+        readOnly ? (
+          <>
+            <span className="muted" style={{ alignSelf: 'center' }}>
+              Nur ansehen: Mitglieder ändert in diesem Verein, wer die Berechtigung hat.
+            </span>
+            <div className="spacer" />
+            <button className="btn" onClick={onClose}>
+              Schließen
+            </button>
+          </>
+        ) : (
         <>
           {!isNew &&
             (confirmDelete ? (
@@ -163,9 +176,11 @@ export function MemberDialog({ member, hint, onClose }: { member: Member; hint?:
             {isNew ? 'Anlegen' : 'Speichern'}
           </button>
         </>
+        )
       }
     >
       {hint && <div className="note">{hint}</div>}
+      <div inert={readOnly || undefined} className={readOnly ? 'read-only' : undefined}>
 
       <div className="form-section">Person</div>
       <div className="form-grid">
@@ -280,6 +295,7 @@ export function MemberDialog({ member, hint, onClose }: { member: Member; hint?:
 
       <div className="form-section">Notizen</div>
       <textarea className="input" rows={3} value={m.notizen} onChange={(e) => set('notizen', e.target.value)} />
+      </div>
     </Modal>
   )
 }

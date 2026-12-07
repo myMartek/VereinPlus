@@ -15,7 +15,7 @@ import { squad } from '../../../shared/planner'
 import { ageOf, membershipYears, summarizeTeamResults, teamKey, teamSummaryText } from '../../../shared/stats'
 import { emptyMember, type Member } from '../../../shared/types'
 import { MailListDialog } from '../MailList'
-import { Icon, Segmented, StatusBadge, Toolbar, dwzText, useApp } from '../ui'
+import { Icon, Segmented, StatusBadge, Toolbar, dwzText, useApp, useCan } from '../ui'
 
 type Filter = 'mitglieder' | 'aktiv' | 'passiv' | 'offen' | 'abgemeldet' | 'alle'
 type SortKey = 'name' | 'status' | 'nr' | 'funktion' | 'dwz' | 'alter' | 'jahre' | 'ort'
@@ -102,6 +102,7 @@ function FacetMenu({
 
 export function Members() {
   const { state, today, openMember, openPlayer, navigate } = useApp()
+  const may = useCan()
   const [filter, setFilter] = useState<Filter>('mitglieder')
   const [query, setQuery] = useState('')
   const [selection, setSelectionState] = useState<FacetSelection>(kept.selection)
@@ -243,10 +244,12 @@ export function Members() {
           <Icon name="mail" size={14} />
           Verteiler
         </button>
-        <button className="btn primary" onClick={() => openMember(emptyMember())}>
-          <Icon name="plus" size={14} />
-          Neues Mitglied
-        </button>
+        {may('mitglieder.bearbeiten') && (
+          <button className="btn primary" onClick={() => openMember(emptyMember())}>
+            <Icon name="plus" size={14} />
+            Neues Mitglied
+          </button>
+        )}
       </Toolbar>
       {state.members.length > 0 && (
         <div className="subbar facets">

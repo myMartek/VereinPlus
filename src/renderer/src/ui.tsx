@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, type ReactNode } from 'react'
 import { partien, ratingRule, ratingState } from '../../shared/teamstats'
+import { TAB_RIGHTS, type Right } from '../../shared/sync'
 import type { AppState, Member, Status, UpdateInfo } from '../../shared/types'
 
 export type Page =
@@ -35,6 +36,24 @@ export interface AppContext {
 
 export const Ctx = createContext<AppContext>(null as unknown as AppContext)
 export const useApp = () => useContext(Ctx)
+
+/** Darf dieses Gerät das? Ohne Synchronisierung ist alles erlaubt. */
+export function can(state: AppState, right: Right): boolean {
+  return !state.sync || state.sync.rechte.includes(right)
+}
+
+/** Ist die Seite sichtbar? Die Einstellungen bleiben immer erreichbar, schon zum Abmelden. */
+export function pageAllowed(state: AppState, page: Page): boolean {
+  if (page === 'einstellungen') return true
+  const right = TAB_RIGHTS.find((t) => t.page === page)
+  return !right || can(state, right.id)
+}
+
+/** Kurzform in Komponenten: const may = useCan(); may('mitglieder.bearbeiten') */
+export function useCan(): (right: Right) => boolean {
+  const { state } = useApp()
+  return (right) => can(state, right)
+}
 
 const ICONS: Record<string, string> = {
   home: 'M3 10.5 12 3l9 7.5M5.5 9v11h13V9',

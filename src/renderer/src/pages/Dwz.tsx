@@ -4,7 +4,7 @@ import { suggestionKey } from '../../../shared/dwz'
 import { displayName } from '../../../shared/fields'
 import { emptyMember, type DwzPlayer, type Member } from '../../../shared/types'
 import { compareWithFederation } from '../federation'
-import { Icon, StatusBadge, Toolbar, useApp } from '../ui'
+import { Icon, StatusBadge, Toolbar, useApp, useCan } from '../ui'
 
 const SCHEDULE_LABEL = {
   manuell: 'nur manuell',
@@ -35,6 +35,7 @@ function memberFromPlayer(p: DwzPlayer): Member {
 
 export function DwzPage() {
   const { state, setState, toast, navigate, openMember } = useApp()
+  const may = useCan()
   const [busy, setBusy] = useState(false)
   const [showIgnored, setShowIgnored] = useState(false)
   const cmp = useMemo(() => compareWithFederation(state), [state])
@@ -106,10 +107,12 @@ export function DwzPage() {
           {' · '}Zeitplan: {SCHEDULE_LABEL[settings.dwzZeitplan]}
         </span>
         <div className="spacer" />
-        <button className="btn primary" onClick={update} disabled={busy}>
-          {busy ? <span className="spinner" /> : <Icon name="refresh" size={14} />}
-          Jetzt aktualisieren
-        </button>
+        {may('dwz.abrufen') && (
+          <button className="btn primary" onClick={update} disabled={busy}>
+            {busy ? <span className="spinner" /> : <Icon name="refresh" size={14} />}
+            Jetzt aktualisieren
+          </button>
+        )}
       </Toolbar>
       <div className="content flush">
         {!dwz ? (
@@ -146,7 +149,7 @@ export function DwzPage() {
                           <button className="btn small ghost" onClick={() => setIgnored(p, true)}>
                             Ignorieren
                           </button>
-                          <button className="btn small primary" onClick={() => add(p)}>
+                          <button className="btn small primary" disabled={!may('mitglieder.bearbeiten')} onClick={() => add(p)}>
                             Hinzufügen…
                           </button>
                         </div>

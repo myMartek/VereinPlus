@@ -2803,3 +2803,110 @@ tr.off td {
     white-space: nowrap;
   }
 }
+
+/* Zustand der Synchronisierung unten in der Seitenleiste */
+.sync-badge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font-size: calc(var(--fs) - 1px);
+  -webkit-app-region: no-drag;
+}
+
+.sync-badge i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+
+.sync-badge.online i {
+  background: var(--green);
+}
+
+.sync-badge.offline i {
+  background: var(--orange);
+}
+
+.sync-badge span {
+  color: var(--orange);
+}
+
+/* Einstellungen › Synchronisierung */
+.card.locked {
+  opacity: 0.7;
+}
+
+.sync-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.card.sync-option {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text);
+  font: inherit;
+  line-height: 1.45;
+}
+
+.card.sync-option b {
+  font-size: calc(var(--fs) + 2px);
+}
+
+.card.sync-option:hover {
+  border-color: var(--border-strong);
+}
+
+.card.sync-option.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.pair-code {
+  margin: 14px 0 12px;
+  font-size: 44px;
+  font-weight: 700;
+  letter-spacing: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.restore-key {
+  padding: 6px 10px;
+  border-radius: var(--radius-s);
+  background: var(--bg-soft);
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
+  font-size: calc(var(--fs) - 1px);
+  user-select: text;
+}
+
+.rights-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 8px 16px;
+}
+
+.rights-grid .check {
+  align-items: flex-start;
+  line-height: 1.35;
+}
+
+.rights-grid .check input {
+  margin-top: 2px;
+}
+
+.sync-badge.inline-badge {
+  display: inline-flex;
+  margin: 0 0 2px;
+  color: var(--text);
+  font-size: var(--fs);
+}

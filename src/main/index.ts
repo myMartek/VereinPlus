@@ -26,10 +26,13 @@ import {
 } from './files'
 import { fetchLeagueGames, fetchMatchReport, fetchOnlineResults, fetchSchedule } from './nuligaService'
 import { Store } from './store'
+import { SyncClient } from './sync'
+import type { Right } from '../shared/sync'
 import { checkForUpdate, installUpdate } from './updater'
 
 const isMac = process.platform === 'darwin'
 let store: Store
+let sync: SyncClient
 let win: BrowserWindow | null = null
 
 function accentColor(): string {
@@ -58,7 +61,10 @@ function state(): AppState {
     logo: store.logoDataUrl(),
     platform: process.platform,
     version: app.getVersion(),
-    accentColor: accentColor()
+    accentColor: accentColor(),
+    sync: sync.info(),
+    syncPair: sync.pending(),
+    syncNotice: sync.notice
   }
 }
 
@@ -122,9 +128,71 @@ function createWindow(): void {
 }
 
 async function scheduledDwz(isStartup: boolean): Promise<void> {
-  if (!isDwzDue(store, isStartup)) return
+  // Im Verein ruft nur ab, wer es darf; die anderen bekommen die neue DWZ über den Abgleich
+  if (!sync.can('dwz.abrufen') || !isDwzDue(store, isStartup)) return
   const result = await updateDwz(store)
+  sync.scan()
   if (result.ok) pushState()
+}
+
+/**
+ * Rechte je Kanal, solange das Gerät mit einem Verein abgleicht. Der Sync-Dienst prüft dasselbe noch einmal;
+ * hier verhindert es, dass lokal etwas entsteht, das der Dienst ohnehin ablehnen würde.
+ */
+const CHANNEL_RIGHTS: Record<string, Right[]> = {
+  saveMember: ['mitglieder.bearbeiten'],
+  deleteMember: ['mitglieder.bearbeiten'],
+  applyImport: ['mitglieder.bearbeiten'],
+  saveTeamResult: ['ergebnisse.bearbeiten'],
+  deleteTeamResult: ['ergebnisse.bearbeiten'],
+  applyResults: ['ergebnisse.bearbeiten'],
+  applyOnlineResults: ['ergebnisse.bearbeiten'],
+  fetchOnlineResults: ['ergebnisse.bearbeiten'],
+  updateSchedule: ['spielplan.abrufen', 'ergebnisse.bearbeiten'],
+  updateLeagueGames: ['spielplan.abrufen', 'ergebnisse.bearbeiten'],
+  dwzUpdate: ['dwz.abrufen'],
+  saveEvent: ['kalender.bearbeiten'],
+  deleteEvent: ['kalender.bearbeiten'],
+  pickLogo: ['einstellungen.bearbeiten'],
+  removeLogo: ['einstellungen.bearbeiten']
+}
+
+/** Kanäle, die nur lesen oder nach außen geben; nach ihnen braucht es keinen Abgleich */
+const READ_ONLY = new Set([
+  'getState',
+  'fetchMatchReport',
+  'exportText',
+  'exportTable',
+  'exportPdf',
+  'print',
+  'openMail',
+  'openExternal',
+  'checkForUpdate',
+  'searchClubs',
+  'pickDataDir',
+  'revealDataDir',
+  'openImportFile',
+  'readImportSheet',
+  'openResultsFile',
+  'fetchOnlineResults'
+])
+
+function allowed(channel: string, args: unknown[]): string | null {
+  if (!sync.active()) return null
+  const need = CHANNEL_RIGHTS[channel]
+  if (need && !need.some((r) => sync.can(r))) return 'Dafür fehlt dir im Verein die Berechtigung.'
+  if (channel === 'saveSettings') {
+    const keys = Object.keys((args[0] as object) ?? {})
+    if (keys.some((k) => k !== 'dwzZeitplan' && k !== 'autoUpdate') && !sync.can('einstellungen.bearbeiten'))
+      return 'Vereinseinstellungen darf in diesem Verein nur ändern, wer die Berechtigung hat.'
+  }
+  if (channel === 'savePlan' && !sync.can('planung.bearbeiten')) {
+    const [key, plan] = args as [string, MatchPlan]
+    const before = store.plans[key]
+    const onlyAnswers = plan && (before ? plan.bretter === before.bretter && plan.notiz === before.notiz : !plan.notiz)
+    if (!sync.can('planung.antworten') || !onlyAnswers) return 'Du darfst hier nur Zu- und Absagen eintragen.'
+  }
+  return null
 }
 
 function escapeHtml(text: string): string {
@@ -133,7 +201,17 @@ function escapeHtml(text: string): string {
 
 function registerIpc(): void {
   const handle = <A extends unknown[], R>(channel: string, fn: (...args: A) => R | Promise<R>) =>
-    ipcMain.handle(channel, (_e, ...args) => fn(...(args as A)))
+    ipcMain.handle(channel, async (_e, ...args) => {
+      const denied = allowed(channel, args)
+      if (denied) throw new Error(denied)
+      const result = await fn(...(args as A))
+      // Jede Änderung geht sofort an den Sync-Dienst; der Zustand danach enthält die Zahl der wartenden
+      if (!READ_ONLY.has(channel) && !channel.startsWith('sync')) {
+        sync.scan()
+        return (result && typeof result === 'object' && 'members' in (result as object) ? state() : result) as R
+      }
+      return result
+    })
 
   handle('getState', () => state())
   handle('saveMember', (m: Member) => {
@@ -403,6 +481,33 @@ function registerIpc(): void {
   handle('openExternal', (url: string) => {
     if (/^https:\/\//.test(url)) void shell.openExternal(url)
   })
+
+  // Synchronisierung
+  const syncState = async <T>(fn: () => Promise<T>) => {
+    await fn()
+    return state()
+  }
+  handle('syncCreate', (server: string, verein: string, name: string) => syncState(() => sync.createClub(server, verein, name)))
+  handle('syncStartPair', (server: string, kind: 'join' | 'device', name: string) => syncState(() => sync.startPair(server, kind, name)))
+  handle('syncCancelPair', () => {
+    sync.cancelPair()
+    return state()
+  })
+  handle('syncRestore', (server: string, key: string) => syncState(() => sync.restore(server, key)))
+  handle('syncApprove', (code: string, profileId?: string) => sync.approve(code, profileId))
+  handle('syncRestoreKey', () => sync.restoreKey())
+  handle('syncRenewKey', () => syncState(() => sync.renewKey()))
+  handle('syncLeave', () => syncState(() => sync.leave()))
+  handle('syncNow', () => syncState(() => sync.now()))
+  handle('syncDismissNotice', () => {
+    sync.notice = ''
+    return state()
+  })
+  handle('syncAdmin', () => sync.admin())
+  handle('syncAdminUser', (id: string, patch: { profileId?: string; name?: string; restoreKey?: 'neu' }) => sync.adminUser(id, patch))
+  handle('syncAdminRemoveUser', (id: string) => sync.adminRemoveUser(id))
+  handle('syncAdminProfile', (profile: { id?: string; name: string; rechte: Right[] }) => sync.adminProfile(profile))
+  handle('syncAdminDeleteProfile', (id: string) => sync.adminDeleteProfile(id))
 }
 
 const gotLock = app.requestSingleInstanceLock()
@@ -418,6 +523,7 @@ if (!gotLock) {
 
   void app.whenReady().then(() => {
     store = new Store()
+    sync = new SyncClient(store, () => pushState())
     registerIpc()
     createWindow()
 

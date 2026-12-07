@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { calendarEntries, toIcs, type CalEntry, type CalKind } from '../../../shared/calendar'
 import { formatDate } from '../../../shared/dates'
 import type { ClubEvent } from '../../../shared/types'
-import { Icon, Modal, Toolbar, useApp } from '../ui'
+import { Icon, Modal, Toolbar, useApp, useCan } from '../ui'
 
 const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember']
 const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
@@ -102,6 +102,7 @@ function EventDialog({ event, onClose }: { event: ClubEvent; onClose: () => void
 
 export function CalendarPage() {
   const { state, today, toast, navigate } = useApp()
+  const may = useCan()
   const [year, setYear] = useState(Number(today.slice(0, 4)))
   const [month, setMonth] = useState(Number(today.slice(5, 7)) - 1)
   const [kinds, setKinds] = useState<Set<CalKind>>(new Set(['spiel', 'termin', 'geburtstag', 'jubilaeum']))
@@ -143,7 +144,7 @@ export function CalendarPage() {
   const open = (e: CalEntry) => {
     if (e.art === 'termin') {
       const event = state.events.find((x) => x.id === e.eventId)
-      if (event) setEditing(event)
+      if (event && may('kalender.bearbeiten')) setEditing(event)
     } else if (e.art === 'spiel') navigate('spielplan')
   }
 
@@ -188,10 +189,12 @@ export function CalendarPage() {
         <button className="btn" onClick={exportIcs} title="Die gewählten Einträge für ein Jahr als Kalenderdatei speichern">
           Exportieren…
         </button>
-        <button className="btn primary" onClick={() => setEditing(emptyEvent(today >= from && today <= to ? today : from))}>
-          <Icon name="plus" size={14} />
-          Termin
-        </button>
+        {may('kalender.bearbeiten') && (
+          <button className="btn primary" onClick={() => setEditing(emptyEvent(today >= from && today <= to ? today : from))}>
+            <Icon name="plus" size={14} />
+            Termin
+          </button>
+        )}
       </Toolbar>
       <div className="subbar">
         {KINDS.map((k) => (
@@ -222,7 +225,7 @@ export function CalendarPage() {
               <div
                 className={'cal-cell' + (iso === today ? ' today' : '')}
                 key={iso}
-                onDoubleClick={() => setEditing(emptyEvent(iso))}
+                onDoubleClick={() => may('kalender.bearbeiten') && setEditing(emptyEvent(iso))}
                 title="Doppelklick: neuer Termin"
               >
                 <div className="cal-day">{d}</div>

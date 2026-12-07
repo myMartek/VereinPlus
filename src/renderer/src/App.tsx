@@ -17,7 +17,7 @@ import { SchedulePage } from './pages/Schedule'
 import { SettingsPage } from './pages/SettingsPage'
 import { Statistics } from './pages/Statistics'
 import { Teams } from './pages/Teams'
-import { Ctx, Icon, type Page } from './ui'
+import { Ctx, Icon, pageAllowed, type Page } from './ui'
 
 interface Toast {
   id: number
@@ -117,6 +117,22 @@ export function App() {
 
   const suggestionCount = useMemo(() => (state ? compareWithFederation(state).suggestions.length : 0), [state])
 
+  // Seiten ohne Recht verschwinden; steht man gerade auf einer, geht es zur ersten erlaubten
+  const nav = state ? NAV.filter((n) => pageAllowed(state, n.page)) : NAV
+  const firstPage = nav[0]?.page ?? 'einstellungen'
+  const pageOk = !state || pageAllowed(state, page)
+  useEffect(() => {
+    if (!pageOk) setPage(firstPage)
+  }, [pageOk, firstPage])
+
+  // Hinweise zum Abgleich einmal zeigen
+  const notice = state?.syncNotice
+  useEffect(() => {
+    if (!notice) return
+    toast(notice)
+    void window.api.syncDismissNotice().then(setState)
+  }, [notice, toast, setState])
+
   if (!state) return null
 
   const ctx = {
@@ -150,7 +166,7 @@ export function App() {
             Suchen
             <kbd>{state.platform === 'darwin' ? '⌘K' : 'Strg K'}</kbd>
           </button>
-          {NAV.map((n) => (
+          {nav.map((n) => (
             <button
               key={n.page}
               className={'nav-item' + (page === n.page ? ' active' : '')}
@@ -180,6 +196,23 @@ export function App() {
                 )}
               </div>
             )}
+            {state.sync && (
+              <button
+                className={'sync-badge ' + state.sync.status}
+                onClick={() => setPage('einstellungen')}
+                title={
+                  state.sync.status === 'online'
+                    ? `Abgeglichen mit ${state.sync.verein}`
+                    : state.sync.status === 'offline'
+                      ? 'Sync-Dienst nicht erreichbar; Änderungen werden später abgeglichen'
+                      : 'Verbinde mit dem Sync-Dienst'
+                }
+              >
+                <i />
+                {state.sync.status === 'online' ? 'Synchron' : state.sync.status === 'offline' ? 'Offline' : 'Verbinde …'}
+                {state.sync.wartend > 0 && <span> · {state.sync.wartend} wartend</span>}
+              </button>
+            )}
             Version {state.version}
           </div>
         </aside>
@@ -197,7 +230,7 @@ export function App() {
           {page === 'einstellungen' && <SettingsPage />}
         </main>
       </div>
-      {searching && <SearchPalette pages={NAV} onClose={() => setSearching(false)} />}
+      {searching && <SearchPalette pages={nav} onClose={() => setSearching(false)} />}
       {player && <PlayerStatsDialog name={player} onClose={() => setPlayer(null)} />}
       {editing && <MemberDialog member={editing.member} hint={editing.hint} onClose={() => setEditing(null)} />}
       <div className="toasts">

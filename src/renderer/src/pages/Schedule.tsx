@@ -1,9 +1,20 @@
 import { useEffect, useMemo, useState } from 'react'
-import { seasonOf } from '../../../shared/nuliga'
+import { NULIGA_FEDERATIONS, OTHER_LEAGUE_SYSTEMS, seasonOf } from '../../../shared/nuliga'
+
+/** Warum es für diesen Landesverband keine Spielpläne gibt */
+function otherSystem(lv: string): string {
+  const supported = Object.values(NULIGA_FEDERATIONS)
+    .map((f) => f.name)
+    .join(', ')
+  const other = OTHER_LEAGUE_SYSTEMS[lv.toUpperCase()]
+  return other
+    ? `Der ${other.name} veröffentlicht seine Ligen nicht über nuLiga, sondern über: ${other.system}. Das bindet die App noch nicht an. Unterstützt werden: ${supported}.`
+    : `Spielpläne und Tabellen liest die App aus dem nuLiga-Ergebnisdienst. Unterstützt werden: ${supported}.`
+}
 import type { Fixture, League, MatchReport, OnlineResults } from '../../../shared/types'
 import { OnlineResultsDialog, onlineSource, pendingResults } from '../OnlineResults'
 import { PlannerDialog, planKey } from '../Planner'
-import { Icon, Modal, Segmented, Toolbar, useApp } from '../ui'
+import { Icon, Modal, Segmented, Toolbar, useApp, useCan } from '../ui'
 
 const day = (iso: string) =>
   iso
@@ -310,6 +321,7 @@ function FixtureRound({
 
 export function SchedulePage() {
   const { state, setState, toast, today, navigate } = useApp()
+  const may = useCan()
   const schedule = state.schedule
   const [busy, setBusy] = useState(false)
   const [selected, setSelected] = useState('')
@@ -355,7 +367,7 @@ export function SchedulePage() {
     [league, today]
   )
 
-  const button = (
+  const button = !(may('spielplan.abrufen') || may('ergebnisse.bearbeiten')) ? null : (
     <button
       className="btn primary"
       onClick={update}
@@ -378,7 +390,7 @@ export function SchedulePage() {
             <h2>Kein Ergebnisdienst hinterlegt</h2>
             <p>
               {state.settings.zps
-                ? 'Spielpläne und Tabellen liest die App aus dem Ergebnisdienst des Landesverbands. Für deinen Landesverband ist noch keiner hinterlegt – derzeit wird Hessen unterstützt.'
+                ? otherSystem(state.settings.lv || state.settings.zps.slice(0, 1))
                 : 'Trage zuerst in den Einstellungen deinen Verein ein. Die Spielpläne kommen dann aus dem Ergebnisdienst des Landesverbands.'}
             </p>
             {!state.settings.zps && (

@@ -12,6 +12,20 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.0.0',
+    datum: '2026-12-07',
+    titel: 'Synchronisierung mit Rechten, weitere Landesverbände',
+    aenderungen: [
+      'Einstellungen › Synchronisierung: neuen Verein erstellen, per 6-stelligem Code beitreten oder ein weiteres Gerät anmelden',
+      'Jede Änderung geht sofort an den Sync-Dienst; die anderen Geräte zeigen sie gleich an. Ohne Netz arbeitet die App weiter und gleicht später ab',
+      'Admins nehmen Nutzer auf, entfernen sie und vergeben Profile: Admin, Alles lesen, Vorstand und Mitglied; eigene Profile mit Rechten je Seite und Funktion',
+      'Ohne Recht verschwinden Seiten und Knöpfe; der Dienst gibt nur die erlaubten Daten heraus und lehnt unerlaubte Änderungen ab',
+      'Wiederherstellungsschlüssel für jeden Nutzer; Admins können ihn anzeigen und weitergeben',
+      'Abmelden jederzeit: Die Daten bleiben auf dem Rechner',
+      'Spielpläne, Ergebnisse und Meldungen jetzt auch für Baden, Württemberg und Sachsen; für die übrigen Verbände nennt die App deren System'
+    ]
+  },
+  {
     version: '1.12.2',
     datum: '2026-12-07',
     titel: 'Keine Auswahl ohne Alternative',
