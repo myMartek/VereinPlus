@@ -114,6 +114,12 @@ export function createSyncServer(options: SyncServerOptions) {
     try {
       const meta = JSON.parse(fs.readFileSync(path.join(clubsDir, id, 'meta.json'), 'utf8')) as ClubMeta
       const records = JSON.parse(fs.readFileSync(path.join(clubsDir, id, 'records.json'), 'utf8')) as Club['records']
+      // Feste Profile immer auf dem Stand dieser Version
+      for (const def of DEFAULT_PROFILES.filter((x) => x.fest)) {
+        const i = meta.profiles.findIndex((x) => x.id === def.id)
+        if (i === -1) meta.profiles.unshift(structuredClone(def))
+        else meta.profiles[i] = structuredClone(def)
+      }
       clubs.set(meta.id, { meta, records })
       for (const d of meta.devices) byToken.set(d.tokenHash, { clubId: meta.id, deviceId: d.id })
     } catch {
@@ -228,14 +234,15 @@ export function createSyncServer(options: SyncServerOptions) {
     }
   }
 
-  function adminView(club: Club) {
+  /** Nutzer und Profile; die Wiederherstellungsschlüssel nur für Admins, denn sie öffnen fremde Zugänge */
+  function adminView(club: Club, withKeys = true) {
     return {
       users: club.meta.users.map((u) => ({
         id: u.id,
         name: u.name,
         profileId: u.profileId,
         geraete: club.meta.devices.filter((d) => d.userId === u.id).length,
-        restoreKey: u.restoreKey,
+        restoreKey: withKeys ? u.restoreKey : '',
         seit: u.seit
       })),
       profiles: club.meta.profiles
@@ -462,6 +469,10 @@ export function createSyncServer(options: SyncServerOptions) {
     // Verwaltung
     if (p.startsWith('/api/admin')) {
       const { club, user, rechte } = auth(req)
+      if (m === 'GET' && p === '/api/admin' && !rechte.includes('sync.verwalten')) {
+        requireRight(rechte, 'sync.ansehen')
+        return adminView(club, false)
+      }
       requireRight(rechte, 'sync.verwalten')
       if (m === 'GET' && p === '/api/admin') return adminView(club)
 
@@ -503,7 +514,7 @@ export function createSyncServer(options: SyncServerOptions) {
           if (!name) throw new HttpError(400, 'Bitte einen Namen für das Profil angeben.')
           const rechte2 = cleanRights(b.rechte)
           const existing = id ? club.meta.profiles.find((x) => x.id === id) : undefined
-          if (existing?.fest) throw new HttpError(400, 'Das Admin-Profil lässt sich nicht ändern.')
+          if (existing?.fest) throw new HttpError(400, `Das Profil „${existing.name}“ lässt sich nicht ändern.`)
           if (existing) {
             existing.name = name
             existing.rechte = rechte2

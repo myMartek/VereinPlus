@@ -29,6 +29,7 @@ export const FUNCTION_RIGHTS = [
   { id: 'planung.bearbeiten', label: 'Spieltage vollständig planen', hint: 'Brettzahl und Notiz, dazu Zu- und Absagen' },
   { id: 'kalender.bearbeiten', label: 'Termine anlegen und ändern', hint: 'Eigene Termine im Kalender' },
   { id: 'einstellungen.bearbeiten', label: 'Vereinseinstellungen ändern', hint: 'Vereinsdaten, Logo, Funktionen, Leistungszahl' },
+  { id: 'sync.ansehen', label: 'Nutzer und Profile ansehen', hint: 'Nur lesen; Wiederherstellungsschlüssel bleiben verborgen' },
   { id: 'sync.verwalten', label: 'Nutzer und Profile verwalten', hint: 'Nutzer aufnehmen und entfernen, Profile und Rechte festlegen' }
 ] as const
 
@@ -39,7 +40,7 @@ export interface Profile {
   id: string
   name: string
   rechte: Right[]
-  /** Das Admin-Profil lässt sich nicht ändern oder löschen, damit sich niemand aussperrt */
+  /** Feste Profile (Admin, Alles lesen) lassen sich weder ändern noch löschen */
   fest?: boolean
 }
 
@@ -47,7 +48,8 @@ const ALL_TABS = TAB_RIGHTS.map((r) => r.id)
 
 export const DEFAULT_PROFILES: Profile[] = [
   { id: 'admin', name: 'Admin', rechte: [...ALL_RIGHTS], fest: true },
-  { id: 'lesen', name: 'Alles lesen', rechte: [...ALL_TABS, 'mitglieder.alle'] },
+  // Sieht alles, was ein Admin sieht, ändert aber nichts
+  { id: 'lesen', name: 'Alles lesen', rechte: [...ALL_TABS, 'mitglieder.alle', 'sync.ansehen'], fest: true },
   {
     id: 'vorstand',
     name: 'Vorstand',

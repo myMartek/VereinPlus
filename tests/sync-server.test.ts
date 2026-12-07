@@ -177,6 +177,27 @@ describe('Sync-Dienst', () => {
     expect((await call('GET', '/api/me', undefined, mitglied)).status).toBe(401)
   })
 
+  it('lässt „Alles lesen“ alles sehen, aber nichts ändern', async () => {
+    const start = await call('POST', '/api/pair/start', { kind: 'join', name: 'Lea Lesen' })
+    await call('POST', '/api/pair/approve', { code: start.code, profileId: 'lesen' }, admin)
+    const lea = (await call('POST', '/api/pair/status', { code: start.code, secret: start.secret })).token
+    const all = await call('GET', '/api/sync/changes?since=0', undefined, lea)
+    // alle Mitglieder mit allen Angaben
+    expect(all.changes.filter((c: { col: string }) => c.col === 'members').map((c: { data: { geburtsdatum?: string } }) => c.data.geburtsdatum)).toEqual([
+      '1980-05-05',
+      ''
+    ])
+    const view = await call('GET', '/api/admin', undefined, lea)
+    expect(view.users.length).toBeGreaterThan(1)
+    // Schlüssel anderer öffnen fremde Zugänge: bleiben verborgen
+    expect(view.users.every((u: { restoreKey: string }) => u.restoreKey === '')).toBe(true)
+    expect((await call('POST', '/api/admin/profiles', { name: 'X', rechte: [] }, lea)).status).toBe(403)
+    expect((await call('POST', '/api/sync/push', { ops: [{ col: 'events', id: 'e9', data: { id: 'e9' } }] }, lea)).rejected).toHaveLength(1)
+    // das Profil selbst ist fest
+    expect((await call('POST', '/api/admin/profiles/lesen', { name: 'Anders', rechte: [] }, admin)).status).toBe(400)
+    expect((await call('DELETE', '/api/admin/profiles/lesen', undefined, admin)).status).toBe(400)
+  })
+
   it('behält alles nach einem Neustart', async () => {
     sync.flush()
     const again = createSyncServer({ dataDir: dir })

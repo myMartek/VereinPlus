@@ -12,6 +12,16 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.0.1',
+    datum: '2026-12-07',
+    titel: '„Alles lesen“ sieht, was ein Admin sieht',
+    aenderungen: [
+      'Profil „Alles lesen“ sieht alle Seiten, alle Daten und die Nutzer- und Profilverwaltung, ändert aber nichts',
+      'Wiederherstellungsschlüssel anderer bleiben dabei verborgen, denn sie öffnen fremde Zugänge',
+      '„Alles lesen“ ist wie „Admin“ ein festes Profil und lässt sich weder ändern noch löschen'
+    ]
+  },
+  {
     version: '2.0.0',
     datum: '2026-12-07',
     titel: 'Synchronisierung mit Rechten, weitere Landesverbände',

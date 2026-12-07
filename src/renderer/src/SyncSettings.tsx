@@ -300,7 +300,13 @@ function ProfileDialog({ profile, onSave, onClose }: { profile: Partial<Profile>
         </>
       }
     >
-      {fixed && <div className="note" style={{ marginBottom: 12 }}>Das Admin-Profil hat immer alle Rechte und lässt sich nicht ändern.</div>}
+      {fixed && (
+        <div className="note" style={{ marginBottom: 12 }}>
+          {profile.id === 'admin'
+            ? 'Das Admin-Profil hat immer alle Rechte und lässt sich nicht ändern.'
+            : 'Dieses Profil sieht alles, was ein Admin sieht, ändert aber nichts. Es lässt sich weder ändern noch löschen.'}
+        </div>
+      )}
       <label className="field" style={{ marginBottom: 14 }}>
         <span>Name</span>
         <input className="input" value={name} disabled={fixed} onChange={(e) => setName(e.target.value)} />
@@ -311,7 +317,7 @@ function ProfileDialog({ profile, onSave, onClose }: { profile: Partial<Profile>
           <div className="rights-grid">
             {g.rights.map((r) => (
               <label className="check" key={r.id} title={r.hint}>
-                <input type="checkbox" disabled={fixed} checked={fixed || rechte.has(r.id)} onChange={() => toggle(r.id)} />
+                <input type="checkbox" disabled={fixed} checked={rechte.has(r.id)} onChange={() => toggle(r.id)} />
                 <span>
                   {r.label}
                   {r.hint && <small className="faint"> · {r.hint}</small>}
@@ -326,8 +332,8 @@ function ProfileDialog({ profile, onSave, onClose }: { profile: Partial<Profile>
   )
 }
 
-/** Nutzer aufnehmen und verwalten, Profile pflegen */
-function Admin() {
+/** Nutzer aufnehmen und verwalten, Profile pflegen; mit `readOnly` nur ansehen */
+function Admin({ readOnly }: { readOnly: boolean }) {
   const { state, toast } = useApp()
   const [data, setData] = useState<SyncAdmin | null>(null)
   const [code, setCode] = useState('')
@@ -360,6 +366,7 @@ function Admin() {
   const profileName = (id: string) => data.profiles.find((p) => p.id === id)?.name ?? id
   return (
     <>
+      {!readOnly && (
       <div className="card">
         <h2>Nutzer aufnehmen</h2>
         <div className="inline" style={{ flexWrap: 'wrap' }}>
@@ -396,6 +403,7 @@ function Admin() {
           <span className="muted">Den 6-stelligen Code sieht die Person in ihrer App.</span>
         </div>
       </div>
+      )}
 
       <div className="card flush">
         <h2>Nutzer · {data.users.length}</h2>
@@ -405,8 +413,8 @@ function Admin() {
               <th>Name</th>
               <th>Profil</th>
               <th className="num">Geräte</th>
-              <th>Wiederherstellungsschlüssel</th>
-              <th />
+              {!readOnly && <th>Wiederherstellungsschlüssel</th>}
+              {!readOnly && <th />}
             </tr>
           </thead>
           <tbody>
@@ -420,6 +428,7 @@ function Admin() {
                   <select
                     className="select"
                     style={{ width: 'auto' }}
+                    disabled={readOnly}
                     value={u.profileId}
                     onChange={(e) => act(() => window.api.syncAdminUser(u.id, { profileId: e.target.value }), `${u.name} hat jetzt das Profil „${profileName(e.target.value)}“.`)}
                   >
@@ -431,16 +440,20 @@ function Admin() {
                   </select>
                 </td>
                 <td className="num">{u.geraete}</td>
-                <td>
-                  <KeyBox value={u.restoreKey} onCopy={() => void navigator.clipboard.writeText(formatRestoreKey(u.restoreKey)).then(() => toast('Schlüssel kopiert.'))} />
-                </td>
-                <td style={{ textAlign: 'right' }}>
-                  {u.id !== state.sync?.userId && (
-                    <button className="btn small danger" onClick={() => setRemoving({ id: u.id, name: u.name })}>
-                      Entfernen
-                    </button>
-                  )}
-                </td>
+                {!readOnly && (
+                  <td>
+                    <KeyBox value={u.restoreKey} onCopy={() => void navigator.clipboard.writeText(formatRestoreKey(u.restoreKey)).then(() => toast('Schlüssel kopiert.'))} />
+                  </td>
+                )}
+                {!readOnly && (
+                  <td style={{ textAlign: 'right' }}>
+                    {u.id !== state.sync?.userId && (
+                      <button className="btn small danger" onClick={() => setRemoving({ id: u.id, name: u.name })}>
+                        Entfernen
+                      </button>
+                    )}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -458,10 +471,10 @@ function Admin() {
               <span className="muted">
                 {p.rechte.length} Rechte · {data.users.filter((u) => u.profileId === p.id).length} Nutzer
               </span>
-              <button className="btn small" onClick={() => setEditing(p)}>
-                {p.fest ? 'Ansehen' : 'Bearbeiten'}
+              <button className="btn small" onClick={() => setEditing(readOnly ? { ...p, fest: true } : p)}>
+                {p.fest || readOnly ? 'Ansehen' : 'Bearbeiten'}
               </button>
-              {!p.fest && p.id !== 'mitglied' && (
+              {!readOnly && !p.fest && p.id !== 'mitglied' && (
                 <button className="btn small" onClick={() => act(() => window.api.syncAdminDeleteProfile(p.id), `Profil „${p.name}“ gelöscht.`)}>
                   Löschen
                 </button>
@@ -469,9 +482,11 @@ function Admin() {
             </div>
           ))}
         </div>
-        <button className="btn" style={{ marginTop: 12 }} onClick={() => setEditing({ name: '', rechte: [] })}>
-          Neues Profil
-        </button>
+        {!readOnly && (
+          <button className="btn" style={{ marginTop: 12 }} onClick={() => setEditing({ name: '', rechte: [] })}>
+            Neues Profil
+          </button>
+        )}
       </div>
 
       {editing && (
@@ -606,7 +621,7 @@ function Connected() {
         </button>
       </div>
 
-      {s.rechte.includes('sync.verwalten') && <Admin />}
+      {(s.rechte.includes('sync.verwalten') || s.rechte.includes('sync.ansehen')) && <Admin readOnly={!s.rechte.includes('sync.verwalten')} />}
 
       {confirm === 'leave' && (
         <Confirm
