@@ -248,23 +248,31 @@ struct PageView: View {
     }
 }
 
-/// Logo, Vereinsname und Vereinsnummer wie oben in der Seitenleiste der Desktop-App
+/// Logo, Vereinsname und Vereinsnummer wie oben in der Seitenleiste der Desktop-App.
+/// Vereinslogos sind meist breit (Wappen und Schriftzug), darum steht das Logo über dem Namen in voller Breite.
 struct ClubHeader: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         let settings = model.state?.settings ?? Settings()
-        HStack(spacing: 12) {
-            ClubLogo(dataURL: model.state?.logo ?? "")
-                .frame(maxWidth: 88, maxHeight: 44)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(settings.vereinsname.isEmpty ? "Mitgliederverwaltung" : settings.vereinsname)
-                    .font(.headline)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.85)
-                Text(settings.zps.isEmpty ? "Noch kein Verein eingerichtet" : "Vereinsnummer \(settings.zps)")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+        let logo = model.state?.logo ?? ""
+        VStack(alignment: .leading, spacing: 8) {
+            if ClubLogo.image(logo) != nil {
+                ClubLogo(dataURL: logo, height: 48)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            HStack(spacing: 10) {
+                if ClubLogo.image(logo) == nil {
+                    ClubLogo(dataURL: "")
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(settings.vereinsname.isEmpty ? "Mitgliederverwaltung" : settings.vereinsname)
+                        .font(.headline)
+                        .lineLimit(2)
+                    Text(settings.zps.isEmpty ? "Noch kein Verein eingerichtet" : "Vereinsnummer \(settings.zps)")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
         .padding(.vertical, 4)

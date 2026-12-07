@@ -55,7 +55,9 @@ private struct MembersListContent: View {
         list
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { listWidth = $0 }
             .safeAreaInset(edge: .top, spacing: 0) {
-                if data.total > 0 { header }
+                // Ohne Liste (leere Auswahl) bleibt die Filterzeile oben stehen; sonst ist sie die erste Zeile der Liste,
+                // damit großer Titel und Suche wie in iOS üblich mitscrollen
+                if data.total > 0 && data.shown == 0 { header.background(.bar) }
             }
             .toolbar { toolbar }
             .sheet(isPresented: $mailing) {
@@ -102,6 +104,10 @@ private struct MembersListContent: View {
             }
         } else {
             List {
+                header
+                    .listRowInsets(EdgeInsets())
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
                 if wide {
                     MembersColumnsHeader(limited: data.limited, sort: sort, dir: dir, onSort: toggleSort)
                 }
@@ -204,7 +210,6 @@ private struct MembersListContent: View {
         }
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity)
-        .background(.bar)
     }
 
     // MARK: Werkzeugleiste
@@ -364,7 +369,7 @@ private struct MembersChip: View {
                 .font(.subheadline.weight(selected ? .semibold : .regular))
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
-                .foregroundStyle(selected ? Color.white : Color.primary)
+                .foregroundStyle(selected ? Color(uiColor: .systemBackground) : Color.primary)
                 .background(selected ? Color.accentColor : Color(.secondarySystemFill), in: Capsule())
         }
         .buttonStyle(.plain)

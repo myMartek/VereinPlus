@@ -185,9 +185,8 @@ struct SettingsPage: View {
     private func logoSection(_ logo: String) -> some View {
         Section {
             if !logo.isEmpty {
-                ClubLogo(dataURL: logo)
-                    .frame(maxWidth: .infinity, maxHeight: 90)
-                    .accessibilityLabel("Vereinslogo")
+                ClubLogo(dataURL: logo, height: 72)
+                    .frame(maxWidth: .infinity)
             }
             Button(logo.isEmpty ? "Logo wählen …" : "Anderes Logo …") {
                 Task {

@@ -126,18 +126,29 @@ struct StatTile: View {
     }
 }
 
-/// Vereinslogo aus einer Data-URL; ohne Logo das App-Symbol
+/// Vereinslogo aus einer Data-URL, auf hellem Grund wie auf Papier: Logos sind fast immer für Weiß gemacht und
+/// verschwinden sonst im Dark Mode. Ohne Logo ein Symbol in der Akzentfarbe.
 struct ClubLogo: View {
     let dataURL: String
+    var height: CGFloat = 44
 
     var body: some View {
         if let image = Self.image(dataURL) {
-            Image(uiImage: image).resizable().scaledToFit()
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFit()
+                .frame(height: height)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Color.white, in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.black.opacity(0.08)))
+                .accessibilityLabel("Vereinslogo")
         } else {
             Image(systemName: "checkerboard.rectangle")
                 .resizable().scaledToFit()
                 .foregroundStyle(.tint)
                 .frame(width: 36, height: 36)
+                .accessibilityHidden(true)
         }
     }
 

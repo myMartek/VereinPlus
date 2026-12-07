@@ -305,7 +305,7 @@ private struct CalendarGrid: View {
                         Text("\(day)")
                             .font(.callout.weight(isToday ? .bold : .regular))
                             .monospacedDigit()
-                            .foregroundStyle(isToday ? Color.white : Color.primary)
+                            .foregroundStyle(isToday ? Color(uiColor: .systemBackground) : Color.primary)
                             .frame(width: 34, height: 34)
                             .background {
                                 if isToday {
@@ -330,7 +330,7 @@ private struct CalendarGrid: View {
                     Text("\(day)")
                         .font(.subheadline.weight(isToday ? .bold : .medium))
                         .monospacedDigit()
-                        .foregroundStyle(isToday ? Color.white : Color.primary)
+                        .foregroundStyle(isToday ? Color(uiColor: .systemBackground) : Color.primary)
                         .frame(minWidth: 24, minHeight: 24)
                         .background { if isToday { Circle().fill(Color.accentColor) } }
                     ForEach(list.prefix(4)) { entry in
