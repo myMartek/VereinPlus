@@ -88,6 +88,6 @@ describe('Gegnerprofil', () => {
     expect(rows.find((r) => r.id === 'g4')).toMatchObject({ farbe: 'schwarz', ergebnis: '1' })
     expect(gameRows(games, '900001', 'schwarz')).toHaveLength(2)
     expect(gameDateText('2021.03.05')).toBe('05.03.2021')
-    expect(ecoName('b50')).toBe('Sicilian Defense: Modern Variations')
+    expect(ecoName('b50')).toBe('Sizilianische Verteidigung: Moderne Varianten')
   })
 })

@@ -12,6 +12,12 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.3.1',
+    datum: '2026-12-08',
+    titel: 'Eröffnungsnamen auf Deutsch',
+    aenderungen: ['Gegnerprofil und Partien: Eröffnungen und Varianten heißen jetzt wie im deutschen Schach üblich, etwa Spanische Partie oder Abgelehntes Damengambit']
+  },
+  {
     version: '2.3.0',
     datum: '2026-12-08',
     titel: 'Nächstes Spiel, Spielstätten und Partien der Gegner',
