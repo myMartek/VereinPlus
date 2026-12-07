@@ -187,12 +187,13 @@ def upload_build(ipa)
   end
 end
 
-# Nach der Verarbeitung bei Apple an die Testgruppen; externe Gruppen gehen zur Beta-Prüfung
+# Nach der Verarbeitung bei Apple an die externen Testgruppen (mit Beta-Prüfung). Interne Gruppen mit Zugriff auf
+# alle Builds bekommen jeden Build von selbst; Apple lehnt eine ausdrückliche Zuweisung dort ab.
 def distribute_build
-  groups = csv_env("TESTFLIGHT_GROUPS") + csv_env("TESTFLIGHT_EXTERNAL_GROUPS")
+  groups = csv_env("TESTFLIGHT_EXTERNAL_GROUPS")
   return if groups.empty?
 
-  external = csv_env("TESTFLIGHT_EXTERNAL_GROUPS")
+  external = groups
   options = {
     api_key: app_store_connect_key,
     app_identifier: APP_IDENTIFIER,
