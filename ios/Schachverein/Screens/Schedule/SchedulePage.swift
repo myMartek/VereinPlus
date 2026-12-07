@@ -1,0 +1,393 @@
+import SwiftUI
+
+/// Spielpläne und Tabellen der Ligen, in denen der Verein spielt, mit Planer für jeden Spieltag
+struct SchedulePage: View {
+    @Environment(AppModel.self) private var model
+    /// Gewählte Mannschaft; "__alle__" für alle, leer für die erste
+    @State private var team = ""
+    @State private var ownOnly = true
+    @State private var busy = false
+    @State private var planning: SchedulePlanTarget?
+    @State private var report: ScheduleFixture?
+    @State private var incoming: ScheduleOnlineCheck?
+
+    var body: some View {
+        EngineView("schedule.page", args: ScheduleArgs(team: team)) { (data: SchedulePageData) in
+            content(data)
+                .toolbar {
+                    if data.darfAbrufen && !data.verband.isEmpty {
+                        ToolbarItem(placement: .primaryAction) {
+                            if busy {
+                                ProgressView()
+                            } else {
+                                Button {
+                                    Task { await update(data) }
+                                } label: {
+                                    Label("Aktualisieren", systemImage: "arrow.clockwise")
+                                }
+                                .help("Spielpläne und Tabellen aktualisieren und neue Ergebnisse beim Verband prüfen")
+                            }
+                        }
+                    }
+                }
+                .modifier(ScheduleRefresh(enabled: data.darfAbrufen && !data.verband.isEmpty) { await update(data) })
+        }
+        .navigationTitle("Spielpläne")
+        .sheet(item: $planning) { target in
+            NavigationStack { SchedulePlannerSheet(target: target) }
+        }
+        .sheet(item: $report) { fixture in
+            NavigationStack { ScheduleReportSheet(fixture: fixture) }
+        }
+        .alert(
+            "Neue Ergebnisse beim Verband",
+            isPresented: Binding(get: { incoming != nil }, set: { if !$0 { incoming = nil } }),
+            presenting: incoming
+        ) { _ in
+            if model.can("tab.mannschaft") {
+                Button("Zu den Mannschaftskämpfen") { model.page = .mannschaft }
+            }
+            Button("Später", role: .cancel) {}
+        } message: { check in
+            Text(incomingText(check))
+        }
+    }
+
+    @ViewBuilder
+    private func content(_ data: SchedulePageData) -> some View {
+        if let empty = data.leer {
+            ContentUnavailableView {
+                Label(empty.titel, systemImage: "calendar")
+            } description: {
+                Text(empty.text)
+            } actions: {
+                if empty.einstellungen {
+                    Button("Zu den Einstellungen") { model.page = .einstellungen }
+                        .buttonStyle(.borderedProminent)
+                } else if empty.abrufen {
+                    Button {
+                        Task { await update(data) }
+                    } label: {
+                        if busy { ProgressView() } else { Text("Aktualisieren") }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(busy)
+                }
+            }
+        } else {
+            List {
+                if !data.mannschaften.isEmpty || !data.stand.isEmpty {
+                    Section {
+                        if !data.mannschaften.isEmpty {
+                            Picker("Mannschaft", selection: Binding(get: { data.auswahl }, set: { team = $0 })) {
+                                ForEach(data.mannschaften, id: \.value) { option in
+                                    Text(option.label).tag(option.value)
+                                }
+                            }
+                            .pickerStyle(.menu)
+                        }
+                    } footer: {
+                        if !data.stand.isEmpty { Text("\(data.stand) · \(data.verband)") }
+                    }
+                }
+                if let all = data.alle {
+                    allTeams(all)
+                } else if let league = data.liga {
+                    leagueSections(league)
+                }
+            }
+        }
+    }
+
+    // MARK: Alle Mannschaften
+
+    @ViewBuilder
+    private func allTeams(_ all: ScheduleAllTeams) -> some View {
+        if all.spiele.isEmpty {
+            Section {
+                ContentUnavailableView("Keine Spiele", systemImage: "calendar", description: Text("In dieser Saison stehen keine Spiele mehr an."))
+            }
+        } else {
+            Section {
+                ForEach(all.spiele) { game in
+                    ScheduleNextRow(game: game, showTeam: true) { open(game) }
+                }
+            } header: {
+                Text("Nächste Spiele · alle Mannschaften · \(all.spiele.count)")
+            } footer: {
+                if all.clash {
+                    HStack(spacing: 6) {
+                        Circle().fill(.red).frame(width: 8, height: 8)
+                        Text("Mehrere eigene Mannschaften spielen am selben Tag zu Hause.")
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Eine Mannschaft
+
+    @ViewBuilder
+    private func leagueSections(_ league: ScheduleLeague) -> some View {
+        if !league.naechste.isEmpty {
+            Section("Nächste Spiele · \(league.mannschaft)") {
+                ForEach(league.naechste) { game in
+                    ScheduleNextRow(game: game, showTeam: false) { open(game) }
+                }
+            }
+        }
+        Section {
+            ScheduleTableHeader()
+            ForEach(league.tabelle) { row in
+                ScheduleTableLine(row: row)
+                    .listRowBackground(row.eigen ? Color.accentColor.opacity(0.12) : nil)
+            }
+        } header: {
+            Text("Tabelle \(league.liga) · \(league.saison)")
+        } footer: {
+            if let url = URL(string: league.url) {
+                Link("Liga im Ergebnisdienst öffnen", destination: url)
+                    .font(.footnote)
+            }
+        }
+        Section {
+            Picker("Spiele", selection: $ownOnly) {
+                Text("Unsere Spiele").tag(true)
+                Text("Alle Spiele der Liga").tag(false)
+            }
+            .pickerStyle(.segmented)
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets())
+        } header: {
+            Text("Spielplan · \(league.mannschaft)")
+        }
+        if ownOnly {
+            Section {
+                ForEach(league.runden) { round in
+                    ForEach(round.spiele.filter(\.eigen)) { fixture in
+                        fixtureRow(fixture, label: "\(round.runde). \(fixture.tag)", league: league)
+                    }
+                }
+            }
+        } else {
+            ForEach(league.runden) { round in
+                Section(round.titel) {
+                    ForEach(round.spiele) { fixture in
+                        fixtureRow(fixture, label: fixture.zeit, league: league)
+                    }
+                }
+            }
+        }
+    }
+
+    private func fixtureRow(_ fixture: ScheduleFixture, label: String, league: ScheduleLeague) -> some View {
+        ScheduleFixtureRow(fixture: fixture, label: label, highlight: fixture.eigen && !ownOnly) {
+            if !fixture.bericht.isEmpty {
+                report = fixture
+            } else if fixture.planbar {
+                planning = SchedulePlanTarget(mannschaft: league.mannschaft, fixture: fixture.id)
+            }
+        }
+    }
+
+    private func open(_ game: ScheduleNextGame) {
+        planning = SchedulePlanTarget(mannschaft: game.mannschaft, fixture: game.fixture.id)
+    }
+
+    // MARK: Abruf
+
+    /// Wie am Desktop: Spielpläne auffrischen, dann neue Ergebnisse beim Verband prüfen
+    private func update(_ data: SchedulePageData) async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            try await model.run("updateSchedule")
+            guard data.darfErgebnisse else {
+                model.showToast("Spielpläne und Tabellen aktualisiert.")
+                return
+            }
+            let check: ScheduleOnlineCheck = try await model.call("fetchOnlineResults", data.saison)
+            if !check.ok {
+                model.showToast("Spielpläne und Tabellen aktualisiert. Die Ergebnisse ließen sich nicht prüfen.")
+            } else if check.offen + check.spieltage > 0 {
+                incoming = check
+            } else {
+                model.showToast("Spielpläne und Tabellen aktualisiert. Beim Verband gibt es keine neuen Ergebnisse.")
+            }
+        } catch {
+            model.alert = error.localizedDescription
+        }
+    }
+
+    private func incomingText(_ check: ScheduleOnlineCheck) -> String {
+        var parts: [String] = []
+        if check.offen > 0 { parts.append(check.offen == 1 ? "1 neues oder abweichendes Ergebnis" : "\(check.offen) neue oder abweichende Ergebnisse") }
+        if check.spieltage > 0 { parts.append(check.spieltage == 1 ? "1 Spieltag zum Nachtragen" : "\(check.spieltage) Spieltage zum Nachtragen") }
+        return "Spielpläne und Tabellen sind aktualisiert. Beim Verband gibt es \(parts.joined(separator: " und ")). Prüfen und übernehmen kannst du sie unter „Mannschaftskämpfe“."
+    }
+}
+
+private struct ScheduleArgs: Encodable, Hashable {
+    let team: String
+}
+
+/// Pull-to-Refresh nur für den, der beim Verband abrufen darf
+private struct ScheduleRefresh: ViewModifier {
+    let enabled: Bool
+    let action: () async -> Void
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.refreshable { await action() }
+        } else {
+            content
+        }
+    }
+}
+
+/// Nächstes Spiel: Datum, Gegner, Heim/Auswärts und Zusage-Stand; tippen öffnet den Planer
+private struct ScheduleNextRow: View {
+    let game: ScheduleNextGame
+    /// Bei „Alle Mannschaften“ steht die eigene Mannschaft vorn
+    let showTeam: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(game.fixture.tag).font(.subheadline.weight(.semibold))
+                        if !game.fixture.zeit.isEmpty {
+                            Text(game.fixture.zeit).font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                    if showTeam {
+                        HStack(spacing: 6) {
+                            if !game.clash.isEmpty {
+                                Circle().fill(.red).frame(width: 8, height: 8)
+                                    .accessibilityLabel("Mehrere Heimspiele an diesem Tag")
+                            }
+                            Text("\(game.nummer). Mannschaft").fontWeight(.semibold)
+                            Text("–").foregroundStyle(.secondary)
+                            Text(game.gegner)
+                        }
+                        Text([game.fixture.runde.isEmpty ? "" : "Runde \(game.fixture.runde)", game.liga].filter { !$0.isEmpty }.joined(separator: " · "))
+                            .font(.footnote).foregroundStyle(.secondary)
+                        if !game.clash.isEmpty {
+                            Text(game.clash).font(.footnote).foregroundStyle(.red)
+                        }
+                    } else {
+                        (Text(game.fixture.heim).fontWeight(game.fixture.heimEigen ? .semibold : .regular)
+                            + Text(" – ").foregroundColor(.secondary)
+                            + Text(game.fixture.gast).fontWeight(game.fixture.gastEigen ? .semibold : .regular))
+                        if !game.fixture.runde.isEmpty {
+                            Text("Runde \(game.fixture.runde)").font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                Spacer(minLength: 4)
+                VStack(alignment: .trailing, spacing: 4) {
+                    Badge(text: game.heimspiel ? "Heim" : "Auswärts", color: game.heimspiel ? .green : .blue)
+                    if let zusage = game.zusage {
+                        Badge(text: zusage.text, color: Color(named: zusage.color))
+                    }
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .tint(.primary)
+        .accessibilityHint("Spieltag planen")
+        .contextMenu {
+            Button(action: action) { Label("Planen", systemImage: "person.3.sequence") }
+        }
+    }
+}
+
+private struct ScheduleTableHeader: View {
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("Rang").frame(width: 34, alignment: .trailing)
+            Text("Mannschaft")
+            Spacer()
+            Text("Sp").frame(width: 26, alignment: .trailing).accessibilityLabel("Spiele")
+            Text("MP").frame(width: 34, alignment: .trailing).accessibilityLabel("Mannschaftspunkte")
+            Text("BP").frame(width: 42, alignment: .trailing).accessibilityLabel("Brettpunkte")
+        }
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(.secondary)
+    }
+}
+
+private struct ScheduleTableLine: View {
+    let row: ScheduleTableRow
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(row.rang.map(String.init) ?? "").foregroundStyle(.secondary).frame(width: 34, alignment: .trailing)
+            Text(row.mannschaft).fontWeight(row.eigen ? .semibold : .regular).lineLimit(2)
+            Spacer(minLength: 4)
+            Text(row.spiele.map(String.init) ?? "").frame(width: 26, alignment: .trailing)
+            Text(row.mp).fontWeight(.medium).frame(width: 34, alignment: .trailing)
+            Text(row.bp).frame(width: 42, alignment: .trailing)
+        }
+        .monospacedDigit()
+        .font(.subheadline)
+    }
+}
+
+/// Begegnung: tippen öffnet den Spielbericht oder, wenn noch nicht gespielt, den Planer
+private struct ScheduleFixtureRow: View {
+    let fixture: ScheduleFixture
+    /// Runde und Datum oder Uhrzeit
+    let label: String
+    /// Eigene Begegnung unter allen Spielen der Liga
+    let highlight: Bool
+    let action: () -> Void
+
+    private var tappable: Bool { !fixture.bericht.isEmpty || fixture.planbar }
+
+    private var resultColor: Color {
+        switch fixture.ausgang {
+        case 1: .green
+        case -1: .red
+        default: .primary
+        }
+    }
+
+    var body: some View {
+        let row = HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                if !label.isEmpty {
+                    Text(label).font(.footnote).foregroundStyle(.secondary)
+                }
+                Text(fixture.heim).fontWeight(fixture.heimEigen ? .semibold : .regular)
+                Text(fixture.gast).fontWeight(fixture.gastEigen ? .semibold : .regular)
+            }
+            .foregroundStyle(fixture.spielfrei ? .tertiary : .primary)
+            Spacer(minLength: 4)
+            VStack(alignment: .trailing, spacing: 2) {
+                if !fixture.ergebnis.isEmpty {
+                    Text(fixture.ergebnis).fontWeight(.medium).monospacedDigit().foregroundStyle(resultColor)
+                }
+                if !fixture.bericht.isEmpty {
+                    Text("Bericht").font(.footnote).foregroundStyle(.tint)
+                } else if fixture.planbar {
+                    Text("Planen").font(.footnote).foregroundStyle(.tint)
+                }
+            }
+        }
+        .contentShape(Rectangle())
+        Group {
+            if tappable {
+                Button(action: action) { row }
+                    .tint(.primary)
+                    .accessibilityHint(fixture.bericht.isEmpty ? "Spieltag planen" : "Spielbericht ansehen")
+            } else {
+                row
+            }
+        }
+        .listRowBackground(highlight ? Color.accentColor.opacity(0.08) : nil)
+    }
+}

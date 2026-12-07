@@ -1,0 +1,73 @@
+/**
+ * Rechteprüfung je Aufruf aus der Oberfläche. Gilt in der Desktop-App (Hauptprozess) und in der iOS-App gleich.
+ */
+import { changedAnswers, type Right } from '../shared/sync'
+import type { MatchPlan } from '../shared/types'
+import type { Store } from './store'
+import type { SyncClient } from './sync'
+
+/**
+ * Rechte je Kanal, solange das Gerät mit einem Verein abgleicht. Der Sync-Dienst prüft dasselbe noch einmal;
+ * hier verhindert es, dass lokal etwas entsteht, das der Dienst ohnehin ablehnen würde.
+ */
+export const CHANNEL_RIGHTS: Record<string, Right[]> = {
+  saveMember: ['mitglieder.bearbeiten'],
+  deleteMember: ['mitglieder.bearbeiten'],
+  applyImport: ['mitglieder.bearbeiten'],
+  saveTeamResult: ['ergebnisse.bearbeiten'],
+  deleteTeamResult: ['ergebnisse.bearbeiten'],
+  applyResults: ['ergebnisse.bearbeiten'],
+  applyOnlineResults: ['ergebnisse.bearbeiten'],
+  fetchOnlineResults: ['ergebnisse.bearbeiten'],
+  updateSchedule: ['spielplan.abrufen', 'ergebnisse.bearbeiten'],
+  updateLeagueGames: ['spielplan.abrufen', 'ergebnisse.bearbeiten'],
+  dwzUpdate: ['dwz.abrufen'],
+  saveEvent: ['kalender.bearbeiten'],
+  deleteEvent: ['kalender.bearbeiten'],
+  pickLogo: ['einstellungen.bearbeiten'],
+  removeLogo: ['einstellungen.bearbeiten']
+}
+
+/** Kanäle, die nur lesen oder nach außen geben; nach ihnen braucht es keinen Abgleich */
+export const READ_ONLY_CHANNELS = new Set([
+  'getState',
+  'fetchMatchReport',
+  'exportText',
+  'exportTable',
+  'exportPdf',
+  'print',
+  'openMail',
+  'openExternal',
+  'checkForUpdate',
+  'searchClubs',
+  'pickDataDir',
+  'revealDataDir',
+  'openImportFile',
+  'readImportSheet',
+  'openResultsFile',
+  'fetchOnlineResults'
+])
+
+export function guardChannel(channel: string, args: unknown[], store: Store, sync: SyncClient): string | null {
+  if (!sync.active()) return null
+  const need = CHANNEL_RIGHTS[channel]
+  if (need && !need.some((r) => sync.can(r))) return 'Dafür fehlt dir im Verein die Berechtigung.'
+  if (channel === 'saveSettings') {
+    const keys = Object.keys((args[0] as object) ?? {})
+    if (keys.some((k) => k !== 'dwzZeitplan' && k !== 'autoUpdate') && !sync.can('einstellungen.bearbeiten'))
+      return 'Vereinseinstellungen darf in diesem Verein nur ändern, wer die Berechtigung hat.'
+  }
+  if (channel === 'savePlan' && !sync.can('planung.bearbeiten')) {
+    const [key, plan] = args as [string, MatchPlan]
+    const before = store.plans[key]
+    const onlyAnswers = plan && (before ? plan.bretter === before.bretter && plan.notiz === before.notiz : !plan.notiz)
+    if (!(sync.can('planung.antworten') || sync.can('planung.antworten.alle')) || !onlyAnswers)
+      return 'Du darfst hier nur Zu- und Absagen eintragen.'
+    if (!sync.can('planung.antworten.alle')) {
+      const me = sync.memberId()
+      if (!me) return 'Dir ist noch kein Mitglied zugeordnet. Das macht ein Admin unter Einstellungen › Synchronisierung.'
+      if (changedAnswers(before?.antworten, plan.antworten).some((id) => id !== me)) return 'Du darfst nur deine eigene Zu- oder Absage ändern.'
+    }
+  }
+  return null
+}

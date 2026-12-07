@@ -7,17 +7,18 @@ import {
   membershipYears,
   summarizeTeamResults,
   teamKey,
+  type ClubStats,
   type Jubilee,
   type TeamSummary
 } from '../../../shared/stats'
-import { STATUS, STATUS_LABEL, type ExportSheet, type Member, type Status } from '../../../shared/types'
+import { STATUS, STATUS_LABEL, type AppState, type ExportSheet, type Member, type Status } from '../../../shared/types'
 import { pointText, teamReport } from '../../../shared/teamreport'
 import { Segmented, Toolbar, dwzText, fmt, useApp } from '../ui'
 
-type Doc = 'liste' | 'intern' | 'statistik' | 'paket' | 'mannschaft'
-type ListDoc = 'liste' | 'intern'
+export type Doc = 'liste' | 'intern' | 'statistik' | 'paket' | 'mannschaft'
+export type ListDoc = 'liste' | 'intern'
 
-const TITLES: Record<Exclude<Doc, 'paket' | 'mannschaft'>, string> = {
+export const TITLES: Record<Exclude<Doc, 'paket' | 'mannschaft'>, string> = {
   liste: 'Mitgliederliste',
   intern: 'Interne Mitgliederliste mit Kontaktdaten, Alter und Vereinszugehörigkeit',
   statistik: 'Vereinsstatistik'
@@ -31,7 +32,7 @@ interface Extra {
   pause: number | null
 }
 
-interface Column {
+export interface Column {
   key: string
   /** Überschrift; ein Zeilenumbruch trennt die kleinere zweite Zeile ab */
   label: string
@@ -132,12 +133,12 @@ function columnsFor(firstYear: number | null): Column[] {
 }
 
 /** Farbpunkt: wie lange der letzte Mannschaftskampf zurückliegt */
-function activityColor(pause: number | null): string | null {
+export function activityColor(pause: number | null): string | null {
   if (pause === null) return null
   return pause <= 5 ? '#3f9b6b' : pause <= 10 ? '#e0a63a' : '#d0503c'
 }
 
-const AGE_LABELS = ['0 - 10', '11 - 20', '21 - 30', '31 - 40', '41 - 50', '51 - 60', '61 - 70', '71 - 80', '> 80']
+export const AGE_LABELS = ['0 - 10', '11 - 20', '21 - 30', '31 - 40', '41 - 50', '51 - 60', '61 - 70', '71 - 80', '> 80']
 
 function AgeChart({ counts }: { counts: number[] }) {
   const width = 720
@@ -204,86 +205,76 @@ function JubileeTable({ title, items }: { title: string; items: Jubilee[] }) {
   )
 }
 
-export function Lists() {
-  const { state, today, toast } = useApp()
-  const [doc, setDoc] = useState<Doc>('liste')
-  const [reportTeam, setReportTeam] = useState('')
-  const [statuses, setStatuses] = useState<Set<Status>>(new Set(['aktiv', 'passiv']))
-  const [hidden, setHidden] = useState<Set<string>>(new Set())
-  const [paketTitel, setPaketTitel] = useState('')
+// Wie in der bisherigen Vereinsstatistik: aufsteigend nach Jahren, dann nach Namen
+const ascending = (items: Jubilee[]) =>
+  [...items].sort((a, b) => a.value - b.value || a.name.localeCompare(b.name, 'de'))
 
-  const verein = state.settings.vereinsname
+export interface MemberTable {
+  available: Column[]
+  columns: Column[]
+  rows: { id: string; dot: string | null; cells: string[][] }[]
+}
+
+/** Beschriftung einer Spalte in der Auswahl: erste Zeile ohne Trennstriche */
+export const columnChoiceLabel = (label: string) => label.split('\n')[0].replace(/-(?=[a-zäöü])/g, '')
+
+/** Mitgliederliste und interne Liste nach gewähltem Status und Spalten, alphabetisch nach Namen */
+export function memberTables(
+  members: Member[],
+  teamResults: AppState['teamResults'],
+  today: string,
+  statuses: ReadonlySet<Status>,
+  hidden: ReadonlySet<string>
+): Record<ListDoc, MemberTable> {
   const year = yearOf(today)!
-  const stand = `${formatDate(today)} ${new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`
-  const landscape = doc === 'intern'
+  const team = summarizeTeamResults(teamResults)
+  const all = teamResults.map((r) => r.jahr).filter((y): y is number => y !== null)
+  const firstYear = all.length ? Math.min(...all) : null
+  const build = (d: ListDoc): MemberTable => {
+    const available = columnsFor(firstYear).filter((c) => d === 'intern' || !c.internOnly)
+    const columns = available.filter((c) => !hidden.has(c.key))
+    const rows = members
+      .filter((m) => statuses.has(m.status))
+      .sort((a, b) => displayName(a).localeCompare(displayName(b), 'de'))
+      .map((m) => {
+        const t = team.get(teamKey(m))
+        const extra: Extra = {
+          alter: ageOf(m, today),
+          jahre: membershipYears(m, today),
+          team: t,
+          pause: m.status === 'aktiv' && t && t.bis !== null ? year - t.bis : null
+        }
+        return {
+          id: m.id,
+          dot: activityColor(extra.pause),
+          cells: columns.map((c) => (m.anonym && c.privat ? [] : c.value(m, extra).filter(Boolean)))
+        }
+      })
+    return { available, columns, rows }
+  }
+  return { liste: build('liste'), intern: build('intern') }
+}
 
-  const team = useMemo(() => summarizeTeamResults(state.teamResults), [state.teamResults])
-  const firstYear = useMemo(() => {
-    const all = state.teamResults.map((r) => r.jahr).filter((y): y is number => y !== null)
-    return all.length ? Math.min(...all) : null
-  }, [state.teamResults])
+export type StatRow = [string, string, string?, string?]
 
-  const tables = useMemo(() => {
-    const build = (d: ListDoc) => {
-      const available = columnsFor(firstYear).filter((c) => d === 'intern' || !c.internOnly)
-      const columns = available.filter((c) => !hidden.has(c.key))
-      const rows = state.members
-        .filter((m) => statuses.has(m.status))
-        .sort((a, b) => displayName(a).localeCompare(displayName(b), 'de'))
-        .map((m) => {
-          const t = team.get(teamKey(m))
-          const extra: Extra = {
-            alter: ageOf(m, today),
-            jahre: membershipYears(m, today),
-            team: t,
-            pause: m.status === 'aktiv' && t && t.bis !== null ? year - t.bis : null
-          }
-          return {
-            id: m.id,
-            dot: activityColor(extra.pause),
-            cells: columns.map((c) => (m.anonym && c.privat ? [] : c.value(m, extra).filter(Boolean)))
-          }
-        })
-      return { available, columns, rows }
+/** Zahlen der Vereinsstatistik mit Altersstruktur und Jubiläen */
+export function clubStatistics(members: Member[], gruendung: string, today: string) {
+  const year = yearOf(today)!
+  const stats = computeStats(members, today)
+  const of = (status: Status) => {
+    const list = members.filter((m) => m.status === status)
+    const ages = list.map((m) => ageOf(m, today)).filter((a): a is number => a !== null)
+    const tenure = list.map((m) => membershipYears(m, today)).filter((a): a is number => a !== null)
+    return {
+      aeltestes: ages.length ? Math.max(...ages) : null,
+      juengstes: ages.length ? Math.min(...ages) : null,
+      laengste: tenure.length ? Math.max(...tenure) : null
     }
-    return { liste: build('liste'), intern: build('intern') }
-  }, [state.members, statuses, hidden, team, today, year, firstYear])
-  const listDoc: ListDoc = doc === 'intern' ? 'intern' : 'liste'
-  const { available } = tables[listDoc]
-
-  const stats = useMemo(() => computeStats(state.members, today), [state.members, today])
-  const byStatus = useMemo(() => {
-    const of = (status: Status) => {
-      const list = state.members.filter((m) => m.status === status)
-      const ages = list.map((m) => ageOf(m, today)).filter((a): a is number => a !== null)
-      const tenure = list.map((m) => membershipYears(m, today)).filter((a): a is number => a !== null)
-      return {
-        aeltestes: ages.length ? Math.max(...ages) : null,
-        juengstes: ages.length ? Math.min(...ages) : null,
-        laengste: tenure.length ? Math.max(...tenure) : null
-      }
-    }
-    return { aktiv: of('aktiv'), passiv: of('passiv') }
-  }, [state.members, today])
-
-  const paketName = paketTitel.trim() || `Jahreshauptversammlung ${year}`
-  const ligen = state.schedule?.ligen ?? []
-  const reportLigen = reportTeam ? ligen.filter((l) => l.mannschaft === reportTeam) : ligen
-  const title = doc === 'paket' ? paketName : doc === 'mannschaft' ? 'Mannschaftsbericht' : TITLES[doc]
-  const fileName =
-    (doc === 'liste'
-      ? 'Anlage 1 - Aktuelle Mitgliederliste mit Kontaktdaten'
-      : doc === 'intern'
-        ? 'Anlage 2 - Interne Mitgliederliste mit Kontaktdaten und Vereinszugehörigkeit'
-        : doc === 'statistik'
-          ? 'Anlage 3 - Vereinsstatistik'
-          : doc === 'mannschaft'
-            ? `Mannschaftsbericht ${reportTeam ? `${reportTeam.split(' ').pop()}. Mannschaft` : 'alle Mannschaften'}`
-            : `Unterlagen ${paketName}`) + (verein ? ` - ${verein}` : '')
-
+  }
+  const byStatus = { aktiv: of('aktiv'), passiv: of('passiv') }
   const jahre = (n: number | null, suffix = '') => (n === null ? '–' : `${n} Jahre${suffix}`)
-  const statRows: [string, string, string?, string?][] = [
-    ['Gründung:', formatDate(state.settings.gruendung) || '–'],
+  const statRows: StatRow[] = [
+    ['Gründung:', formatDate(gruendung) || '–'],
     [
       'Aktuelle Mitgliederanzahl:',
       `${stats.gesamt} Mitglieder`,
@@ -316,61 +307,129 @@ export function Lists() {
     [`Mitgliedszugänge im Jahr ${year}:`, `${stats.zugaenge} Mitglied(er)`],
     [`Mitgliedsabgänge im Jahr ${year}:`, `${stats.abgaenge} Mitglied(er)`]
   ]
-  // Wie in der bisherigen Vereinsstatistik: aufsteigend nach Jahren, dann nach Namen
-  const ascending = (items: Jubilee[]) =>
-    [...items].sort((a, b) => a.value - b.value || a.name.localeCompare(b.name, 'de'))
   const jubilees: [string, Jubilee[]][] = [
     ['Runde Geburtstage im aktuellen Jahr', ascending(stats.rundeGeburtstage)],
     ['Runde Geburtstage im nächsten Jahr', ascending(stats.rundeGeburtstageNaechstesJahr)],
     ['Lange Mitgliedschaften im aktuellen Jahr', ascending(stats.jubilaeen)],
     ['Lange Mitgliedschaften im nächsten Jahr', ascending(stats.jubilaeenNaechstesJahr)]
   ]
+  return { stats, statRows, jubilees }
+}
 
-  const toggle = <T,>(set: Set<T>, value: T): Set<T> => {
-    const next = new Set(set)
-    if (next.has(value)) next.delete(value)
-    else next.add(value)
-    return next
-  }
+export type ClubStatistics = ReturnType<typeof clubStatistics>
 
-  const exportTable = async () => {
-    const plain = (label: string) => label.replace(/-(?=[a-zäöü])/g, '').replace('\n', ' ')
-    const memberSheetData = (d: ListDoc, name: string): ExportSheet => ({
-      name,
-      rows: [
-        tables[d].columns.map((c) => plain(c.label)),
-        ...tables[d].rows.map((r) => r.cells.map((lines, i) => lines.join(tables[d].columns[i].key === 'telefon' ? ' / ' : ' ')))
-      ]
-    })
-    const statSheets: ExportSheet[] = [
-      { name: 'Vereinsstatistik', rows: statRows.map((r) => [r[0], r[1], r[2] ?? '', r[3] ?? '']) },
-      {
-        name: 'Altersstruktur',
-        rows: [['Altersgruppe', 'Mitglieder'], ...stats.altersstruktur.map((a, i) => [`${AGE_LABELS[i]} Jahre`, a.count])]
-      },
-      {
-        name: 'Jubiläen',
-        rows: jubilees.flatMap(([heading, items]) => [
-          [heading, ''],
-          ...items.map((j): (string | number)[] => [j.name, `${j.value} Jahre`]),
-          ['', '']
-        ])
-      }
+/** Zeilen der Ehrungsliste im Paket: Jubiläen, dann runde Geburtstage */
+export function honorRows(stats: ClubStats) {
+  return [
+    ...ascending(stats.jubilaeen).map((j) => ({
+      id: `j${j.member.id}`,
+      name: j.name,
+      anlass: `${j.value} Jahre Mitglied`,
+      datum: `seit ${formatDate(j.member.wiedereintritt || j.member.eintritt)}`
+    })),
+    ...ascending(stats.rundeGeburtstage).map((j) => ({
+      id: `g${j.member.id}`,
+      name: j.name,
+      anlass: `${j.value}. Geburtstag`,
+      datum: `am ${formatDate(j.date).slice(0, 6)}`
+    }))
+  ]
+}
+
+export const paketNameOf = (paketTitel: string, year: number) => paketTitel.trim() || `Jahreshauptversammlung ${year}`
+
+/** Ligen im Mannschaftsbericht: die gewählte oder alle */
+export const reportLeagues = (state: AppState, reportTeam: string) => {
+  const ligen = state.schedule?.ligen ?? []
+  return reportTeam ? ligen.filter((l) => l.mannschaft === reportTeam) : ligen
+}
+
+/** Tag eines Spiels im Mannschaftsbericht, etwa „Sa., 14.03.2026“ */
+export const reportDay = (iso: string) =>
+  iso ? new Date(`${iso}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }) : 'Termin offen'
+
+/** Abrufdatum der Spielpläne für den Mannschaftsbericht */
+export const reportFetched = (state: AppState) =>
+  state.schedule ? new Date(state.schedule.abgerufen).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : ''
+
+export const listTitle = (doc: Doc, paketName: string) =>
+  doc === 'paket' ? paketName : doc === 'mannschaft' ? 'Mannschaftsbericht' : TITLES[doc]
+
+/** Dateiname ohne Endung für PDF und Excel */
+export const listFileName = (doc: Doc, verein: string, paketName: string, reportTeam: string) =>
+  (doc === 'liste'
+    ? 'Anlage 1 - Aktuelle Mitgliederliste mit Kontaktdaten'
+    : doc === 'intern'
+      ? 'Anlage 2 - Interne Mitgliederliste mit Kontaktdaten und Vereinszugehörigkeit'
+      : doc === 'statistik'
+        ? 'Anlage 3 - Vereinsstatistik'
+        : doc === 'mannschaft'
+          ? `Mannschaftsbericht ${reportTeam ? `${reportTeam.split(' ').pop()}. Mannschaft` : 'alle Mannschaften'}`
+          : `Unterlagen ${paketName}`) + (verein ? ` - ${verein}` : '')
+
+/** Stand der Liste: Datum und Uhrzeit */
+export const listStand = (today: string) =>
+  `${formatDate(today)} ${new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`
+
+/** Fußzeile des PDFs */
+export const listFooter = (verein: string, title: string, stand: string) =>
+  [verein, title, `Stand ${stand}`].filter(Boolean).join(' · ')
+
+/** Tabellen für Excel/CSV */
+export function exportSheets(doc: Doc, tables: Record<ListDoc, MemberTable>, statistics: ClubStatistics): ExportSheet[] {
+  const { stats, statRows, jubilees } = statistics
+  const listDoc: ListDoc = doc === 'intern' ? 'intern' : 'liste'
+  const plain = (label: string) => label.replace(/-(?=[a-zäöü])/g, '').replace('\n', ' ')
+  const memberSheetData = (d: ListDoc, name: string): ExportSheet => ({
+    name,
+    rows: [
+      tables[d].columns.map((c) => plain(c.label)),
+      ...tables[d].rows.map((r) => r.cells.map((lines, i) => lines.join(tables[d].columns[i].key === 'telefon' ? ' / ' : ' ')))
     ]
-    const sheets: ExportSheet[] =
-      doc === 'statistik'
-        ? statSheets
-        : doc === 'paket'
-          ? [memberSheetData('liste', 'Mitgliederliste'), memberSheetData('intern', 'Interne Liste'), ...statSheets]
-          : [memberSheetData(listDoc, 'Mitglieder')]
-    if (await window.api.exportTable(`${fileName}.xlsx`, sheets)) toast('Exportiert.')
-  }
+  })
+  const statSheets: ExportSheet[] = [
+    { name: 'Vereinsstatistik', rows: statRows.map((r) => [r[0], r[1], r[2] ?? '', r[3] ?? '']) },
+    {
+      name: 'Altersstruktur',
+      rows: [['Altersgruppe', 'Mitglieder'], ...stats.altersstruktur.map((a, i) => [`${AGE_LABELS[i]} Jahre`, a.count])]
+    },
+    {
+      name: 'Jubiläen',
+      rows: jubilees.flatMap(([heading, items]) => [
+        [heading, ''],
+        ...items.map((j): (string | number)[] => [j.name, `${j.value} Jahre`]),
+        ['', '']
+      ])
+    }
+  ]
+  return doc === 'statistik'
+    ? statSheets
+    : doc === 'paket'
+      ? [memberSheetData('liste', 'Mitgliederliste'), memberSheetData('intern', 'Interne Liste'), ...statSheets]
+      : [memberSheetData(listDoc, 'Mitglieder')]
+}
 
-  const exportPdf = async () => {
-    const footer = [verein, title, `Stand ${stand}`].filter(Boolean).join(' · ')
-    // Das Paket mischt Hoch- und Querformat; die Seiten legen ihr Format selbst fest
-    if (await window.api.exportPdf(`${fileName}.pdf`, landscape, footer, doc === 'paket')) toast('PDF gespeichert.')
-  }
+/** Das Dokument, wie es am Bildschirm steht und gedruckt wird; die iOS-App druckt es ebenso */
+export function ListDocument({
+  doc,
+  tables,
+  statistics,
+  paketName,
+  reportTeam,
+  stand
+}: {
+  doc: Doc
+  tables: Record<ListDoc, MemberTable>
+  statistics: ClubStatistics
+  paketName: string
+  reportTeam: string
+  stand: string
+}) {
+  const { state, today } = useApp()
+  const verein = state.settings.vereinsname
+  const year = yearOf(today)!
+  const { stats, statRows, jubilees } = statistics
+  const reportLigen = reportLeagues(state, reportTeam)
 
   const head = (heading: string, extra?: ReactNode, sub?: string) => (
     <div className="sheet-head">
@@ -506,20 +565,7 @@ export function Lists() {
   )
 
   const honorSheet = () => {
-    const rows = [
-      ...ascending(stats.jubilaeen).map((j) => ({
-        id: `j${j.member.id}`,
-        name: j.name,
-        anlass: `${j.value} Jahre Mitglied`,
-        datum: `seit ${formatDate(j.member.wiedereintritt || j.member.eintritt)}`
-      })),
-      ...ascending(stats.rundeGeburtstage).map((j) => ({
-        id: `g${j.member.id}`,
-        name: j.name,
-        anlass: `${j.value}. Geburtstag`,
-        datum: `am ${formatDate(j.date).slice(0, 6)}`
-      }))
-    ]
+    const rows = honorRows(stats)
     return (
       <div className="sheet narrow">
         {head(`Ehrungen ${year}`, <div>{rows.length} Ehrungen</div>)}
@@ -562,9 +608,7 @@ export function Lists() {
           <p>Noch keine Spielpläne geladen. Unter „Spielpläne“ auf „Aktualisieren“ klicken.</p>
         </div>
       )
-    const abgerufen = state.schedule ? new Date(state.schedule.abgerufen).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : ''
-    const dayText = (iso: string) =>
-      iso ? new Date(`${iso}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }) : 'Termin offen'
+    const abgerufen = reportFetched(state)
     return reportLigen.map((l, i) => {
       const r = teamReport(l, state.leagueGames?.spiele ?? [], state.teamResults, today)
       const nr = l.mannschaft.split(' ').pop()
@@ -578,7 +622,7 @@ export function Lists() {
               <span>
                 {' '}
                 · {r.last.runde && `Runde ${r.last.runde} · `}
-                {dayText(r.last.datum)}
+                {reportDay(r.last.datum)}
               </span>
             )}
           </h3>
@@ -682,7 +726,7 @@ export function Lists() {
                 {r.next.map((f) => (
                   <tr key={f.id}>
                     <td className="nowrap" style={{ textAlign: 'left' }}>
-                      {dayText(f.datum)}
+                      {reportDay(f.datum)}
                       {f.zeit && `, ${f.zeit} Uhr`}
                     </td>
                     <td>{f.runde && `Runde ${f.runde}`}</td>
@@ -697,6 +741,73 @@ export function Lists() {
         </div>
       )
     })
+  }
+
+  return (
+    <div className="sheet-wrap">
+      {doc === 'statistik' ? (
+        statSheet()
+      ) : doc === 'mannschaft' ? (
+        reportSheets()
+      ) : doc === 'paket' ? (
+        <div className="paket">
+          {cover()}
+          {memberSheet('liste')}
+          {memberSheet('intern')}
+          {statSheet()}
+          {honorSheet()}
+        </div>
+      ) : (
+        memberSheet(doc)
+      )}
+    </div>
+  )
+}
+
+export function Lists() {
+  const { state, today, toast } = useApp()
+  const [doc, setDoc] = useState<Doc>('liste')
+  const [reportTeam, setReportTeam] = useState('')
+  const [statuses, setStatuses] = useState<Set<Status>>(new Set(['aktiv', 'passiv']))
+  const [hidden, setHidden] = useState<Set<string>>(new Set())
+  const [paketTitel, setPaketTitel] = useState('')
+
+  const verein = state.settings.vereinsname
+  const year = yearOf(today)!
+  const stand = listStand(today)
+  const landscape = doc === 'intern'
+
+  const tables = useMemo(
+    () => memberTables(state.members, state.teamResults, today, statuses, hidden),
+    [state.members, state.teamResults, today, statuses, hidden]
+  )
+  const listDoc: ListDoc = doc === 'intern' ? 'intern' : 'liste'
+  const { available } = tables[listDoc]
+  const statistics = useMemo(
+    () => clubStatistics(state.members, state.settings.gruendung, today),
+    [state.members, state.settings.gruendung, today]
+  )
+
+  const paketName = paketNameOf(paketTitel, year)
+  const ligen = state.schedule?.ligen ?? []
+  const title = listTitle(doc, paketName)
+  const fileName = listFileName(doc, verein, paketName, reportTeam)
+
+  const toggle = <T,>(set: Set<T>, value: T): Set<T> => {
+    const next = new Set(set)
+    if (next.has(value)) next.delete(value)
+    else next.add(value)
+    return next
+  }
+
+  const exportTable = async () => {
+    if (await window.api.exportTable(`${fileName}.xlsx`, exportSheets(doc, tables, statistics))) toast('Exportiert.')
+  }
+
+  const exportPdf = async () => {
+    const footer = listFooter(verein, title, stand)
+    // Das Paket mischt Hoch- und Querformat; die Seiten legen ihr Format selbst fest
+    if (await window.api.exportPdf(`${fileName}.pdf`, landscape, footer, doc === 'paket')) toast('PDF gespeichert.')
   }
 
   return (
@@ -777,7 +888,7 @@ export function Lists() {
               {available.map((c) => (
                 <label className="check" key={c.key}>
                   <input type="checkbox" checked={!hidden.has(c.key)} onChange={() => setHidden(toggle(hidden, c.key))} />
-                  {c.label.split('\n')[0].replace(/-(?=[a-zäöü])/g, '')}
+                  {columnChoiceLabel(c.label)}
                 </label>
               ))}
             </div>
@@ -787,23 +898,14 @@ export function Lists() {
             </div>
           </div>
         )}
-        <div className="sheet-wrap">
-          {doc === 'statistik' ? (
-            statSheet()
-          ) : doc === 'mannschaft' ? (
-            reportSheets()
-          ) : doc === 'paket' ? (
-            <div className="paket">
-              {cover()}
-              {memberSheet('liste')}
-              {memberSheet('intern')}
-              {statSheet()}
-              {honorSheet()}
-            </div>
-          ) : (
-            memberSheet(doc)
-          )}
-        </div>
+        <ListDocument
+          doc={doc}
+          tables={tables}
+          statistics={statistics}
+          paketName={paketName}
+          reportTeam={reportTeam}
+          stand={stand}
+        />
       </div>
     </>
   )

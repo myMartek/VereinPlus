@@ -8,13 +8,13 @@ import {
   latestSeason,
   matchGroups,
   normalizeTeam,
-  playerKey,
-  playerTable,
   ratingRule,
   reportedLineup,
   seasonLabel,
-  type LineupRow
+  type LineupRow,
+  type MatchGroup
 } from '../../../shared/teamstats'
+import { ownFixtures, ownScore, seasonRanking, teamTitle, type OwnFixture } from '../../../shared/teampage'
 import type { Member, ResultsFileInfo, TeamResult } from '../../../shared/types'
 import { OnlineResultsDialog, onlineSource } from '../OnlineResults'
 import { percent } from '../PlayerStats'
@@ -267,7 +267,7 @@ type Source = 'meldung' | 'ergebnisse'
 const SECTION: Record<string, string> = { ersatz: 'Ersatz laut Meldung', aushilfe: 'Ausgeholfen' }
 
 /** Eine Mannschaft: Bilanz der Saison und aller Spielzeiten, Leistung nach den Schwellen der Einstellungen */
-function TeamCard({ team, rows, saison, openPlayer }: { team: string; rows: LineupRow[]; saison: number | null; openPlayer: (name: string) => void }) {
+export function TeamCard({ team, rows, saison, openPlayer }: { team: string; rows: LineupRow[]; saison: number | null; openPlayer: (name: string) => void }) {
   const rated = rows
     .filter((r) => r.rolle !== 'aushilfe')
     .map((r) => r.member?.dwz ?? r.dwz ?? null)
@@ -366,30 +366,9 @@ function TeamCard({ team, rows, saison, openPlayer }: { team: string; rows: Line
 }
 
 /** Alle Spieler der Saison nach Leistung; schmal, Einzelheiten unter der Maus */
-function SeasonRanking({ results, members, saison, min }: { results: TeamResult[]; members: Member[]; saison: number | null; min: number }) {
+export function SeasonRanking({ results, members, saison, min }: { results: TeamResult[]; members: Member[]; saison: number | null; min: number }) {
   const { openPlayer, navigate } = useApp()
-  const rows = useMemo(() => {
-    const dwz = new Map(members.map((m) => [playerKey(displayName(m)), m.dwz]))
-    return playerTable(
-      results.filter((r) => r.jahr === saison),
-      min
-    )
-      .map((p) => {
-        const teams = new Map<string, number>()
-        for (const r of p.results) teams.set(r.mannschaft, (teams.get(r.mannschaft) ?? 0) + 1)
-        const team = [...teams].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'de', { numeric: true }))[0]?.[0] ?? ''
-        return { ...p, team, dwz: dwz.get(p.key) ?? null }
-      })
-      .sort((a, b) =>
-        a.leistung === null && b.leistung === null
-          ? b.punkte - a.punkte
-          : a.leistung === null
-            ? 1
-            : b.leistung === null
-              ? -1
-              : b.leistung - a.leistung || b.punkte - a.punkte
-      )
-  }, [results, members, saison, min])
+  const rows = useMemo(() => seasonRanking(results, members, saison, min), [results, members, saison, min])
   if (rows.length === 0) return null
   const signed = (v: number) => (Math.round(v) === 0 ? '±0' : `${v > 0 ? '+' : '−'}${fmt(Math.abs(v))}`)
   return (
@@ -443,6 +422,114 @@ function SeasonRanking({ results, members, saison, min }: { results: TeamResult[
   )
 }
 
+const points = (p: number | null) => (p === 0.5 ? '½' : p === null ? '' : fmt(p, p % 1 ? 1 : 0))
+
+/** Kopf der Druckansicht: Logo, Titel, Verein mit Filtern und Stand */
+export function PrintHead({ logo, title, line }: { logo: string; title: string; line: (string | false | null | undefined)[] }) {
+  return (
+    <div className="print-only stat-print-head">
+      {logo && <img src={logo} alt="" />}
+      <div>
+        <h1>Mannschaftskämpfe · {title}</h1>
+        <div>{line.filter(Boolean).join(' · ')}</div>
+      </div>
+    </div>
+  )
+}
+
+/** Einzelergebnisse Kampf für Kampf wie im Spielbericht */
+export function MatchTable({
+  groups,
+  fixtures,
+  editable,
+  onEdit,
+  openPlayer
+}: {
+  groups: MatchGroup[]
+  fixtures: Map<string, OwnFixture>
+  editable: boolean
+  onEdit: (r: TeamResult) => void
+  openPlayer: (name: string) => void
+}) {
+  return (
+    <table className="table matches">
+      <thead>
+        <tr>
+          <th className="num" style={{ width: 70 }}>
+            Brett
+          </th>
+          <th>Spieler</th>
+          <th className="num" style={{ width: 110 }}>
+            Ergebnis
+          </th>
+          <th className="num" style={{ width: 130 }}>
+            DWZ Gegner
+          </th>
+          <th className="no-print" style={{ width: 110 }} />
+        </tr>
+      </thead>
+      {groups.map((g) => {
+        const fixture = g.datum ? fixtures.get(`${g.mannschaft}|${g.datum}`) : undefined
+        const team = teamTitle(g.mannschaft)
+        return (
+          <tbody key={g.key}>
+            <tr className="match-head">
+              <td colSpan={5}>
+                <div className="inline">
+                  <b>{team}</b>
+                  {fixture && (
+                    <span>
+                      {fixture.heim ? 'gegen' : 'bei'} {fixture.gegner}
+                      {fixture.ergebnis && (
+                        <span className="muted">
+                          {' · '}
+                          {ownScore(fixture)}
+                        </span>
+                      )}
+                    </span>
+                  )}
+                  <span className="muted">
+                    {g.datum ? day(g.datum) : `${g.nummer}. Kampf der Saison · Spieltag unbekannt`}
+                  </span>
+                  <div style={{ flex: 1 }} />
+                  <span className="muted">
+                    Saison {seasonLabel(g.jahr)} · {fmt(g.punkte, 1)} aus {g.partien}
+                  </span>
+                </div>
+              </td>
+            </tr>
+            {g.results.map((r) => (
+              <tr key={r.id} className={editable ? 'clickable' : ''} onClick={() => editable && onEdit(r)}>
+                <td className="num muted">{r.brett ?? ''}</td>
+                <td style={{ fontWeight: 550 }}>{r.spieler}</td>
+                <td className="num">{points(r.punkte)}</td>
+                <td
+                  className={'num' + (suspectRating(r) ? '' : ' muted')}
+                  style={suspectRating(r) ? { color: 'var(--red)', fontWeight: 600 } : undefined}
+                  title={suspectRating(r) ? 'Unplausibel, zählt nicht für die Leistung. Zum Berichtigen anklicken.' : undefined}
+                >
+                  {r.gegnerDwz ?? ''}
+                </td>
+                <td className="no-print" style={{ textAlign: 'right' }}>
+                  <button
+                    className="link"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      openPlayer(r.spieler)
+                    }}
+                  >
+                    Statistik
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        )
+      })}
+    </table>
+  )
+}
+
 export function Teams() {
   const { state, today, navigate, openPlayer, toast } = useApp()
   const may = useCan()
@@ -490,18 +577,7 @@ export function Teams() {
   )
   const results = useMemo(() => groups.flatMap((g) => g.results), [groups])
   // Gegner und Endstand kennt der Spielplan, soweit er die Saison abdeckt
-  const fixtures = useMemo(() => {
-    const map = new Map<string, { gegner: string; heim: boolean; ergebnis: string }>()
-    for (const l of state.schedule?.ligen ?? []) {
-      const team = l.mannschaft.split(' ').pop() ?? ''
-      for (const f of l.spiele) {
-        if (!f.eigen || !f.datum) continue
-        const heim = f.heim === l.mannschaft
-        map.set(`${team}|${f.datum}`, { gegner: heim ? f.gast : f.heim, heim, ergebnis: f.ergebnis })
-      }
-    }
-    return map
-  }, [state.schedule])
+  const fixtures = useMemo(() => ownFixtures(state.schedule?.ligen ?? []), [state.schedule])
   // Seitenweise nach Zeilen, aber nie mitten im Kampf abgeschnitten
   const shownGroups = useMemo(() => {
     const list: typeof groups = []
@@ -571,8 +647,6 @@ export function Teams() {
       toast(`Die Datei konnte nicht gelesen werden: ${e instanceof Error ? e.message : e}`, 'error')
     }
   }
-
-  const points = (p: number | null) => (p === 0.5 ? '½' : p === null ? '' : fmt(p, p % 1 ? 1 : 0))
 
   const empty = state.teamResults.length === 0
 
@@ -688,13 +762,7 @@ export function Teams() {
         </div>
       )}
       <div className={'content' + (view === 'aufstellung' ? '' : ' flush')}>
-        <div className="print-only stat-print-head">
-          {state.logo && <img src={state.logo} alt="" />}
-          <div>
-            <h1>Mannschaftskämpfe · {printTitle}</h1>
-            <div>{[verein, ...printFilters, `Stand ${stand}`].filter(Boolean).join(' · ')}</div>
-          </div>
-        </div>
+        <PrintHead logo={state.logo} title={printTitle} line={[verein, ...printFilters, `Stand ${stand}`]} />
         {view === 'aufstellung' ? (
           teams.size === 0 ? (
             <div className="empty">
@@ -751,84 +819,7 @@ export function Teams() {
           </div>
         ) : (
           <>
-            <table className="table matches">
-              <thead>
-                <tr>
-                  <th className="num" style={{ width: 70 }}>
-                    Brett
-                  </th>
-                  <th>Spieler</th>
-                  <th className="num" style={{ width: 110 }}>
-                    Ergebnis
-                  </th>
-                  <th className="num" style={{ width: 130 }}>
-                    DWZ Gegner
-                  </th>
-                  <th className="no-print" style={{ width: 110 }} />
-                </tr>
-              </thead>
-              {shownGroups.map((g) => {
-                const fixture = g.datum ? fixtures.get(`${g.mannschaft}|${g.datum}`) : undefined
-                const team = /^\d+$/.test(g.mannschaft) ? `${g.mannschaft}. Mannschaft` : g.mannschaft || 'Ohne Mannschaft'
-                return (
-                  <tbody key={g.key}>
-                    <tr className="match-head">
-                      <td colSpan={5}>
-                        <div className="inline">
-                          <b>{team}</b>
-                          {fixture && (
-                            <span>
-                              {fixture.heim ? 'gegen' : 'bei'} {fixture.gegner}
-                              {fixture.ergebnis && (
-                                <span className="muted">
-                                  {' · '}
-                                  {/* aus eigener Sicht: eigene Brettpunkte zuerst */}
-                                  {(fixture.heim ? fixture.ergebnis.split(':') : fixture.ergebnis.split(':').reverse())
-                                    .map((x) => x.trim())
-                                    .join(' : ')}
-                                </span>
-                              )}
-                            </span>
-                          )}
-                          <span className="muted">
-                            {g.datum ? day(g.datum) : `${g.nummer}. Kampf der Saison · Spieltag unbekannt`}
-                          </span>
-                          <div style={{ flex: 1 }} />
-                          <span className="muted">
-                            Saison {seasonLabel(g.jahr)} · {fmt(g.punkte, 1)} aus {g.partien}
-                          </span>
-                        </div>
-                      </td>
-                    </tr>
-                    {g.results.map((r) => (
-                      <tr key={r.id} className={may('ergebnisse.bearbeiten') ? 'clickable' : ''} onClick={() => may('ergebnisse.bearbeiten') && setEditing(r)}>
-                        <td className="num muted">{r.brett ?? ''}</td>
-                        <td style={{ fontWeight: 550 }}>{r.spieler}</td>
-                        <td className="num">{points(r.punkte)}</td>
-                        <td
-                          className={'num' + (suspectRating(r) ? '' : ' muted')}
-                          style={suspectRating(r) ? { color: 'var(--red)', fontWeight: 600 } : undefined}
-                          title={suspectRating(r) ? 'Unplausibel, zählt nicht für die Leistung. Zum Berichtigen anklicken.' : undefined}
-                        >
-                          {r.gegnerDwz ?? ''}
-                        </td>
-                        <td className="no-print" style={{ textAlign: 'right' }}>
-                          <button
-                            className="link"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              openPlayer(r.spieler)
-                            }}
-                          >
-                            Statistik
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                )
-              })}
-            </table>
+            <MatchTable groups={shownGroups} fixtures={fixtures} editable={may('ergebnisse.bearbeiten')} onEdit={setEditing} openPlayer={openPlayer} />
             {results.length === 0 && <div className="faint" style={{ padding: 24, textAlign: 'center' }}>Keine Ergebnisse gefunden</div>}
             {shownGroups.length < groups.length && (
               <div style={{ padding: 16, textAlign: 'center' }}>

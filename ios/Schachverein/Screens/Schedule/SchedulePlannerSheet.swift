@@ -1,0 +1,362 @@
+import SwiftUI
+import UIKit
+
+/// Planung eines Spieltags: Zu- und Absagen, vorgeschlagene Aufstellung und Blick auf den Gegner
+struct SchedulePlannerSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let target: SchedulePlanTarget
+
+    /// Das Blatt führt die Planung selbst und speichert jede Änderung; so gehen schnelle Antworten nicht verloren
+    @State private var plan: MatchPlan?
+    @State private var tab = Tab.aufstellung
+    @State private var showMore: Bool?
+    @State private var note = ""
+    @State private var loading = false
+    @FocusState private var noteFocused: Bool
+
+    private enum Tab: Hashable {
+        case aufstellung, gegner
+    }
+
+    var body: some View {
+        EngineView("schedule.planner", args: SchedulePlannerArgs(mannschaft: target.mannschaft, fixture: target.fixture, plan: plan)) {
+            (data: SchedulePlannerData) in
+            content(data)
+                .onAppear {
+                    if plan == nil {
+                        plan = data.plan
+                        note = data.plan.notiz
+                    }
+                }
+                .onChange(of: noteFocused) { _, focused in
+                    if !focused { saveNote(data) }
+                }
+                .navigationTitle(data.titel)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Menu {
+                            Button {
+                                UIPasteboard.general.string = data.text
+                                model.showToast("Aufstellung kopiert.")
+                            } label: {
+                                Label("Aufstellung kopieren", systemImage: "doc.on.doc")
+                            }
+                            ShareLink(item: data.text) {
+                                Label("Aufstellung teilen …", systemImage: "square.and.arrow.up")
+                            }
+                        } label: {
+                            Label("Aufstellung", systemImage: "doc.on.doc")
+                        }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Fertig") {
+                            saveNote(data)
+                            dismiss()
+                        }
+                    }
+                }
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if plan == nil {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Schließen") { dismiss() }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func content(_ data: SchedulePlannerData) -> some View {
+        Group {
+            switch tab {
+            case .aufstellung: lineup(data)
+            case .gegner: preview(data)
+            }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            Picker("Ansicht", selection: $tab) {
+                Text("Aufstellung").tag(Tab.aufstellung)
+                Text("Gegner-Vorschau").tag(Tab.gegner)
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal)
+            .padding(.vertical, 8)
+            .background(.bar)
+        }
+    }
+
+    // MARK: Aufstellung
+
+    private func lineup(_ data: SchedulePlannerData) -> some View {
+        List {
+            Section {
+                Text(data.wann).font(.subheadline)
+                Text(data.stand).font(.subheadline).foregroundStyle(.secondary)
+                if !data.hinweisKader.isEmpty {
+                    Label(data.hinweisKader, systemImage: "exclamationmark.triangle")
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                }
+                if !data.hinweisEigene.isEmpty {
+                    Label(data.hinweisEigene, systemImage: "info.circle").font(.footnote)
+                }
+            } footer: {
+                if !data.quelle.isEmpty { Text(data.quelle) }
+            }
+
+            ForEach(data.gruppen) { group in
+                let open = group.gruppe != "weitere" || (showMore ?? data.weitereOffen)
+                Section {
+                    if open {
+                        ForEach(group.spieler) { player in
+                            SchedulePlannerPlayerRow(player: player, antwort: current(data).antworten[player.id] ?? "offen") { value in
+                                answer(data, player, value)
+                            }
+                        }
+                    }
+                } header: {
+                    HStack {
+                        Text("\(group.titel) · \(group.spieler.count)")
+                        if group.gruppe == "weitere" {
+                            Spacer()
+                            Button(open ? "ausblenden" : "anzeigen") {
+                                withAnimation { showMore = !open }
+                            }
+                            .font(.footnote)
+                            .textCase(nil)
+                        }
+                    }
+                }
+            }
+
+            // Wie am Desktop: erst die Antworten, daraus folgt die Aufstellung, dann die Notiz
+            Section {
+                Stepper(value: Binding(get: { current(data).bretter }, set: { value in change(data) { $0.bretter = max(1, min(12, value)) } }), in: 1...12) {
+                    LabeledContent("Bretter", value: "\(current(data).bretter)")
+                }
+                .disabled(!data.darfPlanen)
+                ForEach(data.aufstellung) { board in
+                    SchedulePlannerBoardRow(board: board)
+                }
+            } header: {
+                Text("Voraussichtliche Aufstellung")
+            } footer: {
+                VStack(alignment: .leading, spacing: 6) {
+                    if !data.fehlen.isEmpty {
+                        Label(data.fehlen, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                    }
+                    if !data.ueberzaehlig.isEmpty {
+                        Label(data.ueberzaehlig, systemImage: "info.circle")
+                    }
+                    Text("Es stehen in Rangfolge: wer zugesagt hat und Stammspieler ohne Antwort. Wer absagt, fällt heraus; Ersatz rückt mit seiner Zusage nach. Die Regeln des Verbands zum Festspielen prüft die App nicht.")
+                }
+            }
+
+            Section("Notiz (Treffpunkt, Fahrer …)") {
+                TextField("Notiz", text: $note, axis: .vertical)
+                    .lineLimit(3...8)
+                    .focused($noteFocused)
+                    .disabled(!data.darfPlanen)
+            }
+        }
+    }
+
+    // MARK: Gegner-Vorschau
+
+    @ViewBuilder
+    private func preview(_ data: SchedulePlannerData) -> some View {
+        if data.vorschau.spieler.isEmpty {
+            ContentUnavailableView {
+                Label("Noch keine Daten zu \(data.gegner)", systemImage: "person.3")
+            } description: {
+                Text("Die Vorschau entsteht aus den Spielberichten der Liga. Sind sie geladen und hat der Gegner schon gespielt, erscheint hier, wer bisher an welchem Brett saß.")
+            } actions: {
+                if data.darfLigadaten {
+                    Button {
+                        loadLeague()
+                    } label: {
+                        if loading, let p = model.progress {
+                            Text("Spielbericht \(min(p.done + 1, p.total)) von \(p.total)")
+                        } else if loading {
+                            ProgressView()
+                        } else {
+                            Text("Ligadaten abrufen")
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(loading)
+                }
+            }
+        } else {
+            List {
+                Section {
+                    ForEach(data.vorschau.bretter) { board in
+                        SchedulePreviewBoardRow(board: board)
+                    }
+                } header: {
+                    Text("Brett für Brett")
+                } footer: {
+                    Text("Oben wir, darunter der Gegner, wie er bisher aufgestellt hat. \(data.vorschau.titel)")
+                }
+                Section("Bisher eingesetzt · \(data.vorschau.spieler.count) Spieler") {
+                    ForEach(data.vorschau.spieler) { player in
+                        HStack(alignment: .firstTextBaseline) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(player.spieler).fontWeight(.medium)
+                                Text("Bretter \(player.bretter)").font(.footnote).foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 4)
+                            VStack(alignment: .trailing, spacing: 2) {
+                                Text(player.punkte).monospacedDigit()
+                                if let dwz = player.dwz {
+                                    Text("DWZ \(dwz)").font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Ändern
+
+    /// Stand im Blatt; Antworten zeigen sofort, auch bevor die Engine neu gerechnet hat
+    private func current(_ data: SchedulePlannerData) -> MatchPlan { plan ?? data.plan }
+
+    private func change(_ data: SchedulePlannerData, _ patch: (inout MatchPlan) -> Void) {
+        var next = current(data)
+        patch(&next)
+        guard next != current(data) else { return }
+        plan = next
+        let key = data.key
+        let saved = next
+        model.perform { try await model.run("savePlan", key, saved) }
+    }
+
+    private func answer(_ data: SchedulePlannerData, _ player: SchedulePlannerPlayer, _ value: String) {
+        guard player.darf else { return }
+        change(data) { current in
+            if value == "offen" {
+                current.antworten.removeValue(forKey: player.id)
+            } else {
+                current.antworten[player.id] = value
+            }
+        }
+    }
+
+    private func saveNote(_ data: SchedulePlannerData) {
+        guard data.darfPlanen else { return }
+        change(data) { $0.notiz = note }
+    }
+
+    private func loadLeague() {
+        loading = true
+        model.perform {
+            defer { loading = false }
+            try await model.run("updateLeagueGames")
+        }
+    }
+}
+
+/// Spieler mit Ja, ? und Nein
+private struct SchedulePlannerPlayerRow: View {
+    let player: SchedulePlannerPlayer
+    /// ja, nein oder offen
+    let antwort: String
+    let answer: (String) -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(player.name)
+                    .fontWeight(.medium)
+                    .strikethrough(antwort == "nein")
+                    .foregroundStyle(antwort == "nein" ? .secondary : .primary)
+                    .lineLimit(1)
+                let detail = [player.platz.isEmpty ? "" : "Platz \(player.platz)", player.dwz, player.einsaetze].filter { !$0.isEmpty }
+                if !detail.isEmpty {
+                    Text(detail.joined(separator: " · "))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 4)
+            Picker("Antwort von \(player.name)", selection: Binding(get: { antwort }, set: answer)) {
+                Text("Ja").tag("ja")
+                Text("?").tag("offen")
+                Text("Nein").tag("nein")
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .disabled(!player.darf)
+        }
+    }
+}
+
+private struct SchedulePlannerBoardRow: View {
+    let board: SchedulePlannerBoard
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text("\(board.brett)")
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+                .frame(width: 22, alignment: .trailing)
+            if board.name.isEmpty {
+                Text("offen").foregroundStyle(.tertiary)
+            } else {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(board.name)
+                        .fontWeight(board.zugesagt ? .medium : .regular)
+                        .foregroundStyle(board.zugesagt ? .primary : .secondary)
+                    if !board.dwz.isEmpty {
+                        Text(board.dwz).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                    }
+                }
+                Spacer(minLength: 4)
+                Badge(text: board.zugesagt ? "zugesagt" : "offen", color: board.zugesagt ? .green : .gray)
+            }
+        }
+    }
+}
+
+/// Brett für Brett: unsere voraussichtliche Besetzung gegen die erwartete des Gegners
+private struct SchedulePreviewBoardRow: View {
+    let board: SchedulePreviewBoard
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text("\(board.brett)")
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+                .frame(width: 22, alignment: .trailing)
+            VStack(alignment: .leading, spacing: 4) {
+                line(board.wir.isEmpty ? "offen" : board.wir, board.wirDwz, empty: board.wir.isEmpty)
+                    .fontWeight(board.wirZugesagt ? .medium : .regular)
+                line(board.gegner.isEmpty ? "unbekannt" : board.gegner, board.gegnerDwz, empty: board.gegner.isEmpty)
+            }
+            Spacer(minLength: 4)
+            if !board.diff.isEmpty {
+                Text(board.diff)
+                    .monospacedDigit()
+                    .foregroundStyle(board.besser == true ? .green : .red)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func line(_ name: String, _ dwz: Int?, empty: Bool) -> some View {
+        HStack(spacing: 4) {
+            Text(name).foregroundStyle(empty ? .tertiary : .primary).lineLimit(1)
+            if let dwz {
+                Text("\(dwz)").foregroundStyle(.secondary).monospacedDigit()
+            }
+        }
+    }
+}

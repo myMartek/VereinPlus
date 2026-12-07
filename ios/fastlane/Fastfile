@@ -1,0 +1,205 @@
+# frozen_string_literal: true
+
+# Bau und TestFlight der iOS-App. Läuft im Bau-Projekt auf GitLab (macOS-Runner), das dieses Repository klont.
+# Alle Zugangsdaten kommen aus CI-Variablen; im Repository steht nichts davon.
+#
+#   bundle exec fastlane beta                 Archiv bauen, zu TestFlight hochladen, an die Gruppen verteilen
+#   bundle exec fastlane bootstrap_signing    Einmalig: App-Store-Profil im match-Repository anlegen (schreibt!)
+
+require "base64"
+require "json"
+require "shellwords"
+require "tmpdir"
+
+default_platform(:ios)
+
+PROJECT_PATH = "Schachverein.xcodeproj"
+SCHEME_NAME = "Schachverein"
+APP_IDENTIFIER = ENV.fetch("APP_IDENTIFIER", "de.martek.schach.mitgliederverwaltung")
+TEAM_ID = ENV.fetch("APPLE_TEAM_ID", "9VSUPJ942Y")
+OUTPUT_DIR = "build"
+REPO_ROOT = File.expand_path("../..", __dir__)
+
+# Persistente Schlüsselbund-Datei für das Signieren auf dem eigenen Runner: einmal angelegt, danach nur entsperrt
+CI_KEYCHAIN = "schachverein_ci"
+CI_KEYCHAIN_PASSWORD = "schachverein-ci-signing"
+
+def ci?
+  ENV["CI"].to_s == "true"
+end
+
+def truthy_env?(name, default: false)
+  value = ENV[name]
+  return default if value.nil?
+
+  %w[1 true yes y].include?(value.downcase)
+end
+
+def csv_env(name)
+  ENV[name].to_s.split(",").map(&:strip).reject(&:empty?)
+end
+
+# Versionsnummer wie die Desktop-App (package.json)
+def marketing_version
+  JSON.parse(File.read(File.join(REPO_ROOT, "package.json"))).fetch("version")
+end
+
+# Laufende Build-Nummer: Zeitstempel, sofern nicht vorgegeben
+def build_number
+  @build_number ||= begin
+    override = ENV["APP_BUILD_NUMBER"].to_s.strip
+    override.empty? ? Time.now.utc.strftime("%Y%m%d%H%M") : override
+  end
+end
+
+# „Was testen“ in TestFlight: Vorgabe aus der CI oder der neueste Eintrag im Änderungsprotokoll der App
+def testflight_changelog
+  explicit = ENV["TESTFLIGHT_CHANGELOG"].to_s.strip
+  return explicit unless explicit.empty?
+
+  source = File.read(File.join(REPO_ROOT, "src/shared/changelog.ts"))
+  entry = source[/version:\s*'#{Regexp.escape(marketing_version)}'.*?\]/m].to_s
+  points = entry.scan(/'((?:[^'\\]|\\.)+)'/).flatten.drop(1).reject { |p| p.match?(/\A\d{4}-\d{2}-\d{2}\z/) }
+  points.empty? ? "Neue Testversion #{marketing_version}." : points.map { |p| "• #{p}" }.join("\n")
+rescue StandardError
+  "Neue Testversion #{marketing_version}."
+end
+
+def app_store_connect_key
+  @app_store_connect_key ||= begin
+    missing = %w[APP_STORE_CONNECT_KEY_ID APP_STORE_CONNECT_ISSUER_ID APP_STORE_CONNECT_KEY_CONTENT].select { |k| ENV[k].to_s.strip.empty? }
+    UI.user_error!("Es fehlen App-Store-Connect-Variablen: #{missing.join(', ')}") unless missing.empty?
+
+    app_store_connect_api_key(
+      key_id: ENV.fetch("APP_STORE_CONNECT_KEY_ID"),
+      issuer_id: ENV.fetch("APP_STORE_CONNECT_ISSUER_ID"),
+      key_content: ENV.fetch("APP_STORE_CONNECT_KEY_CONTENT"),
+      is_key_content_base64: true,
+      duration: 1200,
+      in_house: false
+    )
+  end
+end
+
+def prepare_signing_keychain
+  ENV["MATCH_KEYCHAIN_NAME"] = CI_KEYCHAIN
+  ENV["MATCH_KEYCHAIN_PASSWORD"] = CI_KEYCHAIN_PASSWORD
+  path = File.expand_path("~/Library/Keychains/#{CI_KEYCHAIN}-db")
+  if File.exist?(path)
+    unlock_keychain(path: CI_KEYCHAIN, password: CI_KEYCHAIN_PASSWORD)
+  else
+    create_keychain(
+      name: CI_KEYCHAIN,
+      password: CI_KEYCHAIN_PASSWORD,
+      default_keychain: false,
+      unlock: true,
+      timeout: 21_600,
+      lock_when_sleeps: false,
+      add_to_search_list: true
+    )
+  end
+  # Diesen Schlüsselbund vorn in die Suchliste, ohne andere Apps zu verdrängen
+  existing = `security list-keychains -d user`.scan(/"([^"]+)"/).flatten
+  ordered = ([path] + existing).uniq
+  sh("security list-keychains -d user -s #{ordered.map { |k| Shellwords.escape(k) }.join(' ')}", log: false)
+
+  # Zwischenzertifikate von Apple, damit codesign die Kette vollständig bilden kann
+  Dir[File.join(__dir__, "certs", "AppleWWDRCA*.cer")].sort.each do |cert|
+    import_certificate(certificate_path: cert, keychain_name: CI_KEYCHAIN, keychain_password: CI_KEYCHAIN_PASSWORD)
+  rescue StandardError => e
+    UI.important("Zwischenzertifikat #{File.basename(cert)} nicht importiert: #{e.message}")
+  end
+end
+
+def sync_signing(readonly:)
+  UI.user_error!("MATCH_GIT_URL fehlt") if ENV["MATCH_GIT_URL"].to_s.strip.empty?
+
+  sync_code_signing(
+    type: "appstore",
+    app_identifier: [APP_IDENTIFIER],
+    platform: "ios",
+    git_url: ENV.fetch("MATCH_GIT_URL"),
+    readonly: readonly,
+    team_id: TEAM_ID,
+    api_key: app_store_connect_key
+  )
+end
+
+desc "Archiv bauen, zu TestFlight hochladen und an die Testgruppen verteilen"
+lane :beta do
+  prepare_signing_keychain if ci?
+  app_store_connect_key
+  sync_signing(readonly: !truthy_env?("MATCH_ALLOW_WRITES"))
+
+  profile = Actions.lane_context[SharedValues::MATCH_PROVISIONING_PROFILE_MAPPING]&.fetch(APP_IDENTIFIER, nil)
+  UI.user_error!("Kein App-Store-Profil aus match für #{APP_IDENTIFIER}") unless profile
+
+  update_code_signing_settings(
+    path: PROJECT_PATH,
+    targets: [SCHEME_NAME],
+    build_configurations: ["Release"],
+    use_automatic_signing: false,
+    team_id: TEAM_ID,
+    code_sign_identity: "Apple Distribution",
+    profile_name: profile,
+    bundle_identifier: APP_IDENTIFIER
+  )
+
+  ipa = build_app(
+    project: PROJECT_PATH,
+    scheme: SCHEME_NAME,
+    configuration: "Release",
+    clean: true,
+    destination: "generic/platform=iOS",
+    output_directory: "#{OUTPUT_DIR}/ios",
+    output_name: "Schachverein.ipa",
+    archive_path: "#{OUTPUT_DIR}/archives/Schachverein.xcarchive",
+    export_method: "app-store",
+    export_options: {
+      method: "app-store",
+      signingStyle: "manual",
+      teamID: TEAM_ID,
+      provisioningProfiles: { APP_IDENTIFIER => profile },
+      uploadSymbols: true,
+      manageAppVersionAndBuildNumber: false
+    },
+    xcargs: "MARKETING_VERSION=#{Shellwords.escape(marketing_version)} CURRENT_PROJECT_VERSION=#{Shellwords.escape(build_number)}"
+  )
+
+  groups = csv_env("TESTFLIGHT_GROUPS")
+  options = {
+    api_key: app_store_connect_key,
+    app_identifier: APP_IDENTIFIER,
+    ipa: ipa,
+    changelog: testflight_changelog,
+    skip_waiting_for_build_processing: groups.empty?,
+    skip_submission: groups.empty?
+  }
+  unless groups.empty?
+    external = csv_env("TESTFLIGHT_EXTERNAL_GROUPS")
+    options[:groups] = groups
+    options[:distribute_external] = (groups & external).any?
+    options[:submit_beta_review] = (groups & external).any?
+    options[:notify_external_testers] = true
+    options[:beta_app_feedback_email] = ENV["TESTFLIGHT_FEEDBACK_EMAIL"] if ENV["TESTFLIGHT_FEEDBACK_EMAIL"]
+    options[:beta_app_description] = ENV["TESTFLIGHT_BETA_DESCRIPTION"] if ENV["TESTFLIGHT_BETA_DESCRIPTION"]
+  end
+
+  begin
+    upload_to_testflight(options)
+  rescue StandardError => e
+    # Apples Tageslimit für Prüfungen externer Builds: der Build ist oben, die Verteilung folgt von Hand
+    raise unless e.message.include?("Submission limit has been reached") || e.message.downcase.include?("rate limit exceeded")
+
+    UI.important("Externe Verteilung nicht abgeschlossen: #{e.message.strip}")
+  end
+end
+
+desc "Einmalig: App-Store-Signierung für die App im match-Repository anlegen (schreibt!)"
+lane :bootstrap_signing do
+  UI.user_error!("MATCH_PASSWORD fehlt") if ENV["MATCH_PASSWORD"].to_s.strip.empty?
+  ENV.delete("MATCH_KEYCHAIN_NAME")
+  ENV.delete("MATCH_KEYCHAIN_PASSWORD")
+  sync_signing(readonly: false)
+  UI.success("App-Store-Profil für #{APP_IDENTIFIER} liegt im match-Repository.")
+end

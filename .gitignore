@@ -26,3 +26,16 @@ planung.json
 # Sync-Dienst: gebaute Datei und Daten bleiben lokal
 server/dist/
 sync-data/
+
+# Mobile App: gebaute Oberfläche und Xcode-Nutzerdaten
+ios/Schachverein/Resources/Engine/
+ios/Schachverein.xcodeproj/
+ios/build/
+ios/DerivedData/
+ios/fastlane/report.xml
+ios/fastlane/test_output/
+*.xcuserstate
+xcuserdata/
+ios/vendor/
+ios/.bundle/
+ios/fastlane/README.md

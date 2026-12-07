@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react'
 import { Certificate, type CertData } from '../Certificate'
 import { formatDate, yearOf } from '../../../shared/dates'
-import { computeStats, type Jubilee } from '../../../shared/stats'
+import { computeStats, type ClubStats, type Jubilee } from '../../../shared/stats'
 import type { Member, Settings } from '../../../shared/types'
 import { Icon, Segmented, Toolbar, useApp } from '../ui'
 
-type Kind = 'jubilaeum' | 'geburtstag' | 'frei'
+export type Kind = 'jubilaeum' | 'geburtstag' | 'frei'
 
-interface Occasion {
+export interface Occasion {
   id: string
   kind: Kind
   name: string
@@ -16,13 +16,13 @@ interface Occasion {
   defaults: CertData
 }
 
-const longDate = (iso: string) =>
+export const longDate = (iso: string) =>
   iso ? new Date(`${iso}T12:00:00`).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' }) : ''
 
-const fullName = (m: Member) => [m.vorname, m.nachname].filter(Boolean).join(' ')
+export const fullName = (m: Member) => [m.vorname, m.nachname].filter(Boolean).join(' ')
 
 /** Vorgaben für Ort und Unterzeichner: gespeicherte Werte, sonst aus den Mitgliederdaten abgeleitet */
-function signerDefaults(settings: Settings, members: Member[]): Settings['urkunde'] {
+export function signerDefaults(settings: Settings, members: Member[]): Settings['urkunde'] {
   const saved = settings.urkunde
   const current = members.filter((m) => m.status === 'aktiv' || m.status === 'passiv')
   const holder = (pattern: RegExp) => {
@@ -44,6 +44,101 @@ function signerDefaults(settings: Settings, members: Member[]): Settings['urkund
   }
 }
 
+/** Anlässe eines Jahres: Vereinsjubiläen, runde Geburtstage und eigene Urkunden, je mit den Vorgaben der Urkunde */
+export function honorOccasions(
+  stats: ClubStats,
+  year: string,
+  today: string,
+  signer: Settings['urkunde'],
+  verein: string,
+  custom: string[],
+  edits: Record<string, Partial<CertData>>
+) {
+  const thisYear = yearOf(today)!
+  const next = Number(year) !== thisYear
+  const place = (iso: string) => [signer.ort, iso ? `den ${longDate(iso)}` : ''].filter(Boolean).join(', ')
+  const base = { verein, name1: signer.name1, rolle1: signer.rolle1, name2: signer.name2, rolle2: signer.rolle2 }
+  const jubilee = (j: Jubilee): Occasion => ({
+    id: `j-${year}-${j.member.id}`,
+    kind: 'jubilaeum',
+    name: j.name,
+    label: `${j.value} Jahre Mitglied`,
+    date: j.date,
+    defaults: {
+      ...base,
+      id: `j-${year}-${j.member.id}`,
+      titel: 'Ehrenurkunde',
+      einleitung: 'Der Verein ehrt',
+      name: fullName(j.member),
+      zahl: String(j.value),
+      einheit: 'Jahre',
+      anlass: `für ${j.value} Jahre treue Mitgliedschaft`,
+      text:
+        'In Dankbarkeit und Anerkennung für die langjährige Verbundenheit mit unserem Verein.' +
+        (j.member.eintritt ? ` Mitglied seit dem ${longDate(j.member.eintritt)}.` : ''),
+      ortDatum: place(today)
+    }
+  })
+  const birthday = (j: Jubilee): Occasion => {
+    const day = `${year}${j.date.slice(4)}`
+    return {
+      id: `g-${year}-${j.member.id}`,
+      kind: 'geburtstag',
+      name: j.name,
+      label: `${j.value}. Geburtstag`,
+      date: day,
+      defaults: {
+        ...base,
+        id: `g-${year}-${j.member.id}`,
+        titel: 'Herzlichen Glückwunsch',
+        einleitung: 'Der Verein gratuliert',
+        name: fullName(j.member),
+        zahl: String(j.value),
+        einheit: 'Jahre',
+        anlass: `zum ${j.value}. Geburtstag`,
+        text: 'Wir danken für viele gemeinsame Jahre am Brett und wünschen Gesundheit, Freude und noch viele schöne Partien.',
+        ortDatum: place(day)
+      }
+    }
+  }
+  const free = custom.map(
+    (id): Occasion => ({
+      id,
+      kind: 'frei',
+      name: edits[id]?.name || 'Eigene Urkunde',
+      label: 'frei gestaltet',
+      date: '',
+      defaults: {
+        ...base,
+        id,
+        titel: 'Ehrenurkunde',
+        einleitung: 'Der Verein ehrt',
+        name: '',
+        zahl: '',
+        einheit: '',
+        anlass: 'für besondere Verdienste um den Verein',
+        text: '',
+        ortDatum: place(today)
+      }
+    })
+  )
+  return {
+    jubilaeen: (next ? stats.jubilaeenNaechstesJahr : stats.jubilaeen)
+      .slice()
+      .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name, 'de'))
+      .map(jubilee),
+    geburtstage: (next ? stats.rundeGeburtstageNaechstesJahr : stats.rundeGeburtstage).map(birthday),
+    frei: free
+  }
+}
+
+/** Inhalt einer Urkunde: Vorgaben mit den Änderungen */
+export const certData = (o: Occasion, edits: Record<string, Partial<CertData>>): CertData => ({ ...o.defaults, ...edits[o.id] })
+
+/** Dateiname des PDFs: eine Urkunde nach dem Namen, mehrere nach Jahr und Anzahl */
+export const certificateFileName = (output: CertData[], year: string) =>
+  output.length === 1 ? `Urkunde - ${output[0].name || 'ohne Namen'}.pdf` : `Urkunden ${year} (${output.length}).pdf`
+
 export function Honors() {
   const { state, setState, today, toast } = useApp()
   const thisYear = yearOf(today)!
@@ -57,87 +152,14 @@ export function Honors() {
   const signer = useMemo(() => signerDefaults(state.settings, state.members), [state.settings, state.members])
   const verein = state.settings.vereinsname
 
-  const occasions = useMemo(() => {
-    const next = Number(year) !== thisYear
-    const place = (iso: string) => [signer.ort, iso ? `den ${longDate(iso)}` : ''].filter(Boolean).join(', ')
-    const base = { verein, name1: signer.name1, rolle1: signer.rolle1, name2: signer.name2, rolle2: signer.rolle2 }
-    const jubilee = (j: Jubilee): Occasion => ({
-      id: `j-${year}-${j.member.id}`,
-      kind: 'jubilaeum',
-      name: j.name,
-      label: `${j.value} Jahre Mitglied`,
-      date: j.date,
-      defaults: {
-        ...base,
-        id: `j-${year}-${j.member.id}`,
-        titel: 'Ehrenurkunde',
-        einleitung: 'Der Verein ehrt',
-        name: fullName(j.member),
-        zahl: String(j.value),
-        einheit: 'Jahre',
-        anlass: `für ${j.value} Jahre treue Mitgliedschaft`,
-        text:
-          'In Dankbarkeit und Anerkennung für die langjährige Verbundenheit mit unserem Verein.' +
-          (j.member.eintritt ? ` Mitglied seit dem ${longDate(j.member.eintritt)}.` : ''),
-        ortDatum: place(today)
-      }
-    })
-    const birthday = (j: Jubilee): Occasion => {
-      const day = `${year}${j.date.slice(4)}`
-      return {
-        id: `g-${year}-${j.member.id}`,
-        kind: 'geburtstag',
-        name: j.name,
-        label: `${j.value}. Geburtstag`,
-        date: day,
-        defaults: {
-          ...base,
-          id: `g-${year}-${j.member.id}`,
-          titel: 'Herzlichen Glückwunsch',
-          einleitung: 'Der Verein gratuliert',
-          name: fullName(j.member),
-          zahl: String(j.value),
-          einheit: 'Jahre',
-          anlass: `zum ${j.value}. Geburtstag`,
-          text: 'Wir danken für viele gemeinsame Jahre am Brett und wünschen Gesundheit, Freude und noch viele schöne Partien.',
-          ortDatum: place(day)
-        }
-      }
-    }
-    const free = custom.map(
-      (id): Occasion => ({
-        id,
-        kind: 'frei',
-        name: edits[id]?.name || 'Eigene Urkunde',
-        label: 'frei gestaltet',
-        date: '',
-        defaults: {
-          ...base,
-          id,
-          titel: 'Ehrenurkunde',
-          einleitung: 'Der Verein ehrt',
-          name: '',
-          zahl: '',
-          einheit: '',
-          anlass: 'für besondere Verdienste um den Verein',
-          text: '',
-          ortDatum: place(today)
-        }
-      })
-    )
-    return {
-      jubilaeen: (next ? stats.jubilaeenNaechstesJahr : stats.jubilaeen)
-        .slice()
-        .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name, 'de'))
-        .map(jubilee),
-      geburtstage: (next ? stats.rundeGeburtstageNaechstesJahr : stats.rundeGeburtstage).map(birthday),
-      frei: free
-    }
-  }, [stats, year, thisYear, signer, verein, today, custom, edits])
+  const occasions = useMemo(
+    () => honorOccasions(stats, year, today, signer, verein, custom, edits),
+    [stats, year, today, signer, verein, custom, edits]
+  )
 
   const all = [...occasions.jubilaeen, ...occasions.geburtstage, ...occasions.frei]
   const current = all.find((o) => o.id === selected) ?? all[0]
-  const data = (o: Occasion): CertData => ({ ...o.defaults, ...edits[o.id] })
+  const data = (o: Occasion): CertData => certData(o, edits)
   const toPrint = all.filter((o) => checked.has(o.id))
   const output = toPrint.length ? toPrint : current ? [current] : []
 
@@ -164,8 +186,7 @@ export function Honors() {
     setSelected(id)
   }
 
-  const fileName =
-    output.length === 1 ? `Urkunde - ${data(output[0]).name || 'ohne Namen'}.pdf` : `Urkunden ${year} (${output.length}).pdf`
+  const fileName = certificateFileName(output.map(data), year)
 
   const exportPdf = async () => {
     if (await window.api.exportPdf(fileName, false, '', true)) toast(output.length === 1 ? 'Urkunde gespeichert.' : `${output.length} Urkunden gespeichert.`)

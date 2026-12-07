@@ -36,9 +36,9 @@ const VIEW_LABEL: Record<string, string> = {
 }
 const TEAM_COLORS = ['var(--accent)', 'var(--green)', 'var(--orange)', 'var(--text-3)']
 
-type View = 'saison' | 'ewig' | 'mannschaften' | 'spielzeiten' | 'einsaetze' | 'rekorde'
-type Metric = 'leistung' | 'gegnerDwz' | 'score'
-type SortKey =
+export type View = 'saison' | 'ewig' | 'mannschaften' | 'spielzeiten' | 'einsaetze' | 'rekorde'
+export type Metric = 'leistung' | 'gegnerDwz' | 'score'
+export type SortKey =
   | 'spieler'
   | 'dwz'
   | 'spiele'
@@ -74,7 +74,8 @@ function Ranking({
   career,
   defaultSort,
   saison,
-  league
+  league,
+  initialSort
 }: {
   rows: RankRow[]
   career: boolean
@@ -82,10 +83,12 @@ function Ranking({
   saison: number | null
   /** Ligavergleich: Spieler aller Vereine, die eigenen hervorgehoben */
   league?: boolean
+  /** Vorgegebene Sortierung (Druck aus der iOS-App) */
+  initialSort?: { key: SortKey; dir: 1 | -1 }
 }) {
   const { openPlayer, state } = useApp()
   const rule = ratingRule(state.settings)
-  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: defaultSort, dir: -1 })
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>(initialSort ?? { key: defaultSort, dir: -1 })
   const [pageLimit, setLimit] = useState(PAGE_SIZE)
   const limit = useContext(Printing) ? Infinity : pageLimit
   const list = useMemo(
@@ -224,13 +227,28 @@ function heat(value: number, max: number): string | undefined {
   return `color-mix(in srgb, var(--accent) ${Math.round(12 + (value / max) * 58)}%, transparent)`
 }
 
-export function Statistics() {
+/** Ausgangslage der Seite; die iOS-App rendert damit die gezeigte Ansicht zum Drucken (src/engine/views/statistics.ts) */
+export interface StatisticsSetup {
+  view: View
+  leagueMode: boolean
+  leagueKey: string
+  year: string
+  minGames: number
+  onlyMembers: boolean
+  query: string
+  metric: Metric
+  sort?: { key: SortKey; dir: 1 | -1 }
+  /** Alle Zeilen wie beim PDF-Export */
+  printing: boolean
+}
+
+export function Statistics({ setup }: { setup?: StatisticsSetup }) {
   const { state, setState, navigate, openPlayer, toast } = useApp()
   const may = useCan()
   const rule = ratingRule(state.settings)
-  const [view, setView] = useState<View>('saison')
-  const [leagueMode, setLeagueMode] = useState(false)
-  const [leagueKey, setLeagueKey] = useState('')
+  const [view, setView] = useState<View>(setup?.view ?? 'saison')
+  const [leagueMode, setLeagueMode] = useState(setup?.leagueMode ?? false)
+  const [leagueKey, setLeagueKey] = useState(setup?.leagueKey ?? '')
   const [loading, setLoading] = useState<{ done: number; total: number } | null>(null)
   const verband = onlineSource(state)
 
@@ -246,12 +264,12 @@ export function Statistics() {
     }
     setLoading(null)
   }
-  const [year, setYear] = useState('')
-  const [minGames, setMinGames] = useState(0)
-  const [onlyMembers, setOnlyMembers] = useState(false)
-  const [query, setQuery] = useState('')
-  const [metric, setMetric] = useState<Metric>('leistung')
-  const [printing, setPrinting] = useState(false)
+  const [year, setYear] = useState(setup?.year ?? '')
+  const [minGames, setMinGames] = useState(setup?.minGames ?? 0)
+  const [onlyMembers, setOnlyMembers] = useState(setup?.onlyMembers ?? false)
+  const [query, setQuery] = useState(setup?.query ?? '')
+  const [metric, setMetric] = useState<Metric>(setup?.metric ?? 'leistung')
+  const [printing, setPrinting] = useState(setup?.printing ?? false)
 
   const latest = useMemo(() => latestSeason(state.teamResults), [state.teamResults])
   const season = year ? Number(year) : latest
@@ -555,7 +573,7 @@ export function Statistics() {
               )}
             </div>
           ) : (
-            <Ranking key={`l${league?.mannschaft}`} rows={leagueRows} career={false} defaultSort="leistung" saison={latest} league />
+            <Ranking key={`l${league?.mannschaft}`} rows={leagueRows} career={false} defaultSort="leistung" saison={latest} league initialSort={setup?.sort} />
           )
         ) : view === 'saison' ? (
           seasonRows.length === 0 ? (
@@ -563,10 +581,10 @@ export function Statistics() {
               <p>Keine Ergebnisse für diese Auswahl in der Saison {seasonLabel(season)}.</p>
             </div>
           ) : (
-            <Ranking key={`s${season}`} rows={seasonRows} career={false} defaultSort="leistung" saison={season} />
+            <Ranking key={`s${season}`} rows={seasonRows} career={false} defaultSort="leistung" saison={season} initialSort={setup?.sort} />
           )
         ) : view === 'ewig' ? (
-          <Ranking key="ewig" rows={allRows} career defaultSort="punkte" saison={latest} />
+          <Ranking key="ewig" rows={allRows} career defaultSort="punkte" saison={latest} initialSort={setup?.sort} />
         ) : view === 'mannschaften' ? (
           <div className="grid">
             <div className="card">

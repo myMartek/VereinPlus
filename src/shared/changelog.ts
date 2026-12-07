@@ -12,6 +12,18 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.1.0',
+    datum: '2026-12-07',
+    titel: 'App für iPhone, iPad und iPhone Duo',
+    aenderungen: [
+      'Neue App für iPhone und iPad, ganz in der Bedienung von iOS gebaut; sie kann alles, was die Desktop-App kann',
+      'Auf dem iPhone eine Tab-Leiste, auf dem iPad und dem aufgeklappten iPhone Duo eine Seitenleiste',
+      'Zu- und Absagen im Planer, Mitglieder, Spielpläne und Statistiken unterwegs, über die Synchronisierung immer auf demselben Stand',
+      'Listen, Urkunden und Auswertungen lassen sich in der App drucken oder als PDF teilen, mit denselben Vorlagen wie am Desktop',
+      'Desktop: keine sichtbaren Änderungen; Rechnen und Drucken teilen sich Desktop und App jetzt'
+    ]
+  },
+  {
     version: '2.0.4',
     datum: '2026-12-07',
     titel: 'Eigene Zusagen, Live-Verbindung mit Lebenszeichen, nur sichtbare Felder',

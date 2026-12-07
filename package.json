@@ -1,7 +1,7 @@
 {
   "name": "schachverein-mitgliederverwaltung",
   "productName": "Schachverein Mitgliederverwaltung",
-  "version": "2.0.4",
+  "version": "2.1.0",
   "description": "Schachverein Mitgliederverwaltung – lokale Mitgliederverwaltung für Schachvereine mit DWZ-Abgleich (schachbund.de)",
   "main": "./out/main/index.js",
   "author": "myMartek",
@@ -16,7 +16,9 @@
     "pack": "npm run build && electron-builder --dir",
     "dist:mac": "npm run build && electron-builder --mac",
     "dist:win": "npm run build && electron-builder --win",
-    "build:server": "vite build --config server/vite.config.ts"
+    "build:server": "vite build --config server/vite.config.ts",
+    "build:engine": "vite build --config vite.engine.config.ts",
+    "ios:project": "npm run build:engine && cd ios && xcodegen generate"
   },
   "dependencies": {
     "fflate": "^0.8.3",
@@ -24,12 +26,15 @@
   },
   "devDependencies": {
     "@types/node": "^22.20.7",
+    "@types/path-browserify": "^1.0.3",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "buffer": "^6.0.3",
     "electron": "^45.6.1",
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
+    "path-browserify": "^1.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "^7.0.2",
