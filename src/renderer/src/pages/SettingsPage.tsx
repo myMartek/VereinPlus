@@ -8,6 +8,35 @@ import { Modal, Toolbar, useApp } from '../ui'
 
 const REPO_URL = 'https://github.com/myMartek/schachverein-mitgliederverwaltung'
 
+/** Jahreszahl oder leer; gespeichert wird beim Verlassen */
+function YearInput({ value, onSave }: { value: number | null; onSave: (v: number | null) => void }) {
+  const [text, setText] = useState(value === null ? '' : String(value))
+  useEffect(() => setText(value === null ? '' : String(value)), [value])
+  const commit = () => {
+    const raw = text.trim()
+    if (!raw) return value !== null && onSave(null)
+    const n = Number(raw)
+    if (Number.isInteger(n) && n >= 1900 && n <= 2100) {
+      if (n !== value) onSave(n)
+    } else setText(value === null ? '' : String(value))
+  }
+  return (
+    <input
+      className="input"
+      type="number"
+      min={1900}
+      max={2100}
+      placeholder="alle Jahre"
+      style={{ width: 120 }}
+      aria-label="Mitgliederzahlen vollständig ab Jahr"
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => e.key === 'Enter' && commit()}
+    />
+  )
+}
+
 /** Zahlenfeld für eine Anzahl von 1 bis 99; gespeichert wird, sobald eine gültige Zahl dasteht */
 function Count({ value, onSave, label }: { value: number; onSave: (n: number) => void; label: string }) {
   const [text, setText] = useState(String(value))
@@ -278,6 +307,16 @@ export function SettingsPage() {
             </div>
             <div className="setting">
               <div className="setting-label">
+                Mitgliederzahlen vollständig ab Jahr
+                <small>
+                  Fehlen für frühere Jahre Ein- oder Austrittsdaten, zeigen Mitgliederbestand und Zu- und Abgänge in der
+                  Übersicht erst ab diesem Jahr. Leer: alle Jahre.
+                </small>
+              </div>
+              <YearInput value={draft.mitgliederAbJahr ?? null} onSave={(v) => save({ mitgliederAbJahr: v })} />
+            </div>
+            <div className="setting">
+              <div className="setting-label">
                 Vereinslogo
                 <small>Erscheint in der Seitenleiste und auf gedruckten Listen. Liegt im Datenordner.</small>
               </div>
@@ -321,6 +360,38 @@ export function SettingsPage() {
               ))}
               {settings.funktionen.length === 0 && <span className="faint">Noch keine Einträge</span>}
             </div>
+            {settings.funktionen.length > 0 && (
+              <div className="setting" style={{ marginTop: 14 }}>
+                <div className="setting-label">
+                  Verteiler „Vorstand und Funktionsträger“
+                  <small>
+                    Angekreuzte Funktionen gehören dazu. Im E-Mail-Verteiler gibt es außerdem je Funktion eine eigene
+                    Gruppe.
+                  </small>
+                </div>
+                <div className="check-list">
+                  {settings.funktionen.map((f) => {
+                    const out = (settings.nichtImVorstand ?? []).some((x) => normalize(x) === normalize(f))
+                    return (
+                      <label className="check" key={f}>
+                        <input
+                          type="checkbox"
+                          checked={!out}
+                          onChange={() =>
+                            save({
+                              nichtImVorstand: out
+                                ? (settings.nichtImVorstand ?? []).filter((x) => normalize(x) !== normalize(f))
+                                : [...(settings.nichtImVorstand ?? []), f]
+                            })
+                          }
+                        />
+                        {f}
+                      </label>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
             <div className="inline" style={{ marginTop: 12 }}>
               <input
                 className="input"

@@ -11,12 +11,13 @@ import {
   type TeamSummary
 } from '../../../shared/stats'
 import { STATUS, STATUS_LABEL, type ExportSheet, type Member, type Status } from '../../../shared/types'
+import { pointText, teamReport } from '../../../shared/teamreport'
 import { Segmented, Toolbar, dwzText, fmt, useApp } from '../ui'
 
-type Doc = 'liste' | 'intern' | 'statistik' | 'paket'
+type Doc = 'liste' | 'intern' | 'statistik' | 'paket' | 'mannschaft'
 type ListDoc = 'liste' | 'intern'
 
-const TITLES: Record<Exclude<Doc, 'paket'>, string> = {
+const TITLES: Record<Exclude<Doc, 'paket' | 'mannschaft'>, string> = {
   liste: 'Mitgliederliste',
   intern: 'Interne Mitgliederliste mit Kontaktdaten, Alter und Vereinszugehörigkeit',
   statistik: 'Vereinsstatistik'
@@ -206,6 +207,7 @@ function JubileeTable({ title, items }: { title: string; items: Jubilee[] }) {
 export function Lists() {
   const { state, today, toast } = useApp()
   const [doc, setDoc] = useState<Doc>('liste')
+  const [reportTeam, setReportTeam] = useState('')
   const [statuses, setStatuses] = useState<Set<Status>>(new Set(['aktiv', 'passiv']))
   const [hidden, setHidden] = useState<Set<string>>(new Set())
   const [paketTitel, setPaketTitel] = useState('')
@@ -265,7 +267,9 @@ export function Lists() {
   }, [state.members, today])
 
   const paketName = paketTitel.trim() || `Jahreshauptversammlung ${year}`
-  const title = doc === 'paket' ? paketName : TITLES[doc]
+  const ligen = state.schedule?.ligen ?? []
+  const reportLigen = reportTeam ? ligen.filter((l) => l.mannschaft === reportTeam) : ligen
+  const title = doc === 'paket' ? paketName : doc === 'mannschaft' ? 'Mannschaftsbericht' : TITLES[doc]
   const fileName =
     (doc === 'liste'
       ? 'Anlage 1 - Aktuelle Mitgliederliste mit Kontaktdaten'
@@ -273,7 +277,9 @@ export function Lists() {
         ? 'Anlage 2 - Interne Mitgliederliste mit Kontaktdaten und Vereinszugehörigkeit'
         : doc === 'statistik'
           ? 'Anlage 3 - Vereinsstatistik'
-          : `Unterlagen ${paketName}`) + (verein ? ` - ${verein}` : '')
+          : doc === 'mannschaft'
+            ? `Mannschaftsbericht ${reportTeam ? `${reportTeam.split(' ').pop()}. Mannschaft` : 'alle Mannschaften'}`
+            : `Unterlagen ${paketName}`) + (verein ? ` - ${verein}` : '')
 
   const jahre = (n: number | null, suffix = '') => (n === null ? '–' : `${n} Jahre${suffix}`)
   const statRows: [string, string, string?, string?][] = [
@@ -356,7 +362,7 @@ export function Lists() {
         ? statSheets
         : doc === 'paket'
           ? [memberSheetData('liste', 'Mitgliederliste'), memberSheetData('intern', 'Interne Liste'), ...statSheets]
-          : [memberSheetData(doc, 'Mitglieder')]
+          : [memberSheetData(listDoc, 'Mitglieder')]
     if (await window.api.exportTable(`${fileName}.xlsx`, sheets)) toast('Exportiert.')
   }
 
@@ -548,6 +554,151 @@ export function Lists() {
     )
   }
 
+  // Mannschaftsbericht: eine Seite je Mannschaft aus den gespeicherten Spielplänen und Spielberichten
+  const reportSheets = () => {
+    if (reportLigen.length === 0)
+      return (
+        <div className="empty no-print">
+          <p>Noch keine Spielpläne geladen. Unter „Spielpläne“ auf „Aktualisieren“ klicken.</p>
+        </div>
+      )
+    const abgerufen = state.schedule ? new Date(state.schedule.abgerufen).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : ''
+    const dayText = (iso: string) =>
+      iso ? new Date(`${iso}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }) : 'Termin offen'
+    return reportLigen.map((l, i) => {
+      const r = teamReport(l, state.leagueGames?.spiele ?? [], state.teamResults, today)
+      const nr = l.mannschaft.split(' ').pop()
+      const own = (name: string) => (name === l.mannschaft ? { fontWeight: 650 } : undefined)
+      return (
+        <div className="sheet narrow team-report" key={l.mannschaft} style={i > 0 ? { breakBefore: 'page' } : undefined}>
+          {head(`Mannschaftsbericht ${nr}. Mannschaft`, <div>{l.liga} · {l.saison}</div>)}
+          <h3 className="report-h">
+            Letzter Spielbericht
+            {r.last && (
+              <span>
+                {' '}
+                · {r.last.runde && `Runde ${r.last.runde} · `}
+                {dayText(r.last.datum)}
+              </span>
+            )}
+          </h3>
+          {!r.last ? (
+            <p>In dieser Saison hat die Mannschaft noch nicht gespielt.</p>
+          ) : (
+            <>
+              <p className="report-match">
+                <span style={own(r.last.heim)}>{r.last.heim}</span> – <span style={own(r.last.gast)}>{r.last.gast}</span>
+                <b>{r.last.ergebnis}</b>
+              </p>
+              {r.boards.length > 0 ? (
+                <table className="sheet-table report">
+                  <thead>
+                    <tr>
+                      <th>Brett</th>
+                      <th style={{ textAlign: 'left' }}>{r.last.heim}</th>
+                      <th>DWZ</th>
+                      <th>Ergebnis</th>
+                      <th style={{ textAlign: 'left' }}>{r.last.gast}</th>
+                      <th>DWZ</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {r.boards.map((b) => (
+                      <tr key={b.brett}>
+                        <td>{b.brett}</td>
+                        <td style={{ textAlign: 'left' }}>{b.heim?.name || '–'}</td>
+                        <td>{b.heim?.dwz ?? ''}</td>
+                        <td className="nowrap">
+                          {pointText(b.heim?.punkte ?? null)} : {pointText(b.gast?.punkte ?? null)}
+                        </td>
+                        <td style={{ textAlign: 'left' }}>{b.gast?.name || '–'}</td>
+                        <td>{b.gast?.dwz ?? ''}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <p className="report-note">Die Bretter dieses Kampfs sind nicht gespeichert.</p>
+              )}
+              {r.quelle === 'eigen' && (
+                <p className="report-note">
+                  Namen beim Gegner fehlen: Die Spielberichte der Liga sind nicht geladen (Statistiken › Ganze Liga zeigen).
+                </p>
+              )}
+            </>
+          )}
+
+          {r.round.length > 0 && (
+            <>
+              <h3 className="report-h">Ergebnisse Runde {r.last?.runde}</h3>
+              <table className="sheet-table report">
+                <tbody>
+                  {r.round.map((f) => (
+                    <tr key={f.id}>
+                      <td style={{ textAlign: 'left', ...own(f.heim) }}>{f.heim}</td>
+                      <td style={{ textAlign: 'left', ...own(f.gast) }}>{f.gast}</td>
+                      <td className="nowrap">{f.ergebnis || 'offen'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
+
+          {r.table.length > 0 && (
+            <>
+              <h3 className="report-h">Tabelle {l.liga}</h3>
+              <table className="sheet-table report">
+                <thead>
+                  <tr>
+                    <th>Platz</th>
+                    <th style={{ textAlign: 'left' }}>Mannschaft</th>
+                    <th>Spiele</th>
+                    <th>Mannschaftspunkte</th>
+                    <th>Brettpunkte</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {r.table.map((t) => (
+                    <tr key={t.mannschaft} style={t.eigen ? { fontWeight: 650 } : undefined}>
+                      <td>{t.rang ?? ''}</td>
+                      <td style={{ textAlign: 'left' }}>{t.mannschaft}</td>
+                      <td>{t.spiele ?? ''}</td>
+                      <td>{t.mp}</td>
+                      <td>{t.bp}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
+
+          <h3 className="report-h">Nächste Spiele</h3>
+          {r.next.length === 0 ? (
+            <p>Keine weiteren Spiele in dieser Saison.</p>
+          ) : (
+            <table className="sheet-table report">
+              <tbody>
+                {r.next.map((f) => (
+                  <tr key={f.id}>
+                    <td className="nowrap" style={{ textAlign: 'left' }}>
+                      {dayText(f.datum)}
+                      {f.zeit && `, ${f.zeit} Uhr`}
+                    </td>
+                    <td>{f.runde && `Runde ${f.runde}`}</td>
+                    <td style={{ textAlign: 'left', ...own(f.heim) }}>{f.heim}</td>
+                    <td style={{ textAlign: 'left', ...own(f.gast) }}>{f.gast}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <p className="report-note">Stand der Daten vom Verband: {abgerufen}</p>
+        </div>
+      )
+    })
+  }
+
   return (
     <>
       {/* Seitenformat je Dokument: Listen mit vielen Spalten quer, sonst hoch */}
@@ -560,13 +711,16 @@ export function Lists() {
             { value: 'liste', label: 'Mitgliederliste' },
             { value: 'intern', label: 'Interne Liste' },
             { value: 'statistik', label: 'Vereinsstatistik' },
-            { value: 'paket', label: 'Paket zur Versammlung' }
+            { value: 'paket', label: 'Paket zur Versammlung' },
+            { value: 'mannschaft', label: 'Mannschaftsbericht' }
           ]}
         />
         <div className="spacer" />
-        <button className="btn" onClick={exportTable}>
-          Excel / CSV…
-        </button>
+        {doc !== 'mannschaft' && (
+          <button className="btn" onClick={exportTable}>
+            Excel / CSV…
+          </button>
+        )}
         <button className="btn" onClick={exportPdf}>
           PDF…
         </button>
@@ -588,6 +742,22 @@ export function Lists() {
             <span className="muted">
               Ein PDF mit Deckblatt, Anlage 1 bis 3 und der Ehrungsliste. Status und Spalten gelten wie bei den
               einzelnen Listen eingestellt.
+            </span>
+          </div>
+        )}
+        {doc === 'mannschaft' && (
+          <div className="no-print inline" style={{ padding: '14px 20px', borderBottom: '1px solid var(--border)' }}>
+            <b style={{ fontWeight: 550 }}>Mannschaft</b>
+            <select className="select" style={{ width: 'auto' }} value={reportTeam} onChange={(e) => setReportTeam(e.target.value)}>
+              <option value="">Alle Mannschaften, je eine Seite</option>
+              {ligen.map((l) => (
+                <option key={l.mannschaft} value={l.mannschaft}>
+                  {l.mannschaft.split(' ').pop()}. Mannschaft · {l.liga}
+                </option>
+              ))}
+            </select>
+            <span className="muted">
+              Aus den gespeicherten Daten. Für den neuesten Stand vorher unter „Spielpläne“ aktualisieren.
             </span>
           </div>
         )}
@@ -620,6 +790,8 @@ export function Lists() {
         <div className="sheet-wrap">
           {doc === 'statistik' ? (
             statSheet()
+          ) : doc === 'mannschaft' ? (
+            reportSheets()
           ) : doc === 'paket' ? (
             <div className="paket">
               {cover()}

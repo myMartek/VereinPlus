@@ -171,6 +171,10 @@ export interface Settings {
   leistungAb: number
   /** Leistungszahl: mit weniger Partien steht sie ausgegraut */
   leistungGrauUnter: number
+  /** Ab diesem Jahr sind Ein- und Austritte vollständig erfasst; davor zeigen die Diagramme nichts. null = alle Jahre */
+  mitgliederAbJahr: number | null
+  /** Funktionen, die nicht zum Verteiler „Vorstand und Funktionsträger“ gehören */
+  nichtImVorstand: string[]
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -197,7 +201,9 @@ export const DEFAULT_SETTINGS: Settings = {
   urkunde: { ort: '', name1: '', rolle1: '', name2: '', rolle2: '' },
   ignorierteVorschlaege: [],
   leistungAb: 3,
-  leistungGrauUnter: 3
+  leistungGrauUnter: 3,
+  mitgliederAbJahr: null,
+  nichtImVorstand: ['Mannschaftsführer']
 }
 
 /** Spieler aus der DWZ-Liste des Schachbunds */
@@ -378,6 +384,16 @@ export interface Fixture {
   eigen: boolean
 }
 
+/** Ein Spieler der Mannschaftsmeldung beim Verband, in gemeldeter Rangfolge */
+export interface MeldungPlayer {
+  rang: number
+  /** "Nachname, Vorname" wie beim Verband */
+  name: string
+  dwz: number | null
+  /** Mitgliedsnummer beim Verband */
+  nr: string
+}
+
 export interface League {
   /** Eigene Mannschaft in dieser Liga, z. B. "SC Musterstadt 2" */
   mannschaft: string
@@ -387,6 +403,8 @@ export interface League {
   url: string
   tabelle: LeagueRow[]
   spiele: Fixture[]
+  /** Mannschaftsmeldung der laufenden Saison; fehlt, wenn der Verband keine zeigt */
+  meldung?: MeldungPlayer[]
 }
 
 /** Spielpläne und Tabellen der Ligen, in denen der Verein spielt */

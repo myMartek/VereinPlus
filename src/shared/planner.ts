@@ -1,6 +1,6 @@
 import { displayName } from './fields'
-import { derivedLineup, playerKey } from './teamstats'
-import type { LeagueGame, MatchPlan, Member, TeamResult } from './types'
+import { derivedLineup, latestSeason, playerKey, reportedLineup } from './teamstats'
+import type { League, LeagueGame, MatchPlan, Member, TeamResult } from './types'
 
 export interface Candidate {
   member: Member
@@ -16,12 +16,14 @@ export interface Candidate {
 export interface Place {
   mannschaft: string
   brett: number | null
+  /** Gemeldeter Ersatz: steht in der Meldung, aber über der Brettzahl */
+  ersatz?: boolean
   /** Reihenfolge bei gleichem Brett: wer zuletzt und öfter dort saß, steht vorn */
   folge: number
 }
 
 export interface Squad {
-  quelle: 'festgelegt' | 'ergebnisse' | 'keine'
+  quelle: 'meldung' | 'festgelegt' | 'ergebnisse' | 'keine'
   /** Spielzeiten, aus denen die Aufstellung abgeleitet ist */
   saisons: number[]
   plaetze: Map<string, Place>
@@ -31,8 +33,17 @@ export interface Squad {
  * Aufstellung für den Planer: die festgelegte, sonst die aus den Ergebnissen abgeleitete.
  * Abgeleitet zählt die laufende Saison; wer in ihr noch nicht gespielt hat, steht dort, wo er in der Saison davor saß.
  */
-export function squad(members: Member[], results: TeamResult[]): Squad {
+export function squad(members: Member[], results: TeamResult[], ligen: League[] = []): Squad {
   const plaetze = new Map<string, Place>()
+  // Meldung beim Verband geht vor: Brett ist der gemeldete Rang
+  const latest = latestSeason(results)
+  for (const [team, rows] of reportedLineup(members, results, ligen, latest, false)) {
+    for (const r of rows) {
+      if (r.member && r.member.status !== 'abgemeldet' && !plaetze.has(r.member.id))
+        plaetze.set(r.member.id, { mannschaft: team, brett: r.brett, ersatz: r.rolle === 'ersatz', folge: r.brett ?? 99 })
+    }
+  }
+  if (plaetze.size > 0) return { quelle: 'meldung', saisons: latest === null ? [] : [latest], plaetze }
   for (const m of members) {
     if (m.mannschaft && m.status !== 'abgemeldet') plaetze.set(m.id, { mannschaft: m.mannschaft, brett: m.brett, folge: 0 })
   }
@@ -83,7 +94,7 @@ export function candidates(members: Member[], team: string, plan: MatchPlan | un
     list.push({
       member: m,
       name: displayName(m),
-      gruppe: own === nr ? 'stamm' : own !== null ? 'ersatz' : 'weitere',
+      gruppe: own === nr && !(place && 'ersatz' in place && place.ersatz) ? 'stamm' : own !== null ? 'ersatz' : 'weitere',
       antwort: plan?.antworten[m.id] ?? 'offen',
       mannschaft: place?.mannschaft ?? '',
       brett: place?.brett ?? null

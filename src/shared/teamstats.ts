@@ -441,14 +441,98 @@ export interface LineupRow {
   member: Member | null
   name: string
   brett: number | null
-  /** Einsätze in dieser Mannschaft in der Saison (nur bei abgeleiteter Aufstellung) */
+  /** Einsätze in dieser Mannschaft in der Saison */
   einsaetze: number
   saison: Tally
   gesamt: Tally
+  /** Nur bei der Meldung: Stamm, gemeldeter Ersatz (Rang über der Brettzahl) oder Aushilfe ohne Meldung hier */
+  rolle?: 'stamm' | 'ersatz' | 'aushilfe'
+  /** Aushilfe: Mannschaft, in deren Meldung der Spieler steht; leer, wenn in keiner */
+  heimat?: string
+  /** DWZ laut Meldung, für Spieler, die kein Mitglied sind */
+  dwz?: number | null
+}
+
+/** Mitglied zu einem Spielernamen; bei gleichem Namen zählt das nicht abgemeldete */
+function membersByKey(members: Member[]): Map<string, Member> {
+  const map = new Map<string, Member>()
+  for (const m of members) {
+    const key = playerKey(displayName(m))
+    const known = map.get(key)
+    if (!known || (known.status === 'abgemeldet' && m.status !== 'abgemeldet')) map.set(key, m)
+  }
+  return map
+}
+
+/** Nummer der Mannschaft in einer Liga des Spielplans, z. B. "3" aus "SC Musterstadt 3" */
+export function leagueTeam(mannschaft: string): string {
+  return normalizeTeam(mannschaft.split(' ').pop() ?? '')
+}
+
+/**
+ * Aufstellung laut Mannschaftsmeldung beim Verband: Brett ist der gemeldete Rang. Ränge über der Brettzahl
+ * (die höchste in dieser Saison gespielte) sind gemeldeter Ersatz. Mit `aushilfen` kommen Spieler dazu,
+ * die laut Ergebnissen für die Mannschaft gespielt haben, aber nicht in ihrer Meldung stehen.
+ */
+export function reportedLineup(
+  members: Member[],
+  results: TeamResult[],
+  ligen: { mannschaft: string; meldung?: { rang: number; name: string; dwz: number | null }[] }[],
+  saison: number | null,
+  aushilfen: boolean,
+  min = MIN_GAMES_FOR_RATING
+): Map<string, LineupRow[]> {
+  const byPlayer = groupBy(results, (r) => playerKey(r.spieler))
+  const memberByKey = membersByKey(members)
+  const season = results.filter((r) => r.jahr === saison)
+  const home = new Map<string, string>()
+  for (const l of ligen) for (const p of l.meldung ?? []) if (!home.has(playerKey(p.name))) home.set(playerKey(p.name), leagueTeam(l.mannschaft))
+  const row = (key: string, name: string, team: string): LineupRow => {
+    const all = byPlayer.get(key) ?? []
+    return {
+      member: memberByKey.get(key) ?? null,
+      name,
+      brett: null,
+      einsaetze: season.filter((r) => r.mannschaft === team && playerKey(r.spieler) === key).length,
+      saison: tally(all.filter((r) => r.jahr === saison), min),
+      gesamt: tally(all, min)
+    }
+  }
+  const teams = new Map<string, LineupRow[]>()
+  for (const l of ligen) {
+    if (!l.meldung?.length) continue
+    const team = leagueTeam(l.mannschaft)
+    const played = season.filter((r) => r.mannschaft === team)
+    const bretter = Math.max(0, ...played.map((r) => r.brett ?? 0)) || null
+    const keys = new Set(l.meldung.map((p) => playerKey(p.name)))
+    const list: LineupRow[] = l.meldung.map((p) => ({
+      ...row(playerKey(p.name), p.name, team),
+      brett: p.rang,
+      rolle: bretter !== null && p.rang > bretter ? 'ersatz' : 'stamm',
+      dwz: p.dwz
+    }))
+    if (aushilfen) {
+      const helpers = groupBy(played.filter((r) => !keys.has(playerKey(r.spieler))), (r) => playerKey(r.spieler))
+      for (const [key, games] of helpers) {
+        if (!key) continue
+        const boards = games.map((r) => r.brett).filter((b): b is number => b !== null)
+        list.push({
+          ...row(key, games[0].spieler, team),
+          brett: mostFrequent(boards, (a, b) => a - b),
+          rolle: 'aushilfe',
+          heimat: home.get(key) ?? ''
+        })
+      }
+    }
+    const order = { stamm: 0, ersatz: 1, aushilfe: 2 }
+    list.sort((a, b) => order[a.rolle!] - order[b.rolle!] || (a.brett ?? 99) - (b.brett ?? 99) || a.name.localeCompare(b.name, 'de'))
+    teams.set(team, list)
+  }
+  return new Map([...teams].sort((a, b) => a[0].localeCompare(b[0], 'de', { numeric: true })))
 }
 
 /** Aktuelle Aufstellung je Mannschaft mit Bilanz der laufenden Saison */
-export function lineup(members: Member[], results: TeamResult[], saison: number | null): Map<string, LineupRow[]> {
+export function lineup(members: Member[], results: TeamResult[], saison: number | null, min = MIN_GAMES_FOR_RATING): Map<string, LineupRow[]> {
   const byPlayer = groupBy(results, (r) => playerKey(r.spieler))
   const teams = new Map<string, LineupRow[]>()
   for (const m of members) {
@@ -458,9 +542,9 @@ export function lineup(members: Member[], results: TeamResult[], saison: number 
       member: m,
       name: displayName(m),
       brett: m.brett,
-      einsaetze: 0,
-      saison: tally(all.filter((r) => r.jahr === saison)),
-      gesamt: tally(all)
+      einsaetze: all.filter((r) => r.jahr === saison && r.mannschaft === m.mannschaft).length,
+      saison: tally(all.filter((r) => r.jahr === saison), min),
+      gesamt: tally(all, min)
     }
     const list = teams.get(m.mannschaft)
     if (list) list.push(row)
@@ -490,14 +574,14 @@ function mostFrequent<T>(values: T[], prefer: (a: T, b: T) => number): T | null 
  * Leitet die Aufstellung aus den Ergebnissen einer Saison ab: Jeder Spieler steht in der Mannschaft,
  * in der er am häufigsten gespielt hat, an seinem häufigsten Brett dort.
  */
-export function derivedLineup(members: Member[], results: TeamResult[], saison: number | null): Map<string, LineupRow[]> {
+export function derivedLineup(
+  members: Member[],
+  results: TeamResult[],
+  saison: number | null,
+  min = MIN_GAMES_FOR_RATING
+): Map<string, LineupRow[]> {
   const byPlayer = groupBy(results, (r) => playerKey(r.spieler))
-  const memberByKey = new Map<string, Member>()
-  for (const m of members) {
-    const key = playerKey(displayName(m))
-    const known = memberByKey.get(key)
-    if (!known || (known.status === 'abgemeldet' && m.status !== 'abgemeldet')) memberByKey.set(key, m)
-  }
+  const memberByKey = membersByKey(members)
   const numeric = (a: string, b: string) => a.localeCompare(b, 'de', { numeric: true })
   const teams = new Map<string, LineupRow[]>()
   for (const [key, all] of byPlayer) {
@@ -511,8 +595,8 @@ export function derivedLineup(members: Member[], results: TeamResult[], saison: 
       name: season[0].spieler,
       brett: mostFrequent(boards, (a, b) => a - b),
       einsaetze: inTeam.length,
-      saison: tally(season),
-      gesamt: tally(all)
+      saison: tally(season, min),
+      gesamt: tally(all, min)
     }
     const list = teams.get(team)
     if (list) list.push(row)
@@ -524,15 +608,19 @@ export function derivedLineup(members: Member[], results: TeamResult[], saison: 
   return new Map([...teams].sort((a, b) => numeric(a[0], b[0])))
 }
 
-/** Festgelegte Aufstellung, sonst die aus der letzten Saison abgeleitete */
+/** Meldung beim Verband, sonst die festgelegte Aufstellung, sonst die aus der letzten Saison abgeleitete */
 export function currentLineup(
   members: Member[],
-  results: TeamResult[]
-): { quelle: 'festgelegt' | 'ergebnisse'; saison: number | null; teams: Map<string, LineupRow[]> } {
+  results: TeamResult[],
+  ligen: { mannschaft: string; meldung?: { rang: number; name: string; dwz: number | null }[] }[] = [],
+  min = MIN_GAMES_FOR_RATING
+): { quelle: 'meldung' | 'festgelegt' | 'ergebnisse'; saison: number | null; teams: Map<string, LineupRow[]> } {
   const saison = latestSeason(results)
-  const fixed = lineup(members, results, saison)
+  const reported = reportedLineup(members, results, ligen, saison, false, min)
+  if (reported.size > 0) return { quelle: 'meldung', saison, teams: reported }
+  const fixed = lineup(members, results, saison, min)
   if (fixed.size > 0) return { quelle: 'festgelegt', saison, teams: fixed }
-  return { quelle: 'ergebnisse', saison, teams: derivedLineup(members, results, saison) }
+  return { quelle: 'ergebnisse', saison, teams: derivedLineup(members, results, saison, min) }
 }
 
 /** Einträge zum Festlegen einer abgeleiteten Aufstellung; Spieler ohne Mitglied entfallen. */

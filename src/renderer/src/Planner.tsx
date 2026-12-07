@@ -45,7 +45,10 @@ export function PlannerDialog({ league, fixture, onClose }: { league: League; fi
   }
 
   // Festgelegte Aufstellung, sonst die aus den Ergebnissen abgeleitete
-  const kader = useMemo(() => squad(state.members, state.teamResults), [state.members, state.teamResults])
+  const kader = useMemo(
+    () => squad(state.members, state.teamResults, state.schedule?.ligen),
+    [state.members, state.teamResults, state.schedule]
+  )
   const list = useMemo(() => candidates(state.members, team, plan, kader.plaetze), [state.members, team, plan, kader])
   const lineup = suggestLineup(list, plan.bretter)
   const yes = list.filter((c) => c.antwort === 'ja').length
@@ -145,6 +148,10 @@ export function PlannerDialog({ league, fixture, onClose }: { league: League; fi
               <div className="note warn" style={{ marginBottom: 10 }}>
                 Für die {team}. Mannschaft gibt es weder eine festgelegte Aufstellung noch Ergebnisse. Rufe unter
                 „Mannschaftskämpfe“ die Ergebnisse ab, dann kennt der Planer Stammspieler und Rangfolge.
+              </div>
+            ) : kader.quelle === 'meldung' ? (
+              <div className="faint" style={{ marginBottom: 10, lineHeight: 1.4 }}>
+                Rangfolge laut Mannschaftsmeldung beim Verband. Gemeldeter Ersatz steht unter „Ersatz“.
               </div>
             ) : (
               kader.quelle === 'ergebnisse' && (

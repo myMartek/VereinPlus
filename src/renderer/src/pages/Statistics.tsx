@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { displayName, normalize } from '../../../shared/fields'
 import {
   distribution,
@@ -22,6 +22,18 @@ import { percent } from '../PlayerStats'
 import { Icon, Leistung, Segmented, StatusBadge, Toolbar, fmt, useApp } from '../ui'
 
 const PAGE_SIZE = 300
+
+/** Beim PDF-Export: alle Zeilen statt seitenweise */
+const Printing = createContext(false)
+
+const VIEW_LABEL: Record<string, string> = {
+  saison: 'Saison',
+  ewig: 'Ewige Rangliste',
+  mannschaften: 'Mannschaften',
+  spielzeiten: 'Spielzeiten',
+  einsaetze: 'Einsätze',
+  rekorde: 'Rekorde'
+}
 const TEAM_COLORS = ['var(--accent)', 'var(--green)', 'var(--orange)', 'var(--text-3)']
 
 type View = 'saison' | 'ewig' | 'mannschaften' | 'spielzeiten' | 'einsaetze' | 'rekorde'
@@ -74,7 +86,8 @@ function Ranking({
   const { openPlayer, state } = useApp()
   const rule = ratingRule(state.settings)
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: defaultSort, dir: -1 })
-  const [limit, setLimit] = useState(PAGE_SIZE)
+  const [pageLimit, setLimit] = useState(PAGE_SIZE)
+  const limit = useContext(Printing) ? Infinity : pageLimit
   const list = useMemo(
     () =>
       [...rows].sort((a, b) => {
@@ -196,7 +209,7 @@ function Ranking({
       )}
       {list.length > limit && (
         <div style={{ padding: 16, textAlign: 'center' }}>
-          <button className="btn" onClick={() => setLimit(limit + PAGE_SIZE)}>
+          <button className="btn" onClick={() => setLimit(pageLimit + PAGE_SIZE)}>
             Mehr anzeigen
           </button>
         </div>
@@ -237,6 +250,7 @@ export function Statistics() {
   const [onlyMembers, setOnlyMembers] = useState(false)
   const [query, setQuery] = useState('')
   const [metric, setMetric] = useState<Metric>('leistung')
+  const [printing, setPrinting] = useState(false)
 
   const latest = useMemo(() => latestSeason(state.teamResults), [state.teamResults])
   const season = year ? Number(year) : latest
@@ -363,6 +377,32 @@ export function Statistics() {
   const playerView = view !== 'mannschaften' && view !== 'rekorde'
   const empty = state.teamResults.length === 0
 
+  // Was die Ansicht gerade einschränkt, für die Kopfzeile des PDFs
+  const leagueShown = view === 'saison' && leagueMode && league
+  const filters = [
+    view === 'saison' && (leagueShown ? `${league.liga} (${league.mannschaft}), alle Spieler der Liga` : `Saison ${seasonLabel(season)}`),
+    view === 'mannschaften' && (metric === 'leistung' ? 'Diagramm: Leistung' : metric === 'gegnerDwz' ? 'Diagramm: Ø Gegner-DWZ' : 'Diagramm: Quote'),
+    playerView && view !== 'saison' && minGames > 0 && `ab ${minGames} Spielen`,
+    playerView && onlyMembers && !leagueShown && 'nur aktuelle Mitglieder',
+    playerView && query.trim() && `Suche „${query.trim()}“`
+  ].filter(Boolean) as string[]
+  const stand = new Date().toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })
+  const verein = state.settings.vereinsname
+
+  const exportPdf = async () => {
+    setPrinting(true)
+    // Warten, bis alle Zeilen gezeichnet sind
+    await new Promise((resolve) => setTimeout(resolve, 120))
+    try {
+      const title = `Statistik ${VIEW_LABEL[view]}`
+      const footer = [verein, title, ...filters, `Stand ${stand}`].filter(Boolean).join(' · ')
+      if (await window.api.exportPdf(`${title}${view === 'saison' && !leagueShown ? ` ${seasonLabel(season).replace('/', '-')}` : ''}.pdf`, true, footer))
+        toast('PDF gespeichert.')
+    } finally {
+      setPrinting(false)
+    }
+  }
+
   return (
     <>
       <Toolbar title="Statistiken">
@@ -380,6 +420,11 @@ export function Statistics() {
         />
         <div className="spacer" />
         {!empty && <span className="muted">{state.teamResults.length.toLocaleString('de-DE')} Partien ausgewertet</span>}
+        {!empty && (
+          <button className="btn" onClick={exportPdf} disabled={printing} title="Die gezeigte Ansicht mit allen Filtern als PDF speichern">
+            PDF…
+          </button>
+        )}
       </Toolbar>
       {!empty && view !== 'rekorde' && (
         <div className="subbar">
@@ -474,6 +519,14 @@ export function Statistics() {
         </div>
       )}
       <div className={'content' + (view === 'mannschaften' || view === 'rekorde' || empty ? '' : ' flush')}>
+        <div className="print-only stat-print-head">
+          {state.logo && <img src={state.logo} alt="" />}
+          <div>
+            <h1>Statistik · {VIEW_LABEL[view]}</h1>
+            <div>{[verein, ...filters, `Stand ${stand}`].filter(Boolean).join(' · ')}</div>
+          </div>
+        </div>
+        <Printing.Provider value={printing}>
         {empty && !(view === 'saison' && leagueMode) ? (
           <div className="empty">
             <h2>Noch keine Mannschaftskämpfe</h2>
@@ -691,6 +744,7 @@ export function Statistics() {
             </table>
           </div>
         )}
+        </Printing.Provider>
       </div>
     </>
   )

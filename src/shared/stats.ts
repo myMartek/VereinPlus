@@ -90,8 +90,10 @@ function avg(values: number[]): number | null {
   return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null
 }
 
-export function computeStats(members: Member[], today: string): ClubStats {
+/** `abJahr`: erstes Jahr mit vollständig erfassten Ein- und Austritten; davor zeigen Bestand und Zu-/Abgänge nichts */
+export function computeStats(members: Member[], today: string, abJahr: number | null = null): ClubStats {
   const year = yearOf(today)!
+  const from = abJahr !== null && abJahr <= year ? abJahr : null
   const month = monthOf(today)!
   const current = members.filter(isMember)
   const ages = current.map((m) => ageOf(m, today)).filter((a): a is number => a !== null)
@@ -157,7 +159,11 @@ export function computeStats(members: Member[], today: string): ClubStats {
     const end2 = yearOf(m.wiederaustritt)
     return end2 === null || end2 > y
   }
-  const firstYear = Math.max(year - 24, Math.min(year, ...members.map((m) => yearOf(m.eintritt) ?? year)))
+  const firstYear = Math.max(
+    from ?? -Infinity,
+    year - 24,
+    Math.min(year, ...members.map((m) => yearOf(m.eintritt) ?? year))
+  )
   const bestand: { jahr: number; count: number }[] = []
   for (let y = firstYear; y <= year; y++) {
     bestand.push({ jahr: y, count: y === year ? current.length : members.filter((m) => memberAt(m, y)).length })
@@ -201,11 +207,17 @@ export function computeStats(members: Member[], today: string): ClubStats {
       label,
       count: ages.filter((a) => a >= min && a <= max).length
     })),
-    entwicklung: [...perYear.entries()]
-      .map(([jahr, v]) => ({ jahr, ...v }))
-      .filter((e) => e.jahr > year - 15 && e.jahr <= year)
-      .sort((a, b) => a.jahr - b.jahr)
+    entwicklung: flow(perYear, Math.max(year - 14, from ?? -Infinity), year)
   }
+}
+
+/** Zu- und Abgänge je Jahr ohne Lücken: ein Jahr ohne Bewegung steht mit null darin */
+function flow(perYear: Map<number, { zugaenge: number; abgaenge: number }>, from: number, to: number) {
+  const years = [...perYear.keys()].filter((y) => y >= from && y <= to)
+  if (years.length === 0) return []
+  const list: { jahr: number; zugaenge: number; abgaenge: number }[] = []
+  for (let y = Math.min(...years); y <= to; y++) list.push({ jahr: y, ...(perYear.get(y) ?? { zugaenge: 0, abgaenge: 0 }) })
+  return list
 }
 
 export interface TeamSummary {

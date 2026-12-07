@@ -6,6 +6,7 @@ import type {
   LeagueGames,
   LeagueRow,
   MatchReport,
+  MeldungPlayer,
   OnlineMeeting,
   OnlineResult,
   OnlineResults,
@@ -486,6 +487,42 @@ export function isNuligaUrl(url: string): boolean {
   return Object.values(NULIGA_FEDERATIONS).some((f) => url.startsWith(f.origin + '/'))
 }
 
+/**
+ * Übersicht der Mannschaftsmeldungen eines Vereins: je Mannschaft der Link zur Meldung der neuesten Spielzeit.
+ * Die Seite führt die Spielzeiten von neu nach alt; gelesen wird nur der erste Abschnitt.
+ */
+export function parseClubPools(html: string): { saison: string; pools: Map<string, string> } {
+  const pools = new Map<string, string>()
+  let saison = ''
+  let sections = 0
+  for (const row of tableRows(html)) {
+    const heading = /<h2\b[^>]*>([\s\S]*?)<\/h2>/i.exec(row.html)
+    if (heading) {
+      sections++
+      if (sections > 1) break
+      saison = /\d{4}\/\d{2}/.exec(plain(heading[1]))?.[0] ?? ''
+      continue
+    }
+    const team = /^Mannschaft\s*(\S+)$/i.exec(row.cells[0] ?? '')
+    const link = /href="([^"]*clubPools\?[^"]*pool=[^"]*)"/i.exec(row.html)
+    if (team && link && !pools.has(normalizeTeam(team[1]))) pools.set(normalizeTeam(team[1]), decodeHtml(link[1]))
+  }
+  return { saison, pools }
+}
+
+/** Meldung einer Mannschaft: Rang, DWZ, Name und Mitgliedsnummer in gemeldeter Reihenfolge. */
+export function parseMeldung(html: string): MeldungPlayer[] {
+  const list: MeldungPlayer[] = []
+  for (const row of tableRows(html)) {
+    if (/<th\b/i.test(row.html) || row.cells.length < 4) continue
+    const rang = int(row.cells[0])
+    const name = row.cells[2]
+    if (rang === null || !name.includes(',')) continue
+    list.push({ rang, name, dwz: int(row.cells[1]), nr: row.cells[3] })
+  }
+  return list.sort((a, b) => a.rang - b.rang)
+}
+
 export interface ScheduleOptions {
   zps: string
   lv: string
@@ -536,6 +573,21 @@ export async function loadSchedule(options: ScheduleOptions): Promise<Schedule> 
       fed.origin
     )
     ligen.push({ mannschaft: `${club.name} ${ref.nr}`, liga: ref.liga, saison: ref.saison, url, tabelle, spiele })
+  }
+  // Mannschaftsmeldungen: ohne sie bleibt alles wie bisher, darum ohne Fehler, wenn sie fehlen
+  try {
+    await wait()
+    const overview = parseClubPools(await options.fetchPage({ url: `${fed.origin}${APP}/clubPools?club=${club.id}` }))
+    for (const [i, ref] of refs.entries()) {
+      const path = overview.pools.get(ref.nr)
+      const season = /\d{4}\/\d{2}/.exec(ref.saison)?.[0] ?? ''
+      if (!path || (season && overview.saison && season !== overview.saison)) continue
+      await wait()
+      const meldung = parseMeldung(await options.fetchPage({ url: absolute(path) }))
+      if (meldung.length) ligen[i].meldung = meldung
+    }
+  } catch {
+    // Meldung nicht erreichbar: Aufstellung wie bisher aus den Ergebnissen
   }
   return { ...base, ok: true, verein: club.name, ligen }
 }

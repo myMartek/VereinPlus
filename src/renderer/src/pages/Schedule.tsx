@@ -23,6 +23,101 @@ function outcome(f: Fixture, own: string): number | null {
   return Math.sign(diff)
 }
 
+const ALL = '__alle__'
+
+/** Nächste Spiele aller Mannschaften; spielen mehrere am selben Tag zu Hause, warnt ein roter Punkt */
+function AllTeams({ ligen, today, onPlan }: { ligen: League[]; today: string; onPlan: (l: League, f: Fixture) => void }) {
+  const { state } = useApp()
+  const nr = (l: League) => l.mannschaft.split(' ').pop() ?? ''
+  const games = ligen
+    .flatMap((l) => l.spiele.filter((f) => f.eigen && !f.ergebnis && !isBye(f) && (!f.datum || f.datum >= today)).map((f) => ({ f, l })))
+    .sort(
+      (a, b) =>
+        (a.f.datum || '9999').localeCompare(b.f.datum || '9999') ||
+        nr(a.l).localeCompare(nr(b.l), 'de', { numeric: true }) ||
+        a.f.zeit.localeCompare(b.f.zeit)
+    )
+  // Heimspiele je Tag: ab zwei eigenen Mannschaften wird es im Spiellokal eng
+  const home = new Map<string, string[]>()
+  for (const { f, l } of games) {
+    if (!f.datum || f.heim !== l.mannschaft) continue
+    home.set(f.datum, [...(home.get(f.datum) ?? []), nr(l)])
+  }
+  const clash = [...home.values()].some((t) => t.length > 1)
+  if (games.length === 0)
+    return (
+      <div className="empty">
+        <p>In dieser Saison stehen keine Spiele mehr an.</p>
+      </div>
+    )
+  return (
+    <div className="card flush">
+      <h2>
+        Nächste Spiele <span className="muted">· alle Mannschaften · {games.length}</span>
+      </h2>
+      <table className="table compact">
+        <thead>
+          <tr>
+            <th>Datum</th>
+            <th>Zeit</th>
+            <th>Mannschaft</th>
+            <th>Runde</th>
+            <th />
+            <th>Gegner</th>
+            <th>Liga</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {games.map(({ f, l }) => {
+            const heim = f.heim === l.mannschaft
+            const others = heim && f.datum ? (home.get(f.datum) ?? []).filter((t) => t !== nr(l)) : []
+            const plan = state.plans[planKey(l, f)]
+            const yes = plan ? Object.values(plan.antworten).filter((a) => a === 'ja').length : 0
+            return (
+              <tr key={l.mannschaft + f.id}>
+                <td className="nowrap">{day(f.datum)}</td>
+                <td className="nowrap muted">{f.zeit}</td>
+                <td className="nowrap" style={{ fontWeight: 550 }}>
+                  {others.length > 0 && (
+                    <span
+                      className="clash-dot"
+                      title={`Am selben Tag spielt auch die ${others.map((t) => `${t}.`).join(' und ')} Mannschaft zu Hause`}
+                      aria-label="Mehrere Heimspiele an diesem Tag"
+                    />
+                  )}
+                  {nr(l)}. Mannschaft
+                </td>
+                <td className="muted nowrap">{f.runde && `Runde ${f.runde}`}</td>
+                <td>
+                  <span className={'badge ' + (heim ? 'green' : 'blue')}>{heim ? 'Heim' : 'Auswärts'}</span>
+                </td>
+                <td>{heim ? f.gast : f.heim}</td>
+                <td className="muted">{l.liga}</td>
+                <td className="nowrap" style={{ textAlign: 'right' }}>
+                  {plan && yes > 0 && (
+                    <span className={'badge ' + (yes >= plan.bretter ? 'green' : 'orange')} style={{ marginRight: 8 }}>
+                      {yes}/{plan.bretter} zugesagt
+                    </span>
+                  )}
+                  <button className="btn small" onClick={() => onPlan(l, f)}>
+                    Planen
+                  </button>
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+      {clash && (
+        <div className="faint" style={{ padding: '10px 14px' }}>
+          <span className="clash-dot static" /> Mehrere eigene Mannschaften spielen am selben Tag zu Hause.
+        </div>
+      )}
+    </div>
+  )
+}
+
 function ReportDialog({ fixture, onClose }: { fixture: Fixture; onClose: () => void }) {
   const [report, setReport] = useState<MatchReport | null>(null)
   const [error, setError] = useState('')
@@ -302,9 +397,12 @@ export function SchedulePage() {
       <Toolbar title="Spielpläne">
         {ligen.length > 1 && (
           <Segmented
-            value={league?.mannschaft ?? ''}
+            value={selected === ALL ? ALL : (league?.mannschaft ?? '')}
             onChange={setSelected}
-            options={ligen.map((l) => ({ value: l.mannschaft, label: `${l.mannschaft.split(' ').pop()}. Mannschaft` }))}
+            options={[
+              ...ligen.map((l) => ({ value: l.mannschaft, label: `${l.mannschaft.split(' ').pop()}. Mannschaft` })),
+              { value: ALL, label: 'Alle Mannschaften' }
+            ]}
           />
         )}
         <div className="spacer" />
@@ -328,6 +426,8 @@ export function SchedulePage() {
             </p>
             {button}
           </div>
+        ) : selected === ALL ? (
+          <AllTeams ligen={ligen} today={today} onPlan={(l, f) => setPlanning({ league: l, fixture: f })} />
         ) : (
           <>
             {next.length > 0 && (

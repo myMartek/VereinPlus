@@ -117,7 +117,10 @@ export function Members() {
   const team = useMemo(() => summarizeTeamResults(state.teamResults), [state.teamResults])
 
   // Mannschaft: die festgelegte Aufstellung, sonst aus den Ergebnissen der letzten beiden Spielzeiten
-  const kader = useMemo(() => squad(state.members, state.teamResults), [state.members, state.teamResults])
+  const kader = useMemo(
+    () => squad(state.members, state.teamResults, state.schedule?.ligen),
+    [state.members, state.teamResults, state.schedule]
+  )
   const ctx = useMemo((): FacetContext => ({ today, plaetze: kader.plaetze }), [today, kader])
 
   // Status und Suche zuerst; darauf zählen die Auswahllisten

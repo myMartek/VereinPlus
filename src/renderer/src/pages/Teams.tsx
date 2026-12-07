@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { displayName, normalize } from '../../../shared/fields'
 import {
   DWZ_MAX,
@@ -10,12 +10,17 @@ import {
   lineupEntries,
   matchGroups,
   normalizeTeam,
-  seasonLabel
+  playerKey,
+  playerTable,
+  ratingRule,
+  reportedLineup,
+  seasonLabel,
+  type LineupRow
 } from '../../../shared/teamstats'
-import type { ResultsFileInfo, TeamResult } from '../../../shared/types'
+import type { Member, ResultsFileInfo, TeamResult } from '../../../shared/types'
 import { OnlineResultsDialog, onlineSource } from '../OnlineResults'
 import { percent } from '../PlayerStats'
-import { Icon, Modal, Segmented, Toolbar, dwzText, fmt, useApp } from '../ui'
+import { Icon, Leistung, Modal, Segmented, Toolbar, dwzText, fmt, useApp } from '../ui'
 
 const PAGE_SIZE = 300
 
@@ -274,11 +279,196 @@ function ImportDialog({ info, onClose }: { info: ResultsFileInfo; onClose: () =>
   )
 }
 
+type Source = 'meldung' | 'festgelegt' | 'ergebnisse'
+
+const SECTION: Record<string, string> = { ersatz: 'Ersatz laut Meldung', aushilfe: 'Ausgeholfen' }
+
+/** Eine Mannschaft: Bilanz der Saison und aller Spielzeiten, Leistung nach den Schwellen der Einstellungen */
+function TeamCard({ team, rows, saison, openPlayer }: { team: string; rows: LineupRow[]; saison: number | null; openPlayer: (name: string) => void }) {
+  const rated = rows
+    .filter((r) => r.rolle !== 'aushilfe')
+    .map((r) => r.member?.dwz ?? r.dwz ?? null)
+    .filter((d): d is number => d !== null)
+  const stamm = rows.filter((r) => r.rolle !== 'aushilfe' && r.rolle !== 'ersatz').length
+  const gegner = (v: number | null) => (v === null ? '' : fmt(v))
+  return (
+    <div className="card flush">
+      <h2>
+        {team}. Mannschaft{' '}
+        <span className="muted">
+          · {stamm} Spieler
+          {rated.length > 0 && ` · Ø DWZ ${fmt(rated.reduce((a, b) => a + b, 0) / rated.length)}`}
+        </span>
+      </h2>
+      <div className="scroll-x">
+        <table className="table compact team-table">
+          <thead>
+            <tr className="group-row">
+              <th colSpan={4} />
+              <th colSpan={3} className="grp">
+                Saison {seasonLabel(saison)}
+              </th>
+              <th colSpan={4} className="grp">
+                Alle Spielzeiten
+              </th>
+            </tr>
+            <tr>
+              <th className="num">Brett</th>
+              <th>Spieler</th>
+              <th className="num">DWZ</th>
+              <th className="num" title="Einsätze in dieser Mannschaft in der Saison">
+                Einsätze
+              </th>
+              <th className="num grp-start">Punkte</th>
+              <th className="num" title="Durchschnittliche DWZ der Gegner in der Saison">
+                Ø Gegner
+              </th>
+              <th className="num" title="Leistung in der Saison">
+                Leistung
+              </th>
+              <th className="num grp-start" title="Partien in allen Spielzeiten">
+                Partien
+              </th>
+              <th className="num">Quote</th>
+              <th className="num" title="Durchschnittliche DWZ der Gegner in allen Spielzeiten">
+                Ø Gegner
+              </th>
+              <th className="num" title="Leistung über alle Spielzeiten">
+                Leistung
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <Fragment key={r.name}>
+                {r.rolle && r.rolle !== 'stamm' && rows[i - 1]?.rolle !== r.rolle && (
+                  <tr className="section-row">
+                    <td colSpan={11}>{SECTION[r.rolle]}</td>
+                  </tr>
+                )}
+                <tr className="clickable" onClick={() => openPlayer(r.name)}>
+                  <td className="num muted">{r.brett ?? ''}</td>
+                  <td style={{ fontWeight: 550 }}>
+                    {r.name}
+                    {r.rolle === 'aushilfe' && (
+                      <span className="faint" style={{ fontWeight: 400 }}>
+                        {' '}
+                        · {r.heimat ? `aus der ${r.heimat}.` : 'ohne Meldung'}
+                      </span>
+                    )}
+                    {!r.member && r.rolle !== 'aushilfe' && (
+                      <span className="faint" style={{ fontWeight: 400 }}>
+                        {' '}
+                        · kein Mitglied
+                      </span>
+                    )}
+                  </td>
+                  <td className="num nowrap">{r.member ? dwzText(r.member) : (r.dwz ?? '')}</td>
+                  <td className="num muted">{r.einsaetze || ''}</td>
+                  <td className="num nowrap grp-start">{r.saison.spiele ? `${fmt(r.saison.punkte, 1)} aus ${r.saison.spiele}` : ''}</td>
+                  <td className="num muted">{r.saison.spiele ? gegner(r.saison.gegnerDwz) : ''}</td>
+                  <td className="num">{r.saison.spiele ? <Leistung t={r.saison} /> : ''}</td>
+                  <td className="num muted grp-start">{r.gesamt.spiele || ''}</td>
+                  <td className="num muted">{r.gesamt.spiele ? percent(r.gesamt.score) : ''}</td>
+                  <td className="num muted">{r.gesamt.spiele ? gegner(r.gesamt.gegnerDwz) : ''}</td>
+                  <td className="num">{r.gesamt.spiele ? <Leistung t={r.gesamt} /> : ''}</td>
+                </tr>
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
+/** Alle Spieler der Saison nach Leistung; schmal, Einzelheiten unter der Maus */
+function SeasonRanking({ results, members, saison, min }: { results: TeamResult[]; members: Member[]; saison: number | null; min: number }) {
+  const { openPlayer, navigate } = useApp()
+  const rows = useMemo(() => {
+    const dwz = new Map(members.map((m) => [playerKey(displayName(m)), m.dwz]))
+    return playerTable(
+      results.filter((r) => r.jahr === saison),
+      min
+    )
+      .map((p) => {
+        const teams = new Map<string, number>()
+        for (const r of p.results) teams.set(r.mannschaft, (teams.get(r.mannschaft) ?? 0) + 1)
+        const team = [...teams].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'de', { numeric: true }))[0]?.[0] ?? ''
+        return { ...p, team, dwz: dwz.get(p.key) ?? null }
+      })
+      .sort((a, b) =>
+        a.leistung === null && b.leistung === null
+          ? b.punkte - a.punkte
+          : a.leistung === null
+            ? 1
+            : b.leistung === null
+              ? -1
+              : b.leistung - a.leistung || b.punkte - a.punkte
+      )
+  }, [results, members, saison, min])
+  if (rows.length === 0) return null
+  const signed = (v: number) => (Math.round(v) === 0 ? '±0' : `${v > 0 ? '+' : '−'}${fmt(Math.abs(v))}`)
+  return (
+    <aside className="card flush teams-rank">
+      <h2>
+        Leistung Saison {seasonLabel(saison)} <span className="muted">· alle Mannschaften</span>
+      </h2>
+      <table className="table compact">
+        <thead>
+          <tr>
+            <th className="num">Rang</th>
+            <th>Spieler</th>
+            <th className="num" title="Mannschaft mit den meisten Einsätzen">
+              Mannsch.
+            </th>
+            <th className="num">Partien</th>
+            <th className="num">Leistung</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr
+              key={r.key}
+              className="clickable"
+              onClick={() => openPlayer(r.spieler)}
+              title={[
+                `${fmt(r.punkte, 1)} Punkte · Quote ${percent(r.score)}`,
+                r.gegnerDwz !== null ? `Ø Gegner ${fmt(r.gegnerDwz)}` : '',
+                r.dwz !== null && r.leistung !== null ? `+/− DWZ ${signed(r.leistung - r.dwz)}` : ''
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            >
+              <td className="num muted">{r.leistung === null ? '' : i + 1}</td>
+              <td style={{ fontWeight: 550 }}>{r.spieler}</td>
+              <td className="num muted">{r.team}</td>
+              <td className="num">{r.spiele}</td>
+              <td className="num">
+                <Leistung t={r} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div style={{ padding: '10px 14px' }}>
+        <button className="link" onClick={() => navigate('statistik')}>
+          Volle Rangliste unter Statistiken
+        </button>
+      </div>
+    </aside>
+  )
+}
+
 export function Teams() {
   const { state, setState, today, navigate, openPlayer, toast } = useApp()
   const hasLineup = state.members.some((m) => m.mannschaft && m.status !== 'abgemeldet')
+  const ligen = state.schedule?.ligen ?? []
+  const hasMeldung = ligen.some((l) => (l.meldung?.length ?? 0) > 0)
+  const rule = ratingRule(state.settings)
   const [view, setView] = useState<View>('aufstellung')
-  const [source, setSource] = useState<'festgelegt' | 'ergebnisse'>(hasLineup ? 'festgelegt' : 'ergebnisse')
+  const [sourceChoice, setSource] = useState<Source>(hasMeldung ? 'meldung' : hasLineup ? 'festgelegt' : 'ergebnisse')
+  const source: Source = sourceChoice === 'meldung' && !hasMeldung ? (hasLineup ? 'festgelegt' : 'ergebnisse') : sourceChoice
   const [lineupYear, setLineupYear] = useState('')
   const [query, setQuery] = useState('')
   const [year, setYear] = useState('')
@@ -340,11 +530,14 @@ export function Teams() {
   const lineupSeason = lineupYear ? Number(lineupYear) : latest
   const teams = useMemo(
     () =>
-      source === 'festgelegt'
-        ? lineup(state.members, state.teamResults, latest)
-        : derivedLineup(state.members, state.teamResults, lineupSeason),
-    [source, state.members, state.teamResults, latest, lineupSeason]
+      source === 'meldung'
+        ? reportedLineup(state.members, state.teamResults, ligen, latest, true, rule.ab)
+        : source === 'festgelegt'
+          ? lineup(state.members, state.teamResults, latest, rule.ab)
+          : derivedLineup(state.members, state.teamResults, lineupSeason, rule.ab),
+    [source, state.members, state.teamResults, ligen, latest, lineupSeason, rule.ab]
   )
+  const teamSeason = source === 'ergebnisse' ? lineupSeason : latest
   const unknownPlayers = [...teams.values()].flat().filter((r) => !r.member).length
 
   const fixLineup = async () => {
@@ -404,12 +597,13 @@ export function Teams() {
           Ergebnis
         </button>
       </Toolbar>
-      {view === 'aufstellung' && (hasLineup || !empty) && (
+      {view === 'aufstellung' && (hasLineup || hasMeldung || !empty) && (
         <div className="subbar">
           <Segmented
             value={source}
             onChange={setSource}
             options={[
+              ...(hasMeldung ? [{ value: 'meldung' as const, label: 'Meldung beim Verband' }] : []),
               { value: 'festgelegt', label: 'Festgelegt' },
               { value: 'ergebnisse', label: 'Aus Ergebnissen' }
             ]}
@@ -503,59 +697,19 @@ export function Teams() {
                     ` ${unknownPlayers} Spieler sind keinem Mitglied zugeordnet und werden beim Festlegen ausgelassen.`}
                 </div>
               )}
-              <div className="grid cols-2">
-                {[...teams].map(([team, rows]) => {
-                  const rated = rows.map((r) => r.member?.dwz ?? null).filter((d): d is number => d !== null)
-                  return (
-                    <div className="card flush" key={team}>
-                      <h2>
-                        {team}. Mannschaft{' '}
-                        <span className="muted">
-                          · {rows.length} Spieler
-                          {rated.length > 0 && ` · Ø DWZ ${fmt(rated.reduce((a, b) => a + b, 0) / rated.length)}`}
-                        </span>
-                      </h2>
-                      <table className="table compact">
-                        <thead>
-                          <tr>
-                            <th className="num">Brett</th>
-                            <th>Spieler</th>
-                            <th className="num">DWZ</th>
-                            {source === 'ergebnisse' && <th className="num">Einsätze</th>}
-                            <th className="num" title={`Saison ${seasonLabel(lineupSeason)}`}>
-                              Saison
-                            </th>
-                            <th className="num">Gesamt</th>
-                            <th className="num">Quote</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {rows.map((r) => (
-                            <tr key={r.name} className="clickable" onClick={() => openPlayer(r.name)}>
-                              <td className="num muted">{r.brett ?? ''}</td>
-                              <td style={{ fontWeight: 550 }}>
-                                {r.name}
-                                {!r.member && (
-                                  <span className="faint" style={{ fontWeight: 400 }}>
-                                    {' '}
-                                    · kein Mitglied
-                                  </span>
-                                )}
-                              </td>
-                              <td className="num nowrap">{r.member ? dwzText(r.member) : ''}</td>
-                              {source === 'ergebnisse' && <td className="num muted">{r.einsaetze}</td>}
-                              <td className="num nowrap">
-                                {r.saison.spiele ? `${fmt(r.saison.punkte, 1)} aus ${r.saison.spiele}` : ''}
-                              </td>
-                              <td className="num muted">{r.gesamt.spiele || ''}</td>
-                              <td className="num muted">{r.gesamt.spiele ? percent(r.gesamt.score) : ''}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )
-                })}
+              {source === 'meldung' && (
+                <div className="note" style={{ marginBottom: 14 }}>
+                  Rangfolge laut Mannschaftsmeldung beim Verband; Brett ist der gemeldete Rang. Darunter steht, wer laut
+                  Spielbericht ausgeholfen hat. Die Meldung kommt mit „Aktualisieren“ unter Spielpläne.
+                </div>
+              )}
+              <div className="teams-layout">
+                <div className="teams-left">
+                  {[...teams].map(([team, rows]) => (
+                    <TeamCard key={team} team={team} rows={rows} saison={teamSeason} openPlayer={openPlayer} />
+                  ))}
+                </div>
+                <SeasonRanking results={state.teamResults} members={state.members} saison={teamSeason} min={rule.ab} />
               </div>
             </>
           )

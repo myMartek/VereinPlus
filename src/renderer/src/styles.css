@@ -638,6 +638,39 @@ input[type='radio'] {
   max-width: 14px;
 }
 
+.pbar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: 100%;
+  width: 14px;
+  gap: 2px;
+}
+
+.pbar .bar-value {
+  font-size: 10px;
+  line-height: 14px;
+}
+
+.bars.years {
+  container-type: inline-size;
+}
+
+/* Zu wenig Platz für jede Jahreszahl: nur jede zweite, vom aktuellen Jahr aus gezählt */
+@container (max-width: 560px) {
+  .bars.years .bar-col:nth-last-child(even) .bar-label {
+    visibility: hidden;
+  }
+}
+
+.sub-head {
+  padding-bottom: 6px;
+  color: var(--text-2);
+  font-size: calc(var(--fs) - 2px);
+  font-weight: 550;
+}
+
 .legend {
   display: flex;
   gap: 14px;
@@ -2508,4 +2541,207 @@ tr.off td {
 .btn.warn.active {
   background: var(--orange);
   color: #fff;
+}
+
+/* Mehrere Häkchen in Spalten, etwa die Funktionen des Vorstandsverteilers */
+.check-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 6px 14px;
+}
+
+/* Aufstellung laut Meldung: gemeldeter Ersatz unter einer Linie mit Beschriftung */
+.rows .row.first-ersatz {
+  position: relative;
+  margin-top: 18px;
+  border-top: 1px solid var(--border-strong);
+}
+
+.rows .row.first-ersatz::before {
+  content: 'Ersatz';
+  position: absolute;
+  top: -17px;
+  left: 0;
+  color: var(--text-3);
+  font-size: calc(var(--fs) - 2px);
+}
+
+/* Mannschaftskämpfe › Aufstellung: Mannschaften links (8 von 12), Saisonrangliste rechts (4 von 12) */
+.teams-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.teams-left {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(780px, 100%), 1fr));
+  gap: 14px;
+}
+
+.teams-rank {
+  position: sticky;
+  top: 0;
+  max-height: calc(100vh - var(--titlebar) - 40px);
+  overflow-y: auto;
+}
+
+/* Erst ab etwa 1500 Pixel Fensterbreite passen elf Spalten links und die Rangliste rechts nebeneinander */
+@media (max-width: 1500px) {
+  .teams-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .teams-rank {
+    position: static;
+    max-height: none;
+  }
+}
+
+.scroll-x {
+  overflow-x: auto;
+}
+
+.team-table .group-row th {
+  position: static;
+  padding-bottom: 2px;
+  border-bottom: none;
+}
+
+.team-table th.grp {
+  text-align: center;
+  border-bottom: 1px solid var(--border);
+}
+
+.team-table .grp-start {
+  border-left: 1px solid var(--border);
+}
+
+.table tr.section-row td {
+  padding-top: 10px;
+  color: var(--text-3);
+  font-size: calc(var(--fs) - 2px);
+  font-weight: 550;
+  background: var(--bg-soft);
+}
+
+/* Kopf der Statistik im PDF */
+.stat-print-head {
+  padding: 0 0 10px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid #ccc;
+}
+
+@media print {
+  .stat-print-head {
+    display: flex !important;
+    gap: 12px;
+    align-items: center;
+    color: #000;
+  }
+
+  .stat-print-head img {
+    height: 40px;
+  }
+
+  .stat-print-head h1 {
+    margin: 0 0 2px;
+    font-size: 16pt;
+  }
+
+  .stat-print-head div div {
+    font-size: 9pt;
+    color: #444;
+  }
+
+  .content .table th {
+    position: static;
+  }
+
+  .content .card {
+    break-inside: avoid;
+  }
+
+  .teams-rank {
+    position: static;
+    max-height: none;
+  }
+}
+
+/* Spielpläne › Alle Mannschaften: mehrere Heimspiele an einem Tag */
+.clash-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--red);
+  vertical-align: 1px;
+  animation: clash-pulse 1.2s ease-in-out infinite;
+}
+
+.clash-dot.static {
+  animation: none;
+}
+
+@keyframes clash-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    box-shadow: 0 0 0 0 var(--red-bg);
+  }
+  50% {
+    opacity: 0.35;
+    box-shadow: 0 0 0 4px var(--red-bg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .clash-dot {
+    animation: none;
+  }
+}
+
+/* Listen & Druck › Mannschaftsbericht */
+.team-report + .team-report {
+  margin-top: 20px;
+}
+
+.report-h {
+  margin: 18px 0 6px;
+  font-size: 12.5pt;
+  color: var(--ink);
+}
+
+.report-h span {
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+.report-match {
+  display: flex;
+  gap: 10px;
+  margin: 0 0 8px;
+  color: var(--ink);
+}
+
+.report-match b {
+  margin-left: auto;
+}
+
+.report-note {
+  margin: 6px 0 0;
+  font-size: 9pt;
+  color: var(--ink-2);
+}
+
+.sheet-table.report td,
+.sheet-table.report th {
+  text-align: center;
+}
+
+.team-table td,
+.teams-rank td {
+  white-space: nowrap;
 }

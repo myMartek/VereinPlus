@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { displayName } from '../../shared/fields'
+import { displayName, normalize, splitFunktionen } from '../../shared/fields'
 import type { Member } from '../../shared/types'
 import { Modal, Segmented, useApp } from './ui'
 
@@ -16,15 +16,33 @@ export function MailListDialog({ current, onClose }: { current: Member[]; onClos
     const teams = [...new Set(members.map((m) => m.mannschaft).filter(Boolean))].sort((a, b) =>
       a.localeCompare(b, 'de', { numeric: true })
     )
+    // Welche Funktionen nicht zum Vorstandsverteiler zählen, steht in den Einstellungen
+    const outside = new Set((state.settings.nichtImVorstand ?? []).map(normalize))
+    const used = new Map<string, string>()
+    for (const name of [...state.settings.funktionen, ...members.flatMap((m) => splitFunktionen(m.funktion))]) {
+      if (!used.has(normalize(name)) && members.some((m) => splitFunktionen(m.funktion).some((f) => normalize(f) === normalize(name))))
+        used.set(normalize(name), name)
+    }
+    const excluded = [...used].filter(([k]) => outside.has(k)).map(([, name]) => name)
+    const board = members.filter((m) => splitFunktionen(m.funktion).some((f) => !outside.has(normalize(f))))
     return [
       { key: 'auswahl', label: 'Aktuelle Auswahl in der Liste', list: current },
       { key: 'mitglieder', label: 'Alle Mitglieder (aktiv und passiv)', list: members },
       { key: 'aktiv', label: 'Aktive Mitglieder', list: members.filter((m) => m.status === 'aktiv') },
       { key: 'passiv', label: 'Passive Mitglieder', list: members.filter((m) => m.status === 'passiv') },
-      { key: 'funktion', label: 'Vorstand und Funktionsträger', list: members.filter((m) => m.funktion.trim()) },
+      {
+        key: 'funktion',
+        label: `Vorstand und Funktionsträger${excluded.length ? ` (ohne ${excluded.join(', ')})` : ''}`,
+        list: board
+      },
+      ...[...used].map(([k, name]) => ({
+        key: `fn:${k}`,
+        label: name,
+        list: members.filter((m) => splitFunktionen(m.funktion).some((f) => normalize(f) === k))
+      })),
       ...teams.map((t) => ({ key: `team:${t}`, label: `${t}. Mannschaft (festgelegte Aufstellung)`, list: members.filter((m) => m.mannschaft === t) }))
     ]
-  }, [state.members, current])
+  }, [state.members, state.settings.funktionen, state.settings.nichtImVorstand, current])
 
   const list = groups.find((g) => g.key === group)?.list ?? []
   const addresses = [...new Set(list.map((m) => m.email.trim()).filter(Boolean).map((e) => e.toLowerCase()))]

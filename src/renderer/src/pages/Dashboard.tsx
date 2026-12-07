@@ -71,12 +71,16 @@ function JubileeCard({
 
 export function Dashboard() {
   const { state, today, navigate, openMember, openPlayer } = useApp()
-  const stats = useMemo(() => computeStats(state.members, today), [state.members, today])
+  const abJahr = state.settings.mitgliederAbJahr ?? null
+  const stats = useMemo(() => computeStats(state.members, today, abJahr), [state.members, today, abJahr])
   const season = useMemo(() => latestSeason(state.teamResults), [state.teamResults])
-  const aufstellung = useMemo(() => currentLineup(state.members, state.teamResults), [state.members, state.teamResults])
+  const leistungAb = ratingRule(state.settings).ab
+  const aufstellung = useMemo(
+    () => currentLineup(state.members, state.teamResults, state.schedule?.ligen, leistungAb),
+    [state.members, state.teamResults, state.schedule, leistungAb]
+  )
   const teams = aufstellung.teams
   const seasonResults = useMemo(() => state.teamResults.filter((r) => r.jahr === season), [state.teamResults, season])
-  const leistungAb = ratingRule(state.settings).ab
   const seasonTeams = useMemo(() => teamSeasons(seasonResults, leistungAb), [seasonResults, leistungAb])
   const topScorers = useMemo(() => playerTable(seasonResults, leistungAb).slice(0, 5), [seasonResults, leistungAb])
   const year = yearOf(today)!
@@ -175,7 +179,7 @@ export function Dashboard() {
               <div className="faint">Keine Ein- oder Austritte in den letzten Jahren erfasst</div>
             ) : (
               <>
-                <div className="bars">
+                <div className="bars years">
                   {stats.entwicklung.map((e) => (
                     <div
                       className="bar-col"
@@ -183,10 +187,16 @@ export function Dashboard() {
                       data-tip={`${e.jahr}: ${e.zugaenge} ${e.zugaenge === 1 ? 'Zugang' : 'Zugänge'}, ${e.abgaenge} ${e.abgaenge === 1 ? 'Abgang' : 'Abgänge'}`}
                     >
                       <div className="pair">
-                        <div className="bar" style={{ height: `${(e.zugaenge / maxFlow) * 100}%` }} />
-                        <div className="bar out" style={{ height: `${(e.abgaenge / maxFlow) * 100}%` }} />
+                        <div className="pbar">
+                          <span className="bar-value">{e.zugaenge || ''}</span>
+                          <div className="bar" style={{ height: `calc(${e.zugaenge / maxFlow} * (100% - 16px))` }} />
+                        </div>
+                        <div className="pbar">
+                          <span className="bar-value">{e.abgaenge || ''}</span>
+                          <div className="bar out" style={{ height: `calc(${e.abgaenge / maxFlow} * (100% - 16px))` }} />
+                        </div>
                       </div>
-                      <span className="bar-label">{String(e.jahr).slice(2)}</span>
+                      <span className="bar-label">{e.jahr}</span>
                     </div>
                   ))}
                 </div>
@@ -209,7 +219,7 @@ export function Dashboard() {
           <div className="card">
             <h2>Mitgliederbestand zum Jahresende</h2>
             <LineChart
-              labels={stats.bestand.map((b) => String(b.jahr).slice(2))}
+              labels={stats.bestand.map((b) => String(b.jahr))}
               titles={stats.bestand.map((b) => (b.jahr === year ? `Heute (${b.jahr})` : `Ende ${b.jahr}`))}
               series={[{ label: 'Mitglieder', color: 'var(--accent)', values: stats.bestand.map((b) => b.count) }]}
               height={150}
@@ -219,6 +229,7 @@ export function Dashboard() {
             <h2>Zusammensetzung</h2>
             <div className="split">
               <div className="rows">
+                <div className="sub-head">Wohnort</div>
                 {stats.orte.slice(0, 6).map((o) => (
                   <div className="row" key={o.label}>
                     <span className="grow">{o.label}</span>
@@ -233,6 +244,7 @@ export function Dashboard() {
                 )}
               </div>
               <div className="rows">
+                <div className="sub-head">Geschlecht und Status</div>
                 {stats.geschlecht.map((g) => (
                   <div className="row" key={g.label}>
                     <span className="grow">{g.label}</span>
@@ -259,12 +271,17 @@ export function Dashboard() {
                 <h2>
                   Aufstellung {team}. Mannschaft{' '}
                   <span className="muted">
-                    · {aufstellung.quelle === 'ergebnisse' ? `aus Saison ${seasonLabel(aufstellung.saison)}` : rows.length}
+                    ·{' '}
+                    {aufstellung.quelle === 'ergebnisse'
+                      ? `aus Saison ${seasonLabel(aufstellung.saison)}`
+                      : aufstellung.quelle === 'meldung'
+                        ? 'gemeldet'
+                        : rows.length}
                   </span>
                 </h2>
                 <div className="rows">
-                  {rows.slice(0, aufstellung.quelle === 'ergebnisse' ? 8 : rows.length).map((r) => (
-                    <div className="row" key={r.name}>
+                  {rows.slice(0, aufstellung.quelle === 'ergebnisse' ? 8 : rows.length).map((r, i, list) => (
+                    <div className={'row' + (r.rolle === 'ersatz' && list[i - 1]?.rolle !== 'ersatz' ? ' first-ersatz' : '')} key={r.name}>
                       <span className="muted" style={{ width: 18, textAlign: 'right' }}>
                         {r.brett ?? ''}
                       </span>
@@ -277,7 +294,7 @@ export function Dashboard() {
                         </span>
                       )}
                       <span style={{ fontVariantNumeric: 'tabular-nums', minWidth: 70, textAlign: 'right' }}>
-                        {r.member ? dwzText(r.member) : ''}
+                        {r.member ? dwzText(r.member) : (r.dwz ?? '')}
                       </span>
                     </div>
                   ))}
@@ -286,7 +303,7 @@ export function Dashboard() {
             ))}
             {seasonTeams.length > 0 && (
               <div className="card">
-                <h2>Saison {seasonLabel(season)}</h2>
+                <h2>Ergebnisse Saison {seasonLabel(season)}</h2>
                 <div className="rows">
                   {seasonTeams.map((t) => (
                     <div className="row" key={t.mannschaft}>

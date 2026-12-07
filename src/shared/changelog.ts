@@ -12,6 +12,20 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.11.0',
+    datum: '2026-12-07',
+    titel: 'Meldung vom Verband, Saisonrangliste, Alle Mannschaften und Mannschaftsbericht',
+    aenderungen: [
+      'Aufstellung laut Mannschaftsmeldung beim Verband: in der Übersicht, unter Mannschaftskämpfe und im Planer; Aushilfen nur bei den Mannschaftskämpfen',
+      'Mannschaftskämpfe: je Mannschaft Ø Gegner und Leistung für Saison und alle Spielzeiten, daneben die Saisonrangliste aller Spieler nach Leistung',
+      'Spielpläne: Reiter „Alle Mannschaften“ mit allen nächsten Spielen und rotem Punkt, wenn mehrere Mannschaften am selben Tag zu Hause spielen',
+      'Listen & Druck: Mannschaftsbericht mit letztem Spielbericht, Runde, Tabelle und nächsten Spielen',
+      'Statistiken: jede Ansicht mit ihren Filtern als PDF',
+      'Übersicht: Werte über den Säulen, volle Jahreszahlen, Jahre ohne Bewegung, Startjahr der Mitgliederzahlen einstellbar',
+      'E-Mail-Verteiler: je Funktion einstellbar, ob sie zum Vorstand zählt, und eine Gruppe je Funktion'
+    ]
+  },
+  {
     version: '1.10.2',
     datum: '2026-12-06',
     titel: 'Einstellungen: Updates und Speicherort zuerst',
