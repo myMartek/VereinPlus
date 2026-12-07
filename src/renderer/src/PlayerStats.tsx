@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { displayName } from '../../shared/fields'
-import { partien, playerKey, playerStats, ratingRule, seasonLabel, type Tally } from '../../shared/teamstats'
+import { currentLineup, partien, playerKey, playerStats, ratingRule, seasonLabel, type Tally } from '../../shared/teamstats'
 import { LineChart } from './charts'
 import { Leistung, Modal, StatusBadge, dwzText, fmt, useApp } from './ui'
 
@@ -44,6 +44,15 @@ export function PlayerStatsDialog({ name, onClose }: { name: string; onClose: ()
   const results = useMemo(() => state.teamResults.filter((r) => playerKey(r.spieler) === key), [state.teamResults, key])
   const rule = ratingRule(state.settings)
   const stats = useMemo(() => playerStats(results, rule.ab), [results, rule.ab])
+  // Platz laut Meldung beim Verband, sonst aus den Ergebnissen der letzten Saison
+  const place = useMemo(() => {
+    const aufstellung = currentLineup(state.members, state.teamResults, state.schedule?.ligen)
+    for (const [team, rows] of aufstellung.teams) {
+      const row = rows.find((r) => playerKey(r.name) === key && r.rolle !== 'aushilfe')
+      if (row) return { team, brett: row.brett, meldung: aufstellung.quelle === 'meldung', ersatz: row.rolle === 'ersatz' }
+    }
+    return null
+  }, [state.members, state.teamResults, state.schedule, key])
   const member = state.members.find((m) => playerKey(displayName(m)) === key)
   const g = stats.gesamt
   const years = stats.jahre.filter((j) => j.jahr !== null)
@@ -72,9 +81,11 @@ export function PlayerStatsDialog({ name, onClose }: { name: string; onClose: ()
           <StatusBadge status={member.status} />
           {member.dwz !== null && <span>DWZ {dwzText(member)}</span>}
           {member.elo !== null && <span>Elo {member.elo}</span>}
-          {member.mannschaft && (
+          {place && (
             <span>
-              {member.mannschaft}. Mannschaft{member.brett ? `, Brett ${member.brett}` : ''}
+              {place.team}. Mannschaft
+              {place.brett ? `, ${place.meldung ? 'Rang' : 'Brett'} ${place.brett}` : ''}
+              {place.ersatz ? ' (Ersatz)' : ''}
             </span>
           )}
         </div>

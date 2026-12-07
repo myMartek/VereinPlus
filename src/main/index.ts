@@ -8,7 +8,6 @@ import type {
   ClubEvent,
   ExportSheet,
   ImportApply,
-  LineupEntry,
   MatchPlan,
   Member,
   OnlineApply,
@@ -207,14 +206,6 @@ function registerIpc(): void {
     return state()
   })
 
-  handle('setLineup', (entries: LineupEntry[]) => {
-    const changed = applyLineup(store.members, entries)
-    if (changed.length) {
-      store.backup('aufstellung')
-      store.replaceMembers(changed)
-    }
-    return state()
-  })
 
   handle('updateSchedule', async () => {
     const schedule = await fetchSchedule(store)

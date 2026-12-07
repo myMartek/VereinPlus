@@ -110,7 +110,7 @@ describe('Aufstellungsplaner', () => {
     expect(lineupText({ titel: 'A – B', wann: '', aufstellung: afterNo, bretter: 2, offen: 1, notiz: '' })).toContain('1. Zwei (noch offen)\n2. – offen –')
   })
 
-  it('leitet die Aufstellung aus den Ergebnissen ab, wenn keine festgelegt ist', () => {
+  it('leitet die Aufstellung aus den Ergebnissen ab, wenn keine Meldung da ist', () => {
     const free = [
       member({ id: 'a', nachname: 'Alt', vorname: 'Anna', dwz: 1900 }),
       member({ id: 'b', nachname: 'Brett', vorname: 'Bert', dwz: 1800 }),
@@ -152,10 +152,10 @@ describe('Aufstellungsplaner', () => {
     // für die zweite Mannschaft sind die Spieler der ersten gesperrt
     expect(candidates(free, '2', undefined, kader.plaetze).map((c) => c.name)).toEqual(['Zweite, Zoe', 'Ohne, Otto'])
 
-    // eine festgelegte Aufstellung geht vor
+    // eine früher von Hand eingetragene Aufstellung zählt nicht mehr
     const fixed = squad([{ ...free[4], mannschaft: '1', brett: 1 }, ...free.slice(0, 4)], results)
-    expect(fixed.quelle).toBe('festgelegt')
-    expect([...fixed.plaetze.keys()]).toEqual(['e'])
+    expect(fixed.quelle).toBe('ergebnisse')
+    expect(fixed.plaetze.has('e')).toBe(false)
     expect(squad(free, []).quelle).toBe('keine')
   })
 

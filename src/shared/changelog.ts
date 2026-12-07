@@ -12,6 +12,17 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.12.0',
+    datum: '2026-12-07',
+    titel: 'Aufstellung nur noch aus Meldung und Ergebnissen, Mannschaftskämpfe drucken',
+    aenderungen: [
+      'Die Aufstellung lässt sich nicht mehr von Hand festlegen: Sie kommt aus der Meldung beim Verband oder aus den Ergebnissen',
+      'Mannschaftskämpfe: Auswahl „Festgelegt“ und „Als Aufstellung festlegen“ entfallen; beim Mitglied gibt es keine Felder für Mannschaft und Brett mehr',
+      'Eine früher eingetragene Aufstellung zählt nirgends mehr; der Import von Ergebnissen übernimmt keine Aufstellung',
+      'Mannschaftskämpfe: Aufstellung und Einzelergebnisse lassen sich drucken und als PDF speichern, mit allen Zeilen und den gesetzten Filtern'
+    ]
+  },
+  {
     version: '1.11.1',
     datum: '2026-12-07',
     titel: 'Jahreszahlen unter den Zu- und Abgängen',

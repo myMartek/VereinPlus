@@ -116,7 +116,7 @@ export function Members() {
 
   const team = useMemo(() => summarizeTeamResults(state.teamResults), [state.teamResults])
 
-  // Mannschaft: die festgelegte Aufstellung, sonst aus den Ergebnissen der letzten beiden Spielzeiten
+  // Mannschaft: laut Meldung beim Verband, sonst aus den Ergebnissen der letzten beiden Spielzeiten
   const kader = useMemo(
     () => squad(state.members, state.teamResults, state.schedule?.ligen),
     [state.members, state.teamResults, state.schedule]

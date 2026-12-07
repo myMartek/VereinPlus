@@ -608,18 +608,16 @@ export function derivedLineup(
   return new Map([...teams].sort((a, b) => numeric(a[0], b[0])))
 }
 
-/** Meldung beim Verband, sonst die festgelegte Aufstellung, sonst die aus der letzten Saison abgeleitete */
+/** Meldung beim Verband, sonst die aus der letzten Saison abgeleitete Aufstellung */
 export function currentLineup(
   members: Member[],
   results: TeamResult[],
   ligen: { mannschaft: string; meldung?: { rang: number; name: string; dwz: number | null }[] }[] = [],
   min = MIN_GAMES_FOR_RATING
-): { quelle: 'meldung' | 'festgelegt' | 'ergebnisse'; saison: number | null; teams: Map<string, LineupRow[]> } {
+): { quelle: 'meldung' | 'ergebnisse'; saison: number | null; teams: Map<string, LineupRow[]> } {
   const saison = latestSeason(results)
   const reported = reportedLineup(members, results, ligen, saison, false, min)
   if (reported.size > 0) return { quelle: 'meldung', saison, teams: reported }
-  const fixed = lineup(members, results, saison, min)
-  if (fixed.size > 0) return { quelle: 'festgelegt', saison, teams: fixed }
   return { quelle: 'ergebnisse', saison, teams: derivedLineup(members, results, saison, min) }
 }
 

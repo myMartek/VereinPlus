@@ -23,14 +23,14 @@ export interface Place {
 }
 
 export interface Squad {
-  quelle: 'meldung' | 'festgelegt' | 'ergebnisse' | 'keine'
+  quelle: 'meldung' | 'ergebnisse' | 'keine'
   /** Spielzeiten, aus denen die Aufstellung abgeleitet ist */
   saisons: number[]
   plaetze: Map<string, Place>
 }
 
 /**
- * Aufstellung für den Planer: die festgelegte, sonst die aus den Ergebnissen abgeleitete.
+ * Aufstellung für den Planer: die Meldung beim Verband, sonst die aus den Ergebnissen abgeleitete.
  * Abgeleitet zählt die laufende Saison; wer in ihr noch nicht gespielt hat, steht dort, wo er in der Saison davor saß.
  */
 export function squad(members: Member[], results: TeamResult[], ligen: League[] = []): Squad {
@@ -44,10 +44,6 @@ export function squad(members: Member[], results: TeamResult[], ligen: League[] 
     }
   }
   if (plaetze.size > 0) return { quelle: 'meldung', saisons: latest === null ? [] : [latest], plaetze }
-  for (const m of members) {
-    if (m.mannschaft && m.status !== 'abgemeldet') plaetze.set(m.id, { mannschaft: m.mannschaft, brett: m.brett, folge: 0 })
-  }
-  if (plaetze.size > 0) return { quelle: 'festgelegt', saisons: [], plaetze }
   const jahre = [...new Set(results.map((r) => r.jahr).filter((j): j is number => j !== null))].sort((a, b) => b - a).slice(0, 2)
   const saisons: number[] = []
   for (const jahr of jahre) {

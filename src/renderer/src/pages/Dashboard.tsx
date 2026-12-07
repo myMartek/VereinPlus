@@ -290,11 +290,7 @@ export function Dashboard() {
                   Aufstellung {team}. Mannschaft{' '}
                   <span className="muted">
                     ·{' '}
-                    {aufstellung.quelle === 'ergebnisse'
-                      ? `aus Saison ${seasonLabel(aufstellung.saison)}`
-                      : aufstellung.quelle === 'meldung'
-                        ? 'gemeldet'
-                        : rows.length}
+                    {aufstellung.quelle === 'meldung' ? 'gemeldet' : `aus Saison ${seasonLabel(aufstellung.saison)}`}
                   </span>
                 </h2>
                 <div className="rows">

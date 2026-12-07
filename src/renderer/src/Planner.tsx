@@ -146,8 +146,9 @@ export function PlannerDialog({ league, fixture, onClose }: { league: League; fi
           <div>
             {!hasLineup ? (
               <div className="note warn" style={{ marginBottom: 10 }}>
-                Für die {team}. Mannschaft gibt es weder eine festgelegte Aufstellung noch Ergebnisse. Rufe unter
-                „Mannschaftskämpfe“ die Ergebnisse ab, dann kennt der Planer Stammspieler und Rangfolge.
+                Für die {team}. Mannschaft gibt es weder eine Meldung noch Ergebnisse. Aktualisiere unter
+                „Spielpläne“ oder rufe unter „Mannschaftskämpfe“ die Ergebnisse ab, dann kennt der Planer Stammspieler
+                und Rangfolge.
               </div>
             ) : kader.quelle === 'meldung' ? (
               <div className="faint" style={{ marginBottom: 10, lineHeight: 1.4 }}>

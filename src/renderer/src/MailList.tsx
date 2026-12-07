@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { displayName, normalize, splitFunktionen } from '../../shared/fields'
+import { currentLineup } from '../../shared/teamstats'
 import type { Member } from '../../shared/types'
 import { Modal, Segmented, useApp } from './ui'
 
@@ -13,9 +14,9 @@ export function MailListDialog({ current, onClose }: { current: Member[]; onClos
 
   const groups = useMemo(() => {
     const members = state.members.filter(isMember)
-    const teams = [...new Set(members.map((m) => m.mannschaft).filter(Boolean))].sort((a, b) =>
-      a.localeCompare(b, 'de', { numeric: true })
-    )
+    // Mannschaften laut Meldung beim Verband, sonst aus den Ergebnissen der letzten Saison
+    const aufstellung = currentLineup(state.members, state.teamResults, state.schedule?.ligen)
+    const quelle = aufstellung.quelle === 'meldung' ? 'laut Meldung' : 'aus den Ergebnissen'
     // Welche Funktionen nicht zum Vorstandsverteiler zählen, steht in den Einstellungen
     const outside = new Set((state.settings.nichtImVorstand ?? []).map(normalize))
     const used = new Map<string, string>()
@@ -40,9 +41,13 @@ export function MailListDialog({ current, onClose }: { current: Member[]; onClos
         label: name,
         list: members.filter((m) => splitFunktionen(m.funktion).some((f) => normalize(f) === k))
       })),
-      ...teams.map((t) => ({ key: `team:${t}`, label: `${t}. Mannschaft (festgelegte Aufstellung)`, list: members.filter((m) => m.mannschaft === t) }))
+      ...[...aufstellung.teams].map(([t, rows]) => ({
+        key: `team:${t}`,
+        label: `${t}. Mannschaft (${quelle})`,
+        list: rows.map((r) => r.member).filter((m): m is Member => m !== null && isMember(m))
+      }))
     ]
-  }, [state.members, state.settings.funktionen, state.settings.nichtImVorstand, current])
+  }, [state.members, state.teamResults, state.schedule, state.settings.funktionen, state.settings.nichtImVorstand, current])
 
   const list = groups.find((g) => g.key === group)?.list ?? []
   const addresses = [...new Set(list.map((m) => m.email.trim()).filter(Boolean).map((e) => e.toLowerCase()))]

@@ -6,8 +6,6 @@ import {
   suspectRating,
   derivedLineup,
   latestSeason,
-  lineup,
-  lineupEntries,
   matchGroups,
   normalizeTeam,
   playerKey,
@@ -157,12 +155,9 @@ function ResultDialog({ result, onClose }: { result: TeamResult; onClose: () => 
 }
 
 function ImportDialog({ info, onClose }: { info: ResultsFileInfo; onClose: () => void }) {
-  const { state, setState, toast } = useApp()
+  const { setState, toast } = useApp()
   const [mode, setMode] = useState<'ergaenzen' | 'ersetzen'>('ergaenzen')
   const [years, setYears] = useState(() => new Set(info.years.filter((y) => y.neu > 0).map((y) => y.jahr)))
-  const known = new Set(state.members.map((m) => normalize(m.nachname) + '|' + normalize(m.vorname)))
-  const lineupKnown = info.lineup.filter((e) => known.has(normalize(e.nachname) + '|' + normalize(e.vorname))).length
-  const [withLineup, setWithLineup] = useState(lineupKnown > 0)
   const [busy, setBusy] = useState(false)
 
   const count = info.years
@@ -178,10 +173,9 @@ function ImportDialog({ info, onClose }: { info: ResultsFileInfo; onClose: () =>
   const apply = async () => {
     setBusy(true)
     try {
-      setState(await window.api.applyResults({ fileId: info.fileId, mode, years: [...years], lineup: withLineup }))
-      toast(
-        `${count.toLocaleString('de-DE')} Einzelergebnisse übernommen${withLineup ? ', Aufstellung aktualisiert' : ''}.`
-      )
+      // Die Aufstellung kommt aus der Meldung beim Verband oder aus den Ergebnissen, nie aus der Datei
+      setState(await window.api.applyResults({ fileId: info.fileId, mode, years: [...years], lineup: false }))
+      toast(`${count.toLocaleString('de-DE')} Einzelergebnisse übernommen.`)
       onClose()
     } catch (e) {
       toast(`Der Import ist fehlgeschlagen: ${e instanceof Error ? e.message : e}`, 'error')
@@ -202,7 +196,7 @@ function ImportDialog({ info, onClose }: { info: ResultsFileInfo; onClose: () =>
           <button className="btn" onClick={onClose}>
             Abbrechen
           </button>
-          <button className="btn primary" disabled={busy || (count === 0 && !withLineup)} onClick={apply}>
+          <button className="btn primary" disabled={busy || count === 0} onClick={apply}>
             Importieren
           </button>
         </>
@@ -264,22 +258,11 @@ function ImportDialog({ info, onClose }: { info: ResultsFileInfo; onClose: () =>
           </div>
         </>
       )}
-      {info.lineup.length > 0 && (
-        <label className="check" style={{ marginTop: 14 }}>
-          <input
-            type="checkbox"
-            checked={withLineup}
-            disabled={lineupKnown === 0}
-            onChange={(e) => setWithLineup(e.target.checked)}
-          />
-          Aktuelle Aufstellung übernehmen ({info.lineup.length} Spieler, davon {lineupKnown} als Mitglied gefunden)
-        </label>
-      )}
     </Modal>
   )
 }
 
-type Source = 'meldung' | 'festgelegt' | 'ergebnisse'
+type Source = 'meldung' | 'ergebnisse'
 
 const SECTION: Record<string, string> = { ersatz: 'Ersatz laut Meldung', aushilfe: 'Ausgeholfen' }
 
@@ -451,7 +434,7 @@ function SeasonRanking({ results, members, saison, min }: { results: TeamResult[
           ))}
         </tbody>
       </table>
-      <div style={{ padding: '10px 14px' }}>
+      <div className="no-print" style={{ padding: '10px 14px' }}>
         <button className="link" onClick={() => navigate('statistik')}>
           Volle Rangliste unter Statistiken
         </button>
@@ -461,18 +444,20 @@ function SeasonRanking({ results, members, saison, min }: { results: TeamResult[
 }
 
 export function Teams() {
-  const { state, setState, today, navigate, openPlayer, toast } = useApp()
-  const hasLineup = state.members.some((m) => m.mannschaft && m.status !== 'abgemeldet')
+  const { state, today, navigate, openPlayer, toast } = useApp()
   const ligen = state.schedule?.ligen ?? []
   const hasMeldung = ligen.some((l) => (l.meldung?.length ?? 0) > 0)
   const rule = ratingRule(state.settings)
   const [view, setView] = useState<View>('aufstellung')
-  const [sourceChoice, setSource] = useState<Source>(hasMeldung ? 'meldung' : hasLineup ? 'festgelegt' : 'ergebnisse')
-  const source: Source = sourceChoice === 'meldung' && !hasMeldung ? (hasLineup ? 'festgelegt' : 'ergebnisse') : sourceChoice
+  const [sourceChoice, setSource] = useState<Source>(hasMeldung ? 'meldung' : 'ergebnisse')
+  const source: Source = sourceChoice === 'meldung' && !hasMeldung ? 'ergebnisse' : sourceChoice
   const [lineupYear, setLineupYear] = useState('')
   const [query, setQuery] = useState('')
   const [year, setYear] = useState('')
-  const [limit, setLimit] = useState(PAGE_SIZE)
+  const [pageLimit, setLimit] = useState(PAGE_SIZE)
+  // Beim Drucken und beim PDF stehen alle Zeilen da, nicht nur die erste Seite
+  const [printing, setPrinting] = useState(false)
+  const limit = printing ? Infinity : pageLimit
   const [editing, setEditing] = useState<TeamResult | null>(null)
   const [suspectOnly, setSuspectOnly] = useState(false)
   const [importing, setImporting] = useState<ResultsFileInfo | null>(null)
@@ -532,19 +517,49 @@ export function Teams() {
     () =>
       source === 'meldung'
         ? reportedLineup(state.members, state.teamResults, ligen, latest, true, rule.ab)
-        : source === 'festgelegt'
-          ? lineup(state.members, state.teamResults, latest, rule.ab)
-          : derivedLineup(state.members, state.teamResults, lineupSeason, rule.ab),
+        : derivedLineup(state.members, state.teamResults, lineupSeason, rule.ab),
     [source, state.members, state.teamResults, ligen, latest, lineupSeason, rule.ab]
   )
   const teamSeason = source === 'ergebnisse' ? lineupSeason : latest
   const unknownPlayers = [...teams.values()].flat().filter((r) => !r.member).length
 
-  const fixLineup = async () => {
-    const entries = lineupEntries(teams)
-    setState(await window.api.setLineup(entries))
-    setSource('festgelegt')
-    toast(`Aufstellung mit ${entries.length} Spielern festgelegt.`)
+  const stand = new Date().toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })
+  const verein = state.settings.vereinsname
+  const printTitle =
+    view === 'aufstellung'
+      ? `Aufstellung ${source === 'meldung' ? 'laut Meldung' : 'aus den Ergebnissen'} · Saison ${seasonLabel(teamSeason)}`
+      : 'Einzelergebnisse'
+  const printFilters =
+    view === 'ergebnisse'
+      ? ([
+          year ? `Saison ${seasonLabel(Number(year))}` : 'alle Spielzeiten',
+          query.trim() && `Suche „${query.trim()}“`,
+          onlySuspect && 'nur unplausible Gegner-DWZ'
+        ].filter(Boolean) as string[])
+      : []
+  // Aufstellung mit elf Spalten quer, Einzelergebnisse hoch
+  const printLandscape = view === 'aufstellung'
+  const preparePrint = async () => {
+    setPrinting(true)
+    await new Promise((resolve) => setTimeout(resolve, 150))
+  }
+  const exportPdf = async () => {
+    await preparePrint()
+    try {
+      const name = `Mannschaftskämpfe ${view === 'aufstellung' ? 'Aufstellung' : 'Einzelergebnisse'}${verein ? ` - ${verein}` : ''}.pdf`
+      const footer = [verein, 'Mannschaftskämpfe', printTitle, ...printFilters, `Stand ${stand}`].filter(Boolean).join(' · ')
+      if (await window.api.exportPdf(name, printLandscape, footer)) toast('PDF gespeichert.')
+    } finally {
+      setPrinting(false)
+    }
+  }
+  const print = async () => {
+    await preparePrint()
+    // Der Druckdialog liest die Seite, solange er offen ist; danach wieder seitenweise
+    const done = () => setPrinting(false)
+    window.addEventListener('afterprint', done, { once: true })
+    setTimeout(done, 120000)
+    await window.api.print(printLandscape)
   }
 
   const startImport = async () => {
@@ -592,19 +607,28 @@ export function Teams() {
           <Icon name="import" size={14} />
           Importieren…
         </button>
+        {!empty && (
+          <>
+            <button className="btn" onClick={exportPdf} disabled={printing} title="Die gezeigte Ansicht als PDF speichern">
+              PDF…
+            </button>
+            <button className="btn" onClick={print} disabled={printing} title="Die gezeigte Ansicht drucken">
+              Drucken…
+            </button>
+          </>
+        )}
         <button className="btn primary" onClick={() => setEditing(emptyResult(latest ?? currentYear))}>
           <Icon name="plus" size={14} />
           Ergebnis
         </button>
       </Toolbar>
-      {view === 'aufstellung' && (hasLineup || hasMeldung || !empty) && (
+      {view === 'aufstellung' && (hasMeldung || !empty) && (
         <div className="subbar">
           <Segmented
             value={source}
             onChange={setSource}
             options={[
               ...(hasMeldung ? [{ value: 'meldung' as const, label: 'Meldung beim Verband' }] : []),
-              { value: 'festgelegt', label: 'Festgelegt' },
               { value: 'ergebnisse', label: 'Aus Ergebnissen' }
             ]}
           />
@@ -623,10 +647,6 @@ export function Teams() {
                   </option>
                 ))}
               </select>
-              <div style={{ flex: 1 }} />
-              <button className="btn" disabled={teams.size === 0} onClick={fixLineup}>
-                Als Aufstellung festlegen
-              </button>
             </>
           )}
         </div>
@@ -660,24 +680,22 @@ export function Teams() {
         </div>
       )}
       <div className={'content' + (view === 'aufstellung' ? '' : ' flush')}>
+        <div className="print-only stat-print-head">
+          {state.logo && <img src={state.logo} alt="" />}
+          <div>
+            <h1>Mannschaftskämpfe · {printTitle}</h1>
+            <div>{[verein, ...printFilters, `Stand ${stand}`].filter(Boolean).join(' · ')}</div>
+          </div>
+        </div>
         {view === 'aufstellung' ? (
           teams.size === 0 ? (
             <div className="empty">
               <h2>Noch keine Aufstellung</h2>
-              {source === 'festgelegt' ? (
-                <p>
-                  Es ist keine Aufstellung festgelegt. Leite sie aus den Ergebnissen ab, trage bei den Mitgliedern
-                  Mannschaft und Brett ein oder übernimm sie beim Import der Ergebnis-Datei.
-                </p>
-              ) : (
-                <p>In der Saison {seasonLabel(lineupSeason)} gibt es keine Ergebnisse, aus denen sich eine Aufstellung ableiten ließe.</p>
-              )}
+              <p>
+                In der Saison {seasonLabel(lineupSeason)} gibt es keine Ergebnisse, aus denen sich eine Aufstellung ableiten
+                ließe. Die gemeldete Aufstellung kommt mit „Aktualisieren“ unter Spielpläne.
+              </p>
               <div className="inline">
-                {source === 'festgelegt' && !empty && (
-                  <button className="btn primary" onClick={() => setSource('ergebnisse')}>
-                    Aus Ergebnissen ableiten
-                  </button>
-                )}
                 <button className="btn" onClick={startImport}>
                   Importieren…
                 </button>
@@ -693,8 +711,7 @@ export function Teams() {
                   Abgeleitet aus den Ergebnissen der Saison {seasonLabel(lineupSeason)}: Jeder Spieler steht in der
                   Mannschaft, in der er am häufigsten gespielt hat, an seinem häufigsten Brett. Das ist die gespielte,
                   nicht die gemeldete Reihenfolge – Ersatzspieler erscheinen mit.
-                  {unknownPlayers > 0 &&
-                    ` ${unknownPlayers} Spieler sind keinem Mitglied zugeordnet und werden beim Festlegen ausgelassen.`}
+                  {unknownPlayers > 0 && ` ${unknownPlayers} Spieler sind keinem Mitglied zugeordnet.`}
                 </div>
               )}
               {source === 'meldung' && (
@@ -739,7 +756,7 @@ export function Teams() {
                   <th className="num" style={{ width: 130 }}>
                     DWZ Gegner
                   </th>
-                  <th style={{ width: 110 }} />
+                  <th className="no-print" style={{ width: 110 }} />
                 </tr>
               </thead>
               {shownGroups.map((g) => {
@@ -787,7 +804,7 @@ export function Teams() {
                         >
                           {r.gegnerDwz ?? ''}
                         </td>
-                        <td style={{ textAlign: 'right' }}>
+                        <td className="no-print" style={{ textAlign: 'right' }}>
                           <button
                             className="link"
                             onClick={(e) => {
@@ -807,7 +824,7 @@ export function Teams() {
             {results.length === 0 && <div className="faint" style={{ padding: 24, textAlign: 'center' }}>Keine Ergebnisse gefunden</div>}
             {shownGroups.length < groups.length && (
               <div style={{ padding: 16, textAlign: 'center' }}>
-                <button className="btn" onClick={() => setLimit(limit + PAGE_SIZE * 3)}>
+                <button className="btn" onClick={() => setLimit(pageLimit + PAGE_SIZE * 3)}>
                   Mehr anzeigen
                 </button>
               </div>

@@ -147,7 +147,8 @@ describe('Aufstellung aus Ergebnissen', () => {
     expect(teams.get('1')![1].saison.spiele).toBe(4)
     expect(lineupEntries(teams)).toEqual([{ nachname: 'Muster', vorname: 'Max', mannschaft: '1', brett: 2 }])
     expect(currentLineup(members, results).quelle).toBe('ergebnisse')
-    expect(currentLineup([{ ...members[0], mannschaft: '3', brett: 5 }], results).quelle).toBe('festgelegt')
+    // eine früher von Hand eingetragene Aufstellung zählt nicht mehr
+    expect(currentLineup([{ ...members[0], mannschaft: '3', brett: 5 }], results).quelle).toBe('ergebnisse')
   })
 })
 

@@ -2734,3 +2734,32 @@ tr.off td {
 .teams-rank td {
   white-space: nowrap;
 }
+
+/* Mannschaftskämpfe gedruckt: alles untereinander, nichts abgeschnitten */
+@media print {
+  .teams-layout,
+  .teams-left {
+    display: block;
+  }
+
+  .teams-left .card,
+  .teams-rank {
+    margin-bottom: 12px;
+  }
+
+  .scroll-x {
+    overflow: visible;
+  }
+
+  .table tr.clickable {
+    cursor: default;
+  }
+
+  .content .note {
+    display: none;
+  }
+
+  .table.matches tbody {
+    break-inside: avoid;
+  }
+}

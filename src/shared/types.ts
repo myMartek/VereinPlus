@@ -502,7 +502,6 @@ export interface Api {
   applyImport(data: ImportApply): Promise<AppState>
   openResultsFile(): Promise<ResultsFileInfo | null>
   applyResults(data: ResultsApply): Promise<AppState>
-  setLineup(entries: LineupEntry[]): Promise<AppState>
   fetchOnlineResults(jahr: number): Promise<OnlineResults>
   applyOnlineResults(data: OnlineApply): Promise<AppState>
   onOnlineProgress(cb: (done: number, total: number) => void): () => void

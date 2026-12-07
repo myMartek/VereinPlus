@@ -18,7 +18,6 @@ const channels = [
   'applyImport',
   'openResultsFile',
   'applyResults',
-  'setLineup',
   'updateSchedule',
   'updateLeagueGames',
   'saveEvent',

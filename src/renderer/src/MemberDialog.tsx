@@ -233,17 +233,7 @@ export function MemberDialog({ member, hint, onClose }: { member: Member; hint?:
         {text('fideId', 'FIDE-ID')}
         {text('spielgenehmigung', 'Spielgenehmigung')}
         {text('spielgenehmigungVon', 'Spielgenehmigung von', '', 'date')}
-        {text('mannschaft', 'Aufstellung: Mannschaft', 'w3')}
-        <label className="field w3">
-          <span>Aufstellung: Brett</span>
-          <input
-            className="input"
-            type="number"
-            min={1}
-            value={m.brett ?? ''}
-            onChange={(e) => set('brett', e.target.value === '' ? null : Number(e.target.value))}
-          />
-        </label>
+
         <div className="field w6">
           <div className="readonly-box selectable">
             <span>
