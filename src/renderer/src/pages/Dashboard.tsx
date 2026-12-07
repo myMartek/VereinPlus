@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { formatDate, fullYears, yearOf } from '../../../shared/dates'
 import { computeStats, type Jubilee } from '../../../shared/stats'
 import { ratingRule, currentLineup, latestSeason, playerTable, seasonLabel, teamSeasons } from '../../../shared/teamstats'
@@ -86,6 +86,16 @@ export function Dashboard() {
   const year = yearOf(today)!
   const month = MONTHS[Number(today.slice(5, 7)) - 1]
 
+  // Jahreszahlen unter den Säulen: jede, solange sie in ihre Spalte passt, sonst jede zweite oder dritte
+  const flowRef = useRef<HTMLDivElement>(null)
+  const [flowWidth, setFlowWidth] = useState(0)
+  useEffect(() => {
+    const el = flowRef.current
+    if (!el) return
+    const observer = new ResizeObserver(([entry]) => setFlowWidth(entry.contentRect.width))
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [stats.entwicklung.length])
   if (state.members.length === 0) {
     return (
       <>
@@ -113,6 +123,9 @@ export function Dashboard() {
 
   const maxAge = Math.max(1, ...stats.altersstruktur.map((a) => a.count))
   const maxFlow = Math.max(1, ...stats.entwicklung.flatMap((e) => [e.zugaenge, e.abgaenge]))
+  const flowCount = stats.entwicklung.length
+  const flowColumn = flowCount ? (flowWidth - 8 * (flowCount - 1)) / flowCount : 0
+  const labelStep = flowWidth === 0 || flowColumn >= 28 ? 1 : flowColumn >= 12 ? 2 : 3
   const clubAge = state.settings.gruendung ? fullYears(state.settings.gruendung, today) : null
 
   return (
@@ -179,8 +192,8 @@ export function Dashboard() {
               <div className="faint">Keine Ein- oder Austritte in den letzten Jahren erfasst</div>
             ) : (
               <>
-                <div className="bars years">
-                  {stats.entwicklung.map((e) => (
+                <div className="bars years" ref={flowRef}>
+                  {stats.entwicklung.map((e, i) => (
                     <div
                       className="bar-col"
                       key={e.jahr}
@@ -196,7 +209,12 @@ export function Dashboard() {
                           <div className="bar out" style={{ height: `calc(${e.abgaenge / maxFlow} * (100% - 16px))` }} />
                         </div>
                       </div>
-                      <span className="bar-label">{e.jahr}</span>
+                      <span
+                        className="bar-label"
+                        style={(flowCount - 1 - i) % labelStep ? { visibility: 'hidden' } : undefined}
+                      >
+                        {e.jahr}
+                      </span>
                     </div>
                   ))}
                 </div>

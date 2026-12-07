@@ -653,17 +653,6 @@ input[type='radio'] {
   line-height: 14px;
 }
 
-.bars.years {
-  container-type: inline-size;
-}
-
-/* Zu wenig Platz für jede Jahreszahl: nur jede zweite, vom aktuellen Jahr aus gezählt */
-@container (max-width: 560px) {
-  .bars.years .bar-col:nth-last-child(even) .bar-label {
-    visibility: hidden;
-  }
-}
-
 .sub-head {
   padding-bottom: 6px;
   color: var(--text-2);

@@ -12,6 +12,12 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.11.1',
+    datum: '2026-12-07',
+    titel: 'Jahreszahlen unter den Zu- und Abgängen',
+    aenderungen: ['Übersicht: Unter den Zu- und Abgängen steht jede Jahreszahl, solange sie Platz hat; erst bei schmalem Fenster nur jede zweite']
+  },
+  {
     version: '1.11.0',
     datum: '2026-12-07',
     titel: 'Meldung vom Verband, Saisonrangliste, Alle Mannschaften und Mannschaftsbericht',
