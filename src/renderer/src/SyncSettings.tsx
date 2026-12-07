@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { FUNCTION_RIGHTS, TAB_RIGHTS, formatRestoreKey, type Profile, type Right, type SyncAdmin } from '../../shared/sync'
+import { FUNCTION_RIGHTS, SYNC_SERVER, TAB_RIGHTS, formatRestoreKey, type Profile, type Right, type SyncAdmin } from '../../shared/sync'
 import { Modal, useApp } from './ui'
-
-const SERVER_KEY = 'syncServer'
 
 /** Fehlertext ohne den technischen Vorspann von Electron */
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']*': (Error: )?/, '')
@@ -73,7 +71,8 @@ function KeyBox({ value, onCopy }: { value: string; onCopy: () => void }) {
 /** Erster Schritt: Verein anlegen, beitreten oder mit einem weiteren Gerät anmelden */
 function Start() {
   const { state, setState, toast } = useApp()
-  const [server, setServer] = useState(() => localStorage.getItem(SERVER_KEY) ?? '')
+  // Vorerst fest: der Sync-Dienst des Vereins
+  const server = SYNC_SERVER
   const [mode, setMode] = useState<'create' | 'join' | 'device' | null>(null)
   const [verein, setVerein] = useState(state.settings.vereinsname)
   const [name, setName] = useState('')
@@ -82,7 +81,6 @@ function Start() {
   const [confirm, setConfirm] = useState<null | (() => void)>(null)
 
   const run = async (fn: () => Promise<void>) => {
-    localStorage.setItem(SERVER_KEY, server.trim())
     setBusy(true)
     try {
       await fn()
@@ -112,19 +110,6 @@ function Start() {
           Mehrere Rechner arbeiten mit denselben Vereinsdaten. Jede Änderung geht sofort an den Sync-Dienst und erscheint
           auf den anderen Geräten. Ohne Netz arbeitet die App wie bisher weiter und gleicht später ab.
         </p>
-        <div className="setting">
-          <div className="setting-label">
-            Server-Adresse
-            <small>Adresse des Sync-Dienstes eures Vereins, beginnt mit https://</small>
-          </div>
-          <input
-            className="input"
-            style={{ width: 340 }}
-            placeholder="https://sync.example.de"
-            value={server}
-            onChange={(e) => setServer(e.target.value)}
-          />
-        </div>
       </div>
 
       <div className="sync-options">
@@ -561,10 +546,6 @@ function Connected() {
           <div>
             <b>{s.name}</b> <span className="muted">· Profil „{s.profil}“</span>
           </div>
-        </div>
-        <div className="setting">
-          <div className="setting-label">Server</div>
-          <div className="muted">{s.server}</div>
         </div>
         <div className="inline" style={{ marginTop: 12 }}>
           <button className="btn" disabled={busy} onClick={() => run(async () => setState(await window.api.syncNow()))}>

@@ -5,6 +5,9 @@
  */
 import type { Member } from './types'
 
+/** Sync-Dienst des Vereins; vorerst fest eingestellt */
+export const SYNC_SERVER = 'https://schach.martek.de'
+
 /** Seiten der App; jede braucht ein eigenes Recht, nur die Einstellungen sind immer erreichbar */
 export const TAB_RIGHTS = [
   { id: 'tab.uebersicht', page: 'uebersicht', label: 'Übersicht' },

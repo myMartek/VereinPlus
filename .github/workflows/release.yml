@@ -14,11 +14,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
+          # Der Mac des Entwicklers baut die Mac-Version (eigener Runner); bei GitHub fehlen oft freie Macs
+          - name: mac
+            runner: '["self-hosted", "macOS", "mitgliederverwaltung"]'
             args: --mac dmg --arm64 --x64
-          - os: windows-latest
+            server: true
+          - name: windows
+            runner: '"windows-latest"'
             args: --win msi --x64
-    runs-on: ${{ matrix.os }}
+            server: false
+    runs-on: ${{ fromJSON(matrix.runner) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -34,7 +39,7 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - uses: actions/upload-artifact@v4
         with:
-          name: installer-${{ matrix.os }}
+          name: installer-${{ matrix.name }}
           path: |
             dist/*.dmg
             dist/*.msi
@@ -48,10 +53,10 @@ jobs:
             dist/*.msi
           generate_release_notes: true
       - name: Sync-Dienst bauen
-        if: matrix.os == 'macos-latest'
+        if: matrix.server
         run: npm run build:server
       - name: Sync-Dienst an Release anhängen
-        if: startsWith(github.ref, 'refs/tags/') && matrix.os == 'macos-latest'
+        if: startsWith(github.ref, 'refs/tags/') && matrix.server
         uses: softprops/action-gh-release@v2
         with:
           files: server/dist/sync-server.mjs

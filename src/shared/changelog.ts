@@ -12,6 +12,15 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.0.2',
+    datum: '2026-12-07',
+    titel: 'Sync-Dienst des Vereins fest eingestellt',
+    aenderungen: [
+      'Synchronisierung: Die App verbindet sich fest mit dem Sync-Dienst des Vereins; eine Adresse muss niemand mehr eintragen',
+      'Die Mac-Version entsteht jetzt auf einem eigenen Rechner und hängt nicht mehr an freien Macs bei GitHub'
+    ]
+  },
+  {
     version: '2.0.1',
     datum: '2026-12-07',
     titel: '„Alles lesen“ sieht, was ein Admin sieht',
