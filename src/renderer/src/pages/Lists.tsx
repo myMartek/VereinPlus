@@ -372,12 +372,12 @@ export function Lists() {
     if (await window.api.exportPdf(`${fileName}.pdf`, landscape, footer, doc === 'paket')) toast('PDF gespeichert.')
   }
 
-  const head = (heading: string, extra?: ReactNode) => (
+  const head = (heading: string, extra?: ReactNode, sub?: string) => (
     <div className="sheet-head">
       {state.logo && <img src={state.logo} alt="" />}
       <div className="sheet-title">
         <h1>{heading}</h1>
-        <div>{verein}</div>
+        <div>{sub ?? verein}</div>
       </div>
       <div className="sheet-meta">
         <div>Stand: {stand}</div>
@@ -571,7 +571,7 @@ export function Lists() {
       const own = (name: string) => (name === l.mannschaft ? { fontWeight: 650 } : undefined)
       return (
         <div className="sheet narrow team-report" key={l.mannschaft} style={i > 0 ? { breakBefore: 'page' } : undefined}>
-          {head(`Mannschaftsbericht ${nr}. Mannschaft`, <div>{l.liga} · {l.saison}</div>)}
+          {head(`Mannschaftsbericht ${nr}. Mannschaft`, undefined, [verein, l.liga, l.saison].filter(Boolean).join(' · '))}
           <h3 className="report-h">
             Letzter Spielbericht
             {r.last && (

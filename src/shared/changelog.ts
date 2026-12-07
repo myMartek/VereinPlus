@@ -12,6 +12,15 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.12.1',
+    datum: '2026-12-07',
+    titel: 'PDFs immer auf Weiß, Berichtstitel in einer Zeile',
+    aenderungen: [
+      'PDF und Druck haben unter Windows und im dunklen Modus einen weißen Hintergrund',
+      'Mannschaftsbericht: Titel in einer Zeile; Liga und Saison stehen darunter beim Verein'
+    ]
+  },
+  {
     version: '1.12.0',
     datum: '2026-12-07',
     titel: 'Aufstellung nur noch aus Meldung und Ergebnissen, Mannschaftskämpfe drucken',

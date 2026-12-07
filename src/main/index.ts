@@ -66,6 +66,16 @@ function pushState(): void {
   win?.webContents.send('state-changed', state())
 }
 
+/** Fensterfarbe für die Dauer eines Drucks auf Weiß; gibt zurück, was sie wiederherstellt. Am Mac nicht nötig. */
+function whiteBackground(): () => void {
+  if (isMac || !win) return () => {}
+  const before = win.getBackgroundColor()
+  win.setBackgroundColor('#ffffff')
+  return () => {
+    if (win && !win.isDestroyed()) win.setBackgroundColor(before)
+  }
+}
+
 function overlayColors(): { color: string; symbolColor: string; height: number } {
   const dark = nativeTheme.shouldUseDarkColors
   return { color: dark ? '#202020' : '#f3f3f3', symbolColor: dark ? '#ffffff' : '#1a1a1a', height: 44 }
@@ -345,7 +355,10 @@ function registerIpc(): void {
           filters: [{ name: 'PDF', extensions: ['pdf'] }]
         })
     if (result.canceled || !result.filePath) return false
-    const pdf = await win!.webContents.printToPDF(
+    // Unter Windows scheint sonst die graue Fensterfarbe als Seitenhintergrund durch
+    const restore = whiteBackground()
+    const pdf = await win!.webContents
+      .printToPDF(
       randlos
         ? // Die Seiten legen Format und Ränder selbst über @page fest
           { pageSize: 'A4', printBackground: true, preferCSSPageSize: true, margins: { top: 0, bottom: 0, left: 0, right: 0 } }
@@ -360,17 +373,22 @@ function registerIpc(): void {
             )}</span><span>Seite <span class="pageNumber"></span> von <span class="totalPages"></span></span></div>`,
             margins: { top: 0.4, bottom: 0.55, left: 0.4, right: 0.4 }
           }
-    )
+      )
+      .finally(restore)
     fs.writeFileSync(result.filePath, pdf)
     if (!testDir) void shell.openPath(result.filePath)
     return true
   })
   handle('print', (landscape: boolean, randlos?: boolean) => {
-    win?.webContents.print({
-      landscape,
-      printBackground: true,
-      ...(randlos ? { margins: { marginType: 'none' as const } } : {})
-    })
+    const restore = whiteBackground()
+    win?.webContents.print(
+      {
+        landscape,
+        printBackground: true,
+        ...(randlos ? { margins: { marginType: 'none' as const } } : {})
+      },
+      restore
+    )
   })
   handle('openMail', (addresses: string[]) => {
     const valid = (Array.isArray(addresses) ? addresses : []).filter(
