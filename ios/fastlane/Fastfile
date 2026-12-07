@@ -217,8 +217,10 @@ def distribute_build
   begin
     upload_to_testflight(options)
   rescue StandardError => e
-    # Apples Tageslimit für Prüfungen externer Builds: der Build ist oben, die Verteilung folgt von Hand
-    raise unless e.message.include?("Submission limit has been reached") || e.message.downcase.include?("rate limit exceeded")
+    # Tageslimit oder ein anderer Build derselben Version noch in der Beta-Prüfung:
+    # der Build ist oben (intern sofort da), extern folgt später mit der Lane distribute
+    tolerated = ["Submission limit has been reached", "rate limit exceeded", "Another build is in review", "already in beta review"]
+    raise unless tolerated.any? { |t| e.message.downcase.include?(t.downcase) }
 
     UI.important("Externe Verteilung nicht abgeschlossen: #{e.message.strip}")
   end
