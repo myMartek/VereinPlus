@@ -2910,3 +2910,15 @@ tr.off td {
   color: var(--text);
   font-size: var(--fs);
 }
+
+.error-detail {
+  max-width: 600px;
+  margin: 0 auto 14px;
+  padding: 8px 12px;
+  border-radius: var(--radius-s);
+  background: var(--bg-soft);
+  white-space: pre-wrap;
+  text-align: left;
+  font-size: calc(var(--fs) - 1px);
+  user-select: text;
+}

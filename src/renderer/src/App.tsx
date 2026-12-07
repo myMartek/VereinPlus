@@ -17,6 +17,7 @@ import { SchedulePage } from './pages/Schedule'
 import { SettingsPage } from './pages/SettingsPage'
 import { Statistics } from './pages/Statistics'
 import { Teams } from './pages/Teams'
+import { PageBoundary } from './ErrorBoundary'
 import { Ctx, Icon, pageAllowed, type Page } from './ui'
 
 interface Toast {
@@ -217,6 +218,7 @@ export function App() {
           </div>
         </aside>
         <main className="main">
+          <PageBoundary key={page} onHome={() => setPage(nav[0]?.page ?? 'einstellungen')}>
           {page === 'uebersicht' && <Dashboard />}
           {page === 'mitglieder' && <Members />}
           {page === 'dwz' && <DwzPage />}
@@ -228,6 +230,7 @@ export function App() {
           {page === 'listen' && <Lists />}
           {page === 'import' && <ImportPage />}
           {page === 'einstellungen' && <SettingsPage />}
+          </PageBoundary>
         </main>
       </div>
       {searching && <SearchPalette pages={nav} onClose={() => setSearching(false)} />}

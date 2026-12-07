@@ -19,7 +19,8 @@ import {
   type SyncInfo,
   type SyncOp
 } from '../shared/sync'
-import { DEFAULT_SETTINGS, type ClubEvent, type MatchPlan, type Member, type Settings, type TeamResult } from '../shared/types'
+import { DEFAULT_SETTINGS, emptyMember, type ClubEvent, type MatchPlan, type Member, type Settings, type TeamResult } from '../shared/types'
+import { writeFileSafe } from './safeWrite'
 import type { Store } from './store'
 
 interface SyncConfig {
@@ -53,6 +54,17 @@ interface MeResponse {
 type Shadow = Partial<Record<Collection, Record<string, string>>>
 
 const hash = (data: unknown) => createHash('sha1').update(JSON.stringify(data)).digest('hex')
+
+/**
+ * Ergänzt fehlende Felder, wie sie beim Laden der Dateien ergänzt würden. Wer nicht alle Mitgliederdaten sieht,
+ * bekommt vom Dienst nur einen Teil der Felder; die Oberfläche erwartet aber jedes Feld.
+ */
+export function complete(col: string, data: unknown): unknown {
+  if (data === null || typeof data !== 'object') return data
+  if (col === 'members') return { ...emptyMember(), ...(data as Partial<Member>) }
+  if (col === 'teamResults') return { datum: '', ...(data as Partial<TeamResult>) }
+  return data
+}
 const key = (op: { col: string; id: string }) => `${op.col}|${op.id}`
 
 /** Nur https; http allein für den eigenen Rechner, etwa beim Testen */
@@ -108,9 +120,7 @@ export class SyncClient {
   }
 
   private write(name: string, data: unknown) {
-    const file = this.file(name)
-    fs.writeFileSync(`${file}.tmp`, JSON.stringify(data), { mode: 0o600 })
-    fs.renameSync(`${file}.tmp`, file)
+    writeFileSafe(this.file(name), JSON.stringify(data), 0o600)
   }
 
   private saveConfig() {
@@ -328,6 +338,7 @@ export class SyncClient {
         if (res.rejected.length) {
           const byCol = new Map<Collection, { id: string; data: unknown }[]>()
           for (const r of res.rejected) {
+            r.data = complete(r.col, r.data)
             byCol.set(r.col, [...(byCol.get(r.col) ?? []), { id: r.id, data: r.data }])
             const known = (this.shadow[r.col] ??= {})
             if (r.data === null) delete known[r.id]
@@ -373,6 +384,7 @@ export class SyncClient {
     const waiting = new Set(c.pending.map(key))
     const byCol = new Map<Collection, { id: string; data: unknown }[]>()
     for (const ch of res.changes) {
+      ch.data = complete(ch.col, ch.data)
       if (!COLLECTIONS.includes(ch.col) || waiting.has(key(ch))) continue
       byCol.set(ch.col, [...(byCol.get(ch.col) ?? []), { id: ch.id, data: ch.data }])
       const known = (this.shadow[ch.col] ??= {})
@@ -382,6 +394,8 @@ export class SyncClient {
     for (const [col, list] of byCol) this.apply(col, list)
     c.lastSeq = res.seq
     this.lastSync = new Date().toISOString()
+    // Ein früherer Fehler beim Speichern ist erledigt, sobald ein Abgleich durchläuft; Ablehnungen bleiben stehen
+    if (!this.error.includes('abgelehnt')) this.error = ''
     this.saveConfig()
     this.saveShadow()
     this.online()

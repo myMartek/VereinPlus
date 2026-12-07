@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { normalizeTeam } from '../shared/teamstats'
+import { writeFileSafe } from './safeWrite'
 import {
   DEFAULT_SETTINGS,
   emptyMember,
@@ -52,10 +53,7 @@ function readJson<T>(file: string, fallback: T): T {
 
 /** Schreibt erst in eine temporäre Datei und benennt dann um, damit nie eine halbe Datei entsteht. */
 function writeJson(file: string, data: unknown): void {
-  fs.mkdirSync(path.dirname(file), { recursive: true })
-  const tmp = `${file}.tmp`
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8')
-  fs.renameSync(tmp, file)
+  writeFileSafe(file, JSON.stringify(data, null, 2))
 }
 
 export class Store {

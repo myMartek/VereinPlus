@@ -12,6 +12,17 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.0.3',
+    datum: '2026-12-07',
+    titel: 'Speichern im OneDrive-Ordner, Mitgliederliste mit eingeschränkten Rechten',
+    aenderungen: [
+      'Hält OneDrive oder ein Virenscanner eine Datei kurz fest, versucht die App das Speichern erneut statt mit „EPERM“ abzubrechen',
+      'Die Fehlermeldung in der Synchronisierung verschwindet, sobald der nächste Abgleich durchläuft',
+      'Mit eingeschränkten Rechten blieb die Mitgliederliste nach dem Abgleich leer; jetzt ergänzt die App fehlende Felder gleich beim Empfang',
+      'Stürzt eine Seite trotzdem einmal ab, zeigt die App eine Meldung statt einer leeren Fläche; die anderen Seiten bleiben erreichbar'
+    ]
+  },
+  {
     version: '2.0.2',
     datum: '2026-12-07',
     titel: 'Sync-Dienst des Vereins fest eingestellt',
