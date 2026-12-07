@@ -51,9 +51,18 @@ const channels = [
   'syncDismissNotice',
   'syncAdmin',
   'syncAdminUser',
+  'syncAdminFunctions',
   'syncAdminRemoveUser',
   'syncAdminProfile',
   'syncAdminDeleteProfile',
+  'getBackup',
+  'saveBackup',
+  'backupNow',
+  'backupIfDue',
+  'pickBackupDir',
+  'revealBackupDir',
+  'previewBackup',
+  'restoreBackup',
   'openMail',
   'openExternal'
 ] as const

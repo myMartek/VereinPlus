@@ -8,17 +8,27 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
+  ACCESS_ENDED,
   COLLECTIONS,
+  EMPTY_RULES,
   LOCAL_SETTINGS,
+  memberChangeGain,
+  type AccessRules,
+  type AccessSource,
   type Collection,
+  type PairApproveResult,
   type PairPending,
+  type PairTarget,
   type Profile,
   type Right,
   type SyncAdmin,
   type SyncChange,
+  type SyncFunctionsPatch,
   type SyncInfo,
-  type SyncOp
+  type SyncOp,
+  type SyncUserPatch
 } from '../shared/sync'
+import { displayName } from '../shared/fields'
 import { DEFAULT_SETTINGS, emptyMember, type ClubEvent, type MatchPlan, type Member, type Settings, type TeamResult } from '../shared/types'
 import { writeFileSafe } from './safeWrite'
 import type { Store } from './store'
@@ -31,6 +41,9 @@ interface SyncConfig {
   name: string
   profil: string
   rechte: Right[]
+  /** ab 2.2; ältere Ablagen ohne */
+  quelle?: AccessSource
+  regeln?: AccessRules
   memberId?: string
   rev: number
   token: string
@@ -47,6 +60,9 @@ interface MeResponse {
   name: string
   profil: string
   rechte: Right[]
+  /** Dienst ab 2.2 */
+  quelle?: AccessSource
+  regeln?: AccessRules
   memberId?: string
   rev: number
   restoreKey: string
@@ -153,7 +169,9 @@ export class SyncClient {
       name: c.name,
       profil: c.profil,
       rechte: c.rechte,
+      quelle: c.quelle ?? 'manuell',
       memberId: c.memberId ?? '',
+      regeln: c.regeln ?? EMPTY_RULES,
       status: this.status,
       wartend: c.pending.length,
       letzterAbgleich: this.lastSync,
@@ -163,8 +181,8 @@ export class SyncClient {
 
   pending(): PairPending | null {
     if (!this.pair) return null
-    const { kind, code, server, name } = this.pair
-    return { kind, code, server, name }
+    const { kind, code, server, ablauf, name } = this.pair
+    return kind ? { code, server, ablauf, kind, name } : { code, server, ablauf }
   }
 
   restoreKey(): string {
@@ -178,6 +196,19 @@ export class SyncClient {
 
   memberId(): string {
     return this.config?.memberId ?? ''
+  }
+
+  /**
+   * Gäbe diese Änderung an einem Mitglied einem verknüpften Nutzer mehr Rechte? Dann den Namen (oder ''),
+   * sonst null. Nur Vorprüfung für eine klare Meldung; der Dienst prüft dasselbe.
+   */
+  memberGain(memberId: string, before: Member | null, after: Member | null): string | null {
+    const r = this.config?.regeln
+    if (!r || this.can('sync.verwalten')) return null
+    const users = r.verknuepft.map((id) => ({ name: '', memberId: id }))
+    if (!memberChangeGain(r, users, memberId, before, after)) return null
+    const m = after ?? before
+    return m ? displayName(m) : ''
   }
 
   active(): boolean {
@@ -334,7 +365,8 @@ export class SyncClient {
 
   private async push(): Promise<void> {
     const c = this.config
-    if (!c || this.pushing || c.pending.length === 0) return
+    // Zugang beendet: Änderungen warten, bis ein Admin ihn wieder öffnet
+    if (!c || this.pushing || c.pending.length === 0 || c.quelle === 'beendet') return
     this.pushing = true
     try {
       // In Blöcken, damit der erste Abgleich großer Vereine nicht an der Größe scheitert
@@ -394,7 +426,7 @@ export class SyncClient {
 
   private async doPull(full: boolean): Promise<void> {
     const c = this.config
-    if (!c) return
+    if (!c || c.quelle === 'beendet') return
     const since = full ? 0 : c.lastSeq
     const res = await this.request<{ seq: number; changes: SyncChange[] }>('GET', `/api/sync/changes?since=${since}`)
     if (this.config !== c) return
@@ -528,14 +560,21 @@ export class SyncClient {
       name: me.name,
       profil: me.profil,
       rechte: me.rechte,
+      quelle: me.quelle,
+      regeln: me.regeln,
       memberId: me.memberId ?? '',
       rev: me.rev,
       restoreKey: me.restoreKey
     })
     this.saveConfig()
-    if (changedRights) {
-      this.notice = `Deine Rechte im Verein haben sich geändert (Profil „${me.profil}“).`
-      await this.pull(true)
+    if (me.quelle === 'beendet') {
+      this.error = ACCESS_ENDED
+    } else {
+      if (this.error === ACCESS_ENDED) this.error = ''
+      if (changedRights) {
+        this.notice = `Deine Rechte im Verein haben sich geändert (${me.profil}).`
+        await this.pull(true)
+      }
     }
     this.changed()
   }
@@ -561,6 +600,8 @@ export class SyncClient {
       name: me.name,
       profil: me.profil,
       rechte: me.rechte,
+      quelle: me.quelle,
+      regeln: me.regeln,
       memberId: me.memberId ?? '',
       rev: me.rev,
       token: me.token!,
@@ -591,19 +632,52 @@ export class SyncClient {
     await this.adopt(url, me, 'create')
   }
 
-  async startPair(server: string, kind: 'join' | 'device', name: string): Promise<PairPending> {
+  /**
+   * Holt einen 6-stelligen Code, den ein Admin bestätigt. Ohne `kind` (ab 2.2) erneuert die App ihn still, wenn er abläuft.
+   * Mit `kind`/`name` der alte Ablauf (Beitritt mit Namen oder weiteres Gerät).
+   */
+  async startPair(server: string, kind?: 'join' | 'device', name?: string): Promise<PairPending> {
     const url = checkServer(server)
     this.cancelPair()
-    const res = await this.request<{ code: string; secret: string }>('POST', '/api/pair/start', { kind, name }, undefined, url)
+    const res = await this.request<{ code: string; secret: string; ablauf?: string }>(
+      'POST',
+      '/api/pair/start',
+      kind ? { kind, name: name ?? '' } : {},
+      undefined,
+      url
+    )
     const timer = setInterval(() => void this.pollPair(), 2000)
-    this.pair = { kind, code: res.code, server: url, name, secret: res.secret, timer }
+    // Dienste bis 2.1 nennen keinen Ablauf; dort gelten 30 Minuten
+    const ablauf = res.ablauf ?? new Date(Date.now() + 30 * 60 * 1000).toISOString()
+    this.pair = { code: res.code, server: url, ablauf, ...(kind ? { kind, name: name ?? '' } : {}), secret: res.secret, timer }
     this.changed()
     return this.pending()!
   }
 
+  /** Abgelaufen: beim neuen Ablauf still einen neuen Code holen, beim alten Bescheid geben */
+  private async expired(p: NonNullable<SyncClient['pair']>) {
+    if (p.kind) {
+      this.cancelPair()
+      this.notice = 'Der Code ist abgelaufen. Bitte neu beginnen.'
+      this.changed()
+      return
+    }
+    try {
+      await this.startPair(p.server)
+    } catch {
+      // Netz weg: den alten Vorgang behalten und es beim nächsten Abfragen erneut versuchen
+      if (!this.pair) {
+        this.pair = p
+        p.timer = setInterval(() => void this.pollPair(), 2000)
+      }
+    }
+  }
+
+  private renewing = false
+
   private async pollPair() {
     const p = this.pair
-    if (!p) return
+    if (!p || this.renewing) return
     try {
       const res = await this.request<MeResponse & { state: string }>('POST', '/api/pair/status', { code: p.code, secret: p.secret }, undefined, p.server)
       if (this.pair !== p) return
@@ -611,12 +685,15 @@ export class SyncClient {
         this.cancelPair()
         await this.adopt(p.server, res, 'join')
       } else if (res.state === 'expired') {
-        this.cancelPair()
-        this.notice = 'Der Code ist abgelaufen. Bitte neu beginnen.'
-        this.changed()
+        this.renewing = true
+        await this.expired(p).finally(() => (this.renewing = false))
       }
     } catch {
-      // Netz weg: beim nächsten Mal erneut
+      // Netz weg oder Vorgang beim Dienst unbekannt (etwa nach einem Neustart): nach Ablauf neu holen
+      if (this.pair === p && Date.parse(p.ablauf) < Date.now()) {
+        this.renewing = true
+        await this.expired(p).finally(() => (this.renewing = false))
+      }
     }
   }
 
@@ -633,9 +710,15 @@ export class SyncClient {
     await this.adopt(url, me, 'join')
   }
 
-  /** Bestätigt den Code eines neuen Nutzers (Admin) oder eines weiteren eigenen Geräts */
-  async approve(code: string, profileId?: string): Promise<{ art: string; name: string }> {
-    return this.request('POST', '/api/pair/approve', { code: code.replace(/\D/g, ''), profileId })
+  /**
+   * Bestätigt einen Code: Vereinsmitglied, Person ohne Mitgliedschaft oder weiteres Gerät eines Nutzers.
+   * Ohne Ziel: eigenes weiteres Gerät. Ein Text als Ziel ist der alte Aufruf mit Profil-id (bis 2.1).
+   */
+  async approve(code: string, ziel?: PairTarget | string): Promise<PairApproveResult> {
+    const clean = code.replace(/\D/g, '')
+    if (typeof ziel === 'string') return this.request('POST', '/api/pair/approve', { code: clean, profileId: ziel })
+    // Ohne Ziel entscheidet der Dienst nach der Art des Codes: Beitritt alter Clients nur mit Verwaltungsrecht
+    return this.request('POST', '/api/pair/approve', ziel ? { code: clean, ziel } : { code: clean })
   }
 
   async renewKey(): Promise<void> {
@@ -674,8 +757,13 @@ export class SyncClient {
     return this.request('GET', '/api/admin')
   }
 
-  adminUser(id: string, patch: { profileId?: string; name?: string; restoreKey?: 'neu'; memberId?: string }): Promise<SyncAdmin> {
+  adminUser(id: string, patch: SyncUserPatch): Promise<SyncAdmin> {
     return this.request('POST', `/api/admin/users/${encodeURIComponent(id)}`, patch)
+  }
+
+  /** Gruppe je Funktion und Standardgruppe; nur mit „Nutzer und Profile verwalten“ */
+  adminFunctions(data: SyncFunctionsPatch): Promise<SyncAdmin> {
+    return this.request('POST', '/api/admin/functions', data)
   }
 
   adminRemoveUser(id: string): Promise<SyncAdmin> {

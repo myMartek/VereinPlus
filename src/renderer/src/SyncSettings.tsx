@@ -1,10 +1,21 @@
 import { useCallback, useEffect, useState } from 'react'
-import { FUNCTION_RIGHTS, SYNC_SERVER, TAB_RIGHTS, formatRestoreKey, type Profile, type Right, type SyncAdmin } from '../../shared/sync'
-import { displayName } from '../../shared/fields'
+import {
+  ACCESS_ENDED,
+  FUNCTION_RIGHTS,
+  SYNC_SERVER,
+  TAB_RIGHTS,
+  accessLabel,
+  formatRestoreKey,
+  type Profile,
+  type Right,
+  type SyncAdmin,
+  type SyncUser,
+  type SyncUserPatch
+} from '../../shared/sync'
+import { displayName, normalize } from '../../shared/fields'
+import { ApproveDialog } from './SyncApprove'
+import { fromFunction, message, needlessOverride, sourceText } from './syncAccess'
 import { Modal, useApp } from './ui'
-
-/** Fehlertext ohne den technischen Vorspann von Electron */
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']*': (Error: )?/, '')
 
 function Confirm({
   title,
@@ -69,17 +80,56 @@ function KeyBox({ value, onCopy }: { value: string; onCopy: () => void }) {
   )
 }
 
-/** Erster Schritt: Verein anlegen, beitreten oder mit einem weiteren Gerät anmelden */
+/** Restzeit eines Codes, grob: „noch 29 Minuten“ */
+function remaining(ablauf: string, now: number): string {
+  const min = Math.ceil((Date.parse(ablauf) - now) / 60000)
+  if (!Number.isFinite(min)) return ''
+  if (min <= 1) return 'noch knapp eine Minute'
+  return `noch ${min} Minuten`
+}
+
+/**
+ * Noch nicht verbunden. Groß: der Code zum Verbinden, den die App sofort holt und still erneuert.
+ * Klein darunter: den Verein zum ersten Mal einrichten; ganz unten: mit dem Wiederherstellungsschlüssel anmelden.
+ */
 function Start() {
   const { state, setState, toast } = useApp()
   // Vorerst fest: der Sync-Dienst des Vereins
   const server = SYNC_SERVER
-  const [mode, setMode] = useState<'create' | 'join' | 'device' | null>(null)
+  const pair = state.syncPair
+  const [mode, setMode] = useState<'create' | 'key' | null>(null)
   const [verein, setVerein] = useState(state.settings.vereinsname)
   const [name, setName] = useState('')
   const [key, setKey] = useState('')
   const [busy, setBusy] = useState(false)
+  const [fetching, setFetching] = useState(false)
+  const [error, setError] = useState('')
   const [confirm, setConfirm] = useState<null | (() => void)>(null)
+  const [now, setNow] = useState(Date.now())
+
+  const fetchCode = useCallback(async () => {
+    setFetching(true)
+    setError('')
+    try {
+      setState(await window.api.syncStartPair(server))
+    } catch (e) {
+      setError(message(e))
+    }
+    setFetching(false)
+  }, [server, setState])
+
+  // Beim Öffnen sofort einen Code holen; beim Verlassen der Seite den Vorgang beenden
+  useEffect(() => {
+    if (!state.syncPair) void fetchCode()
+    return () => void window.api.syncCancelPair()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Restzeit mitzählen; den neuen Code nach Ablauf holt der Hauptprozess
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 15000)
+    return () => clearInterval(t)
+  }, [])
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true)
@@ -90,127 +140,110 @@ function Start() {
     }
     setBusy(false)
   }
-  // Beitreten überschreibt die Daten dieses Rechners: erst nach Bestätigung
-  const overwrite = (fn: () => Promise<void>) => setConfirm(() => () => void run(fn))
-
-  const options = [
-    { key: 'create' as const, title: 'Neuen Verein erstellen', text: 'Die Daten dieses Rechners gehen an den Sync-Dienst. Du bist der erste Admin.' },
-    { key: 'join' as const, title: 'Verein beitreten', text: 'Ein Admin nimmt dich mit einem 6-stelligen Code auf. Danach siehst du die Daten des Vereins.' },
-    {
-      key: 'device' as const,
-      title: 'Über anderes Gerät anmelden',
-      text: 'Du bist schon im Verein. Bestätige dieses Gerät mit einem Code auf deinem anderen Gerät oder mit deinem Wiederherstellungsschlüssel.'
-    }
-  ]
 
   return (
     <>
-      <div className="card">
-        <h2>Synchronisierung</h2>
-        <p className="muted" style={{ marginTop: 0, lineHeight: 1.5 }}>
-          Mehrere Rechner arbeiten mit denselben Vereinsdaten. Jede Änderung geht sofort an den Sync-Dienst und erscheint
-          auf den anderen Geräten. Ohne Netz arbeitet die App wie bisher weiter und gleicht später ab.
+      <div className="card sst-hero">
+        <h2>Mit meinem Verein verbinden</h2>
+        <p className="muted sst-lead">
+          Zeig diesen Code einem Admin deines Vereins. Er gibt ihn in seiner App unter Einstellungen › Synchronisierung ein und
+          wählt dich aus. Bist du schon auf einem anderen Gerät angemeldet, kannst du ihn dort auch selbst eingeben.
+        </p>
+        {pair ? (
+          <>
+            <BigCode code={pair.code} />
+            <div className="inline" style={{ justifyContent: 'center' }}>
+              <span className="spinner" />
+              <span className="muted">Warte auf Bestätigung · gilt {remaining(pair.ablauf, now)}, danach erscheint von selbst ein neuer</span>
+              <button className="btn small" disabled={fetching} onClick={fetchCode}>
+                Neuer Code
+              </button>
+            </div>
+          </>
+        ) : error ? (
+          <div className="sst-wait">
+            <div style={{ color: 'var(--red)', marginBottom: 10 }}>Der Sync-Dienst ist gerade nicht erreichbar: {error}</div>
+            <button className="btn" disabled={fetching} onClick={fetchCode}>
+              {fetching && <span className="spinner" />}
+              Erneut versuchen
+            </button>
+          </div>
+        ) : (
+          <div className="sst-wait inline" style={{ justifyContent: 'center' }}>
+            <span className="spinner" /> <span className="muted">Code wird geholt …</span>
+          </div>
+        )}
+        <p className="faint sst-small">
+          Sobald der Code bestätigt ist, übernimmt dieser Rechner die Daten des Vereins. Die jetzigen Daten legt die App vorher als
+          Sicherung im Ordner „backups“ des Speicherorts ab.
         </p>
       </div>
 
-      <div className="sync-options">
-        {options.map((o) => (
-          <button key={o.key} className={'card sync-option' + (mode === o.key ? ' active' : '')} onClick={() => setMode(o.key)}>
-            <b>{o.title}</b>
-            <span className="muted">{o.text}</span>
-          </button>
-        ))}
+      <div className="card">
+        <button className="link sst-toggle" onClick={() => setMode(mode === 'create' ? null : 'create')}>
+          Synchronisierung für unseren Verein zum ersten Mal einrichten
+        </button>
+        {mode === 'create' ? (
+          <div style={{ marginTop: 12 }}>
+            <p className="muted" style={{ marginTop: 0, lineHeight: 1.5 }}>
+              Nur für den ersten Rechner des Vereins. Seine Daten gehen an den Sync-Dienst, und du bist der erste Admin. Alle
+              anderen verbinden sich danach mit dem Code oben.
+            </p>
+            <div className="form-grid">
+              <label className="field w3">
+                <span>Verein</span>
+                <input className="input" value={verein} onChange={(e) => setVerein(e.target.value)} />
+              </label>
+              <label className="field w3">
+                <span>Dein Name</span>
+                <input className="input" autoFocus value={name} onChange={(e) => setName(e.target.value)} />
+              </label>
+            </div>
+            <div className="inline" style={{ marginTop: 12 }}>
+              <button
+                className="btn primary"
+                disabled={busy || !name.trim()}
+                onClick={() => run(async () => setState(await window.api.syncCreate(server, verein.trim() || 'Verein', name.trim())))}
+              >
+                {busy && <span className="spinner" />}
+                Einrichten
+              </button>
+              <span className="muted">Alle Daten dieses Rechners werden hochgeladen.</span>
+            </div>
+          </div>
+        ) : (
+          <div className="muted sst-small" style={{ marginTop: 4 }}>
+            Mehrere Rechner und Handys arbeiten dann mit denselben Vereinsdaten. Ohne Netz arbeitet die App weiter und gleicht
+            später ab.
+          </div>
+        )}
       </div>
 
-      {mode === 'create' && (
-        <div className="card">
-          <h2>Neuen Verein erstellen</h2>
-          <div className="form-grid">
-            <label className="field w3">
-              <span>Verein</span>
-              <input className="input" value={verein} onChange={(e) => setVerein(e.target.value)} />
-            </label>
-            <label className="field w3">
-              <span>Dein Name</span>
-              <input className="input" autoFocus value={name} onChange={(e) => setName(e.target.value)} />
-            </label>
-          </div>
-          <div className="inline" style={{ marginTop: 12 }}>
+      <div className="sst-foot">
+        <button className="link" onClick={() => setMode(mode === 'key' ? null : 'key')}>
+          Mit Wiederherstellungsschlüssel anmelden
+        </button>
+        {mode === 'key' && (
+          <div className="inline" style={{ marginTop: 10 }}>
+            <input
+              className="input"
+              autoFocus
+              style={{ width: 340, fontFamily: 'ui-monospace, monospace' }}
+              placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
+              value={key}
+              onChange={(e) => setKey(e.target.value)}
+            />
             <button
-              className="btn primary"
-              disabled={busy || !server.trim() || !name.trim()}
-              onClick={() => run(async () => setState(await window.api.syncCreate(server, verein.trim() || 'Verein', name.trim())))}
+              className="btn"
+              disabled={busy || key.replace(/[^a-z0-9]/gi, '').length < 24}
+              onClick={() => setConfirm(() => () => void run(async () => setState(await window.api.syncRestore(server, key))))}
             >
-              {busy && <span className="spinner" />}
-              Verein erstellen
+              Anmelden
             </button>
-            <span className="muted">Alle Daten dieses Rechners werden hochgeladen.</span>
+            <span className="faint">Wenn kein anderes Gerät mehr da ist; ein Admin kann dir den Schlüssel geben.</span>
           </div>
-        </div>
-      )}
-
-      {mode === 'join' && (
-        <div className="card">
-          <h2>Verein beitreten</h2>
-          <div className="form-grid">
-            <label className="field w3">
-              <span>Dein Name</span>
-              <input className="input" autoFocus value={name} onChange={(e) => setName(e.target.value)} />
-            </label>
-          </div>
-          <div className="inline" style={{ marginTop: 12 }}>
-            <button
-              className="btn primary"
-              disabled={busy || !server.trim() || !name.trim()}
-              onClick={() => overwrite(async () => setState(await window.api.syncStartPair(server, 'join', name.trim())))}
-            >
-              Code anfordern
-            </button>
-            <span className="muted">Den Code gibst du einem Admin des Vereins.</span>
-          </div>
-        </div>
-      )}
-
-      {mode === 'device' && (
-        <div className="card">
-          <h2>Über anderes Gerät anmelden</h2>
-          <div className="setting">
-            <div className="setting-label">
-              Mit einem Code
-              <small>Auf dem anderen Gerät unter Einstellungen › Synchronisierung › Gerät hinzufügen eingeben</small>
-            </div>
-            <button
-              className="btn primary"
-              disabled={busy || !server.trim()}
-              onClick={() => overwrite(async () => setState(await window.api.syncStartPair(server, 'device', '')))}
-            >
-              Code anfordern
-            </button>
-          </div>
-          <div className="setting">
-            <div className="setting-label">
-              Mit dem Wiederherstellungsschlüssel
-              <small>Wenn kein anderes Gerät mehr da ist; ein Admin kann ihn dir auch geben</small>
-            </div>
-            <div className="inline">
-              <input
-                className="input"
-                style={{ width: 340, fontFamily: 'ui-monospace, monospace' }}
-                placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
-                value={key}
-                onChange={(e) => setKey(e.target.value)}
-              />
-              <button
-                className="btn"
-                disabled={busy || !server.trim() || key.replace(/[^a-z0-9]/gi, '').length < 24}
-                onClick={() => overwrite(async () => setState(await window.api.syncRestore(server, key)))}
-              >
-                Anmelden
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {confirm && (
         <Confirm
@@ -226,30 +259,6 @@ function Start() {
         </Confirm>
       )}
     </>
-  )
-}
-
-/** Warten auf die Bestätigung des Codes */
-function Waiting() {
-  const { state, setState } = useApp()
-  const p = state.syncPair!
-  return (
-    <div className="card" style={{ textAlign: 'center', padding: '30px 20px' }}>
-      <h2>{p.kind === 'join' ? 'Code für den Beitritt' : 'Code für dieses Gerät'}</h2>
-      <BigCode code={p.code} />
-      <p className="muted" style={{ maxWidth: 520, margin: '0 auto 16px', lineHeight: 1.5 }}>
-        {p.kind === 'join'
-          ? 'Gib diesen Code einem Admin des Vereins. Sobald er dich aufnimmt, lädt die App die Daten des Vereins.'
-          : 'Gib diesen Code auf einem Gerät ein, das schon angemeldet ist: Einstellungen › Synchronisierung › Gerät hinzufügen.'}{' '}
-        Der Code gilt 30 Minuten.
-      </p>
-      <div className="inline" style={{ justifyContent: 'center' }}>
-        <span className="spinner" /> <span className="muted">Warte auf Bestätigung …</span>
-        <button className="btn" onClick={async () => setState(await window.api.syncCancelPair())}>
-          Abbrechen
-        </button>
-      </div>
-    </div>
   )
 }
 
@@ -270,7 +279,7 @@ function ProfileDialog({ profile, onSave, onClose }: { profile: Partial<Profile>
   }
   return (
     <Modal
-      title={profile.id ? `Profil „${profile.name}“` : 'Neues Profil'}
+      title={profile.id ? `Gruppe „${profile.name}“` : 'Neue Gruppe'}
       onClose={onClose}
       footer={
         <>
@@ -289,8 +298,8 @@ function ProfileDialog({ profile, onSave, onClose }: { profile: Partial<Profile>
       {fixed && (
         <div className="note" style={{ marginBottom: 12 }}>
           {profile.id === 'admin'
-            ? 'Das Admin-Profil hat immer alle Rechte und lässt sich nicht ändern.'
-            : 'Dieses Profil sieht alles, was ein Admin sieht, ändert aber nichts. Es lässt sich weder ändern noch löschen.'}
+            ? 'Die Gruppe Admin hat immer alle Rechte und lässt sich nicht ändern. Sie wird nur von Hand an einzelne Nutzer vergeben.'
+            : 'Diese Gruppe sieht alles, was ein Admin sieht, ändert aber nichts. Sie lässt sich weder ändern noch löschen.'}
         </div>
       )}
       <label className="field" style={{ marginBottom: 14 }}>
@@ -318,199 +327,228 @@ function ProfileDialog({ profile, onSave, onClose }: { profile: Partial<Profile>
   )
 }
 
-/** Nutzer aufnehmen und verwalten, Profile pflegen; mit `readOnly` nur ansehen */
-function Admin({ readOnly }: { readOnly: boolean }) {
+/** Nutzer verwalten und Gruppen pflegen; mit `readOnly` nur ansehen */
+function Admin({ data, readOnly, act }: { data: SyncAdmin; readOnly: boolean; act: (fn: () => Promise<SyncAdmin | void>, done?: string) => Promise<void> }) {
   const { state, toast } = useApp()
-  const [data, setData] = useState<SyncAdmin | null>(null)
-  const [code, setCode] = useState('')
-  const [profileId, setProfileId] = useState('mitglied')
   const [editing, setEditing] = useState<Partial<Profile> | null>(null)
   const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null)
+  const [keyOf, setKeyOf] = useState<SyncUser | null>(null)
+  const [clearing, setClearing] = useState(false)
 
-  const load = useCallback(async () => {
-    try {
-      setData(await window.api.syncAdmin())
-    } catch (e) {
-      toast(message(e), 'error')
-    }
-  }, [toast])
-  useEffect(() => {
-    void load()
-  }, [load, state.sync?.wartend])
-
-  const act = async (fn: () => Promise<SyncAdmin | void>, done?: string) => {
-    try {
-      const next = await fn()
-      if (next) setData(next)
-      if (done) toast(done)
-    } catch (e) {
-      toast(message(e), 'error')
-    }
-  }
-
-  if (!data) return null
   const profileName = (id: string) => data.profiles.find((p) => p.id === id)?.name ?? id
+  const byId = new Map(state.members.map((m) => [m.id, m]))
   // Auswahl: aktuelle Mitglieder nach Name; ein schon zugeordnetes abgemeldetes bleibt sichtbar
   const memberOptions = state.members
     .filter((m) => m.status !== 'abgemeldet')
     .sort((a, b) => displayName(a).localeCompare(displayName(b), 'de'))
   const memberName = (id: string) => {
-    const m = state.members.find((x) => x.id === id)
+    const m = byId.get(id)
     return m ? displayName(m) : 'unbekanntes Mitglied'
   }
+  const linkedTo = new Map(data.users.filter((u) => u.memberId).map((u) => [u.memberId, u]))
+  const users = [...data.users].sort((a, b) => a.name.localeCompare(b.name, 'de'))
+  const needless = users.filter((u) => needlessOverride(data, u, byId.get(u.memberId)))
+  // Wofür eine Gruppe gerade eingesetzt ist: Funktionen und Standard
+  const usedBy = (id: string) => {
+    const funktionen = state.settings.funktionen.filter((f) => data.functionProfiles[normalize(f)] === id)
+    return [...funktionen, ...(data.defaultProfile === id ? ['Standard'] : [])]
+  }
+
+  const setMember = (u: SyncUser, memberId: string) => {
+    if (memberId === u.memberId) return
+    // Ohne Mitglied braucht der Nutzer eine Gruppe von Hand: die bisherige wirksame bleibt
+    const patch: SyncUserPatch = memberId
+      ? { memberId }
+      : { memberId: '', profileOverride: u.profileOverride || u.effektiv.profile[0] || data.defaultProfile }
+    void act(
+      () => window.api.syncAdminUser(u.id, patch),
+      memberId
+        ? `${u.name} ist jetzt mit ${memberName(memberId)} verknüpft.${u.profileOverride ? ' Die Gruppe bleibt von Hand gesetzt.' : ''}`
+        : `${u.name} ist mit keinem Mitglied mehr verknüpft und behält die Gruppe „${profileName(patch.profileOverride!)}“.`
+    )
+  }
+
+  const setGroup = (u: SyncUser, id: string) =>
+    act(
+      () => window.api.syncAdminUser(u.id, { profileOverride: id }),
+      id ? `${u.name} hat jetzt von Hand die Gruppe „${profileName(id)}“.` : `${u.name} bekommt die Rechte jetzt aus der Funktion.`
+    )
+
+  const clearNeedless = () =>
+    act(async () => {
+      let next: SyncAdmin | undefined
+      for (const u of needless) next = await window.api.syncAdminUser(u.id, { profileOverride: '' })
+      return next
+    }, `${needless.length} ${needless.length === 1 ? 'Überschreibung' : 'Überschreibungen'} aufgehoben.`)
+
   return (
     <>
-      {!readOnly && (
-      <div className="card">
-        <h2>Nutzer aufnehmen</h2>
-        <div className="inline" style={{ flexWrap: 'wrap' }}>
-          <input
-            className="input"
-            style={{ width: 130, fontSize: 18, letterSpacing: 3, textAlign: 'center' }}
-            placeholder="000000"
-            inputMode="numeric"
-            maxLength={7}
-            value={code}
-            onChange={(e) => setCode(e.target.value.replace(/[^\d ]/g, ''))}
-          />
-          <select className="select" style={{ width: 'auto' }} value={profileId} onChange={(e) => setProfileId(e.target.value)}>
-            {data.profiles.map((p) => (
-              <option key={p.id} value={p.id}>
-                Profil: {p.name}
-              </option>
-            ))}
-          </select>
-          <button
-            className="btn primary"
-            disabled={code.replace(/\D/g, '').length !== 6}
-            onClick={() =>
-              act(async () => {
-                const r = await window.api.syncApprove(code, profileId)
-                setCode('')
-                toast(`${r.name} ist aufgenommen.`)
-                return window.api.syncAdmin()
-              })
-            }
-          >
-            Aufnehmen
-          </button>
-          <span className="muted">Den 6-stelligen Code sieht die Person in ihrer App.</span>
-        </div>
-      </div>
-      )}
-
       <div className="card flush">
         <h2>Nutzer · {data.users.length}</h2>
-        <table className="table">
+        {!readOnly && needless.length > 0 && (
+          <div className="note sst-needless">
+            <span>
+              Bei {needless.length === 1 ? 'einem Nutzer' : `${needless.length} Nutzern`} ist die Gruppe von Hand gesetzt, ergibt sich
+              aber genauso aus der Funktion. Ohne die Überschreibung folgen die Rechte künftig der Funktion.
+            </span>
+            <button className="btn small" onClick={() => setClearing(true)}>
+              {needless.length} unnötige {needless.length === 1 ? 'Überschreibung' : 'Überschreibungen'} aufheben
+            </button>
+          </div>
+        )}
+        <table className="table sst-users">
           <thead>
             <tr>
               <th>Name</th>
-              <th>Profil</th>
-              <th title="Wer nur die eigene Zusage eintragen darf, braucht hier sein Mitglied">Mitglied im Verein</th>
-              <th className="num">Geräte</th>
-              {!readOnly && <th>Wiederherstellungsschlüssel</th>}
+              <th title="Verknüpfte Nutzer bekommen ihre Rechte aus den Funktionen des Mitglieds">Mitglied im Verein</th>
+              <th>Gruppe</th>
+              <th>Rechte</th>
               {!readOnly && <th />}
             </tr>
           </thead>
           <tbody>
-            {data.users.map((u) => (
-              <tr key={u.id}>
-                <td style={{ fontWeight: 550 }}>
-                  {u.name}
-                  {u.id === state.sync?.userId && <span className="faint"> · du</span>}
-                </td>
-                <td>
-                  <select
-                    className="select"
-                    style={{ width: 'auto' }}
-                    disabled={readOnly}
-                    value={u.profileId}
-                    onChange={(e) => act(() => window.api.syncAdminUser(u.id, { profileId: e.target.value }), `${u.name} hat jetzt das Profil „${profileName(e.target.value)}“.`)}
-                  >
-                    {data.profiles.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-                <td>
-                  <select
-                    className="select"
-                    style={{ width: 'auto', maxWidth: 220 }}
-                    disabled={readOnly}
-                    value={u.memberId}
-                    onChange={(e) =>
-                      act(
-                        () => window.api.syncAdminUser(u.id, { memberId: e.target.value }),
-                        e.target.value ? `${u.name} ist jetzt ${memberName(e.target.value)}.` : `${u.name} ist keinem Mitglied mehr zugeordnet.`
-                      )
-                    }
-                  >
-                    <option value="">– keines –</option>
-                    {u.memberId && !memberOptions.some((m) => m.id === u.memberId) && <option value={u.memberId}>{memberName(u.memberId)}</option>}
-                    {memberOptions.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {displayName(m)}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-                <td className="num">{u.geraete}</td>
-                {!readOnly && (
+            {users.map((u) => {
+              const member = byId.get(u.memberId)
+              const fn = u.memberId ? fromFunction(data, u, member) : null
+              const ended = u.effektiv.quelle === 'beendet'
+              return (
+                <tr key={u.id}>
                   <td>
-                    <KeyBox value={u.restoreKey} onCopy={() => void navigator.clipboard.writeText(formatRestoreKey(u.restoreKey)).then(() => toast('Schlüssel kopiert.'))} />
+                    <div style={{ fontWeight: 550 }}>
+                      {u.name}
+                      {u.id === state.sync?.userId && <span className="faint"> · du</span>}
+                    </div>
+                    <div className="faint sst-sub">
+                      {u.geraete} {u.geraete === 1 ? 'Gerät' : 'Geräte'}
+                      {u.seit ? ` · seit ${new Date(u.seit).toLocaleDateString('de-DE')}` : ''}
+                    </div>
                   </td>
-                )}
-                {!readOnly && (
-                  <td style={{ textAlign: 'right' }}>
-                    {u.id !== state.sync?.userId && (
-                      <button className="btn small danger" onClick={() => setRemoving({ id: u.id, name: u.name })}>
-                        Entfernen
-                      </button>
+                  <td>
+                    <select
+                      className="select sst-select"
+                      disabled={readOnly}
+                      value={u.memberId}
+                      onChange={(e) => setMember(u, e.target.value)}
+                    >
+                      <option value="">– kein Mitglied –</option>
+                      {u.memberId && !memberOptions.some((m) => m.id === u.memberId) && <option value={u.memberId}>{memberName(u.memberId)}</option>}
+                      {memberOptions.map((m) => {
+                        const other = linkedTo.get(m.id)
+                        return (
+                          <option key={m.id} value={m.id} disabled={!!other && other.id !== u.id}>
+                            {displayName(m)}
+                            {other && other.id !== u.id ? ' (schon verknüpft)' : ''}
+                          </option>
+                        )
+                      })}
+                    </select>
+                  </td>
+                  <td>
+                    <select
+                      className="select sst-select"
+                      disabled={readOnly}
+                      value={u.profileOverride}
+                      onChange={(e) => void setGroup(u, e.target.value)}
+                    >
+                      {fn ? (
+                        <option value="">Aus Funktion</option>
+                      ) : (
+                        !u.profileOverride && <option value="">– bitte wählen –</option>
+                      )}
+                      {data.profiles.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {fn ? `Von Hand: ${p.name}` : p.name}
+                        </option>
+                      ))}
+                    </select>
+                    {!readOnly && fn && u.profileOverride && !ended && (
+                      <div className="sst-sub">
+                        <button className="link" onClick={() => void setGroup(u, '')}>
+                          Aus Funktion übernehmen
+                        </button>
+                        <span className="faint"> · {fn.label}</span>
+                      </div>
                     )}
                   </td>
-                )}
-              </tr>
-            ))}
+                  <td>
+                    <div style={{ fontWeight: 550, color: ended ? 'var(--red)' : undefined }}>{accessLabel(data, u.effektiv)}</div>
+                    <div className={'sst-sub ' + (ended ? '' : 'muted')} style={ended ? { color: 'var(--red)' } : undefined}>
+                      {ended ? u.effektiv.hinweis || 'Mitgliedseintrag abgemeldet' : sourceText(u.effektiv.quelle, u.effektiv.funktionen)}
+                    </div>
+                    {!ended && u.effektiv.hinweis && (
+                      <div className="sst-sub" style={{ color: 'var(--orange)' }}>
+                        {u.effektiv.hinweis}
+                      </div>
+                    )}
+                    {ended && !readOnly && <div className="sst-sub faint">Eine Gruppe von Hand gibt den Zugang zurück.</div>}
+                  </td>
+                  {!readOnly && (
+                    <td className="nowrap" style={{ textAlign: 'right' }}>
+                      <button className="btn small" onClick={() => setKeyOf(u)}>
+                        Schlüssel
+                      </button>{' '}
+                      {u.id !== state.sync?.userId && (
+                        <button className="btn small danger" onClick={() => setRemoving({ id: u.id, name: u.name })}>
+                          Entfernen
+                        </button>
+                      )}
+                    </td>
+                  )}
+                </tr>
+              )
+            })}
           </tbody>
         </table>
       </div>
 
       <div className="card">
-        <h2>Profile</h2>
+        <h2>Berechtigungsgruppen</h2>
+        <p className="muted" style={{ marginTop: 0, lineHeight: 1.5 }}>
+          Welche Vereinsfunktion welche Gruppe bekommt, steht unter Allgemein › Funktionen im Verein. Admin vergibst du nur von Hand
+          an einzelne Nutzer.
+        </p>
         <div className="rows">
-          {data.profiles.map((p) => (
-            <div className="row" key={p.id}>
-              <span className="grow" style={{ fontWeight: 550 }}>
-                {p.name}
-              </span>
-              <span className="muted">
-                {p.rechte.length} Rechte · {data.users.filter((u) => u.profileId === p.id).length} Nutzer
-              </span>
-              <button className="btn small" onClick={() => setEditing(readOnly ? { ...p, fest: true } : p)}>
-                {p.fest || readOnly ? 'Ansehen' : 'Bearbeiten'}
-              </button>
-              {!readOnly && (
-                <button
-                  className="btn small"
-                  title="Neues Profil mit denselben Rechten anlegen"
-                  onClick={() => setEditing({ name: `${p.name} (Kopie)`, rechte: [...p.rechte] })}
-                >
-                  Kopieren
+          {data.profiles.map((p) => {
+            const used = usedBy(p.id)
+            const count = data.users.filter((u) => u.effektiv.profile.includes(p.id)).length
+            return (
+              <div className="row" key={p.id}>
+                <span className="grow" style={{ fontWeight: 550 }}>
+                  {p.name}
+                  {used.length > 0 && <span className="faint" style={{ fontWeight: 400 }}> · {used.join(', ')}</span>}
+                </span>
+                <span className="muted">
+                  {p.rechte.length} Rechte · {count} Nutzer
+                </span>
+                <button className="btn small" onClick={() => setEditing(readOnly ? { ...p, fest: true } : p)}>
+                  {p.fest || readOnly ? 'Ansehen' : 'Bearbeiten'}
                 </button>
-              )}
-              {!readOnly && !p.fest && p.id !== 'mitglied' && (
-                <button className="btn small" onClick={() => act(() => window.api.syncAdminDeleteProfile(p.id), `Profil „${p.name}“ gelöscht.`)}>
-                  Löschen
-                </button>
-              )}
-            </div>
-          ))}
+                {!readOnly && (
+                  <button
+                    className="btn small"
+                    title="Neue Gruppe mit denselben Rechten anlegen"
+                    onClick={() => setEditing({ name: `${p.name} (Kopie)`, rechte: [...p.rechte] })}
+                  >
+                    Kopieren
+                  </button>
+                )}
+                {!readOnly && !p.fest && p.id !== 'mitglied' && (
+                  <button
+                    className="btn small"
+                    disabled={used.length > 0}
+                    title={used.length ? `Noch eingesetzt für ${used.join(', ')}` : undefined}
+                    onClick={() => act(() => window.api.syncAdminDeleteProfile(p.id), `Gruppe „${p.name}“ gelöscht.`)}
+                  >
+                    Löschen
+                  </button>
+                )}
+              </div>
+            )
+          })}
         </div>
         {!readOnly && (
           <button className="btn" style={{ marginTop: 12 }} onClick={() => setEditing({ name: '', rechte: [] })}>
-            Neues Profil
+            Neue Gruppe
           </button>
         )}
       </div>
@@ -521,9 +559,35 @@ function Admin({ readOnly }: { readOnly: boolean }) {
           onClose={() => setEditing(null)}
           onSave={(p) => {
             setEditing(null)
-            void act(() => window.api.syncAdminProfile({ id: p.id, name: p.name!, rechte: p.rechte ?? [] }), 'Profil gespeichert.')
+            void act(() => window.api.syncAdminProfile({ id: p.id, name: p.name!, rechte: p.rechte ?? [] }), 'Gruppe gespeichert.')
           }}
         />
+      )}
+      {keyOf && (
+        <Modal small title={`Wiederherstellungsschlüssel von ${keyOf.name}`} onClose={() => setKeyOf(null)}>
+          <p className="muted" style={{ marginTop: 0, lineHeight: 1.5 }}>
+            Damit meldet sich {keyOf.name} auf einem neuen Gerät an, wenn kein anderes mehr da ist. Gib ihn nur an diese Person weiter.
+          </p>
+          <KeyBox value={keyOf.restoreKey} onCopy={() => void navigator.clipboard.writeText(formatRestoreKey(keyOf.restoreKey)).then(() => toast('Schlüssel kopiert.'))} />
+        </Modal>
+      )}
+      {clearing && (
+        <Confirm
+          title="Unnötige Überschreibungen aufheben?"
+          action="Aufheben"
+          onClose={() => setClearing(false)}
+          onConfirm={() => void clearNeedless()}
+        >
+          Diese Nutzer behalten dieselben Rechte, bekommen sie aber künftig aus ihrer Funktion. Ändert sich die Funktion, ändern sich
+          auch die Rechte:
+          <ul style={{ margin: '8px 0 0', paddingLeft: 18 }}>
+            {needless.map((u) => (
+              <li key={u.id}>
+                {u.name} · {profileName(u.profileOverride)}
+              </li>
+            ))}
+          </ul>
+        </Confirm>
       )}
       {removing && (
         <Confirm
@@ -541,18 +605,110 @@ function Admin({ readOnly }: { readOnly: boolean }) {
   )
 }
 
-/** Angemeldet: Zustand, weiteres Gerät, Schlüssel, Abmelden und für Admins die Verwaltung */
+/** Code eines neuen Geräts bestätigen; mit Verwaltungsrecht für jeden, sonst nur als eigenes weiteres Gerät */
+function ApproveCard({ data, onDone }: { data: SyncAdmin | null; onDone: () => void }) {
+  const { state, toast } = useApp()
+  const manage = !!state.sync?.rechte.includes('sync.verwalten')
+  const [code, setCode] = useState('')
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const valid = code.replace(/\D/g, '').length === 6
+
+  const own = async () => {
+    setBusy(true)
+    try {
+      await window.api.syncApprove(code)
+      setCode('')
+      toast('Dein Gerät ist verbunden.')
+      onDone()
+    } catch (e) {
+      toast(message(e), 'error')
+    }
+    setBusy(false)
+  }
+
+  return (
+    <div className="card">
+      <h2>Code bestätigen</h2>
+      <p className="muted" style={{ marginTop: 0, lineHeight: 1.5 }}>
+        {manage
+          ? 'Wer sich neu verbindet, sieht in seiner App einen 6-stelligen Code. Gib ihn hier ein und wähle, wer es ist: ein Vereinsmitglied, jemand ohne Mitgliedschaft oder ein weiteres Gerät eines Nutzers.'
+          : 'Auf deinem neuen Gerät steht unter Synchronisierung ein 6-stelliger Code. Gib ihn hier ein; das Gerät bekommt deine Rechte. Neue Personen nimmt ein Admin auf.'}
+      </p>
+      <div className="inline">
+        <input
+          className="input sst-code"
+          placeholder="000000"
+          inputMode="numeric"
+          maxLength={7}
+          value={code}
+          onChange={(e) => setCode(e.target.value.replace(/[^\d ]/g, ''))}
+          onKeyDown={(e) => e.key === 'Enter' && valid && (manage ? setOpen(true) : void own())}
+        />
+        {manage ? (
+          <button className="btn primary" disabled={!valid || !data} onClick={() => setOpen(true)}>
+            Weiter …
+          </button>
+        ) : (
+          <button className="btn primary" disabled={!valid || busy} onClick={own}>
+            {busy && <span className="spinner" />}
+            Als mein weiteres Gerät bestätigen
+          </button>
+        )}
+      </div>
+      {open && data && (
+        <ApproveDialog
+          code={code}
+          data={data}
+          onClose={() => setOpen(false)}
+          onDone={() => {
+            setCode('')
+            onDone()
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+/** Angemeldet: Zustand, Code bestätigen, Schlüssel, Abmelden und mit Recht die Verwaltung */
 function Connected() {
   const { state, setState, toast } = useApp()
   const s = state.sync!
-  const [code, setCode] = useState('')
   const [key, setKey] = useState('')
   const [confirm, setConfirm] = useState<'leave' | 'renew' | null>(null)
   const [busy, setBusy] = useState(false)
+  const [data, setData] = useState<SyncAdmin | null>(null)
+  const sees = s.rechte.includes('sync.verwalten') || s.rechte.includes('sync.ansehen')
 
   useEffect(() => {
     void window.api.syncRestoreKey().then(setKey)
   }, [s.userId])
+
+  const load = useCallback(async () => {
+    try {
+      setData(await window.api.syncAdmin())
+    } catch (e) {
+      toast(message(e), 'error')
+    }
+  }, [toast])
+  // Bei geänderten Rechten, Funktionen oder Abmeldungen neu laden: die wirksamen Gruppen hängen daran
+  const memberSig = state.members.map((m) => `${m.id}:${m.status}:${m.funktion}`).join('|')
+  const rightsSig = s.rechte.join(',')
+  useEffect(() => {
+    if (sees) void load()
+    else setData(null)
+  }, [load, sees, s.wartend, rightsSig, memberSig])
+
+  const act = async (fn: () => Promise<SyncAdmin | void>, done?: string) => {
+    try {
+      const next = await fn()
+      if (next) setData(next)
+      if (done) toast(done)
+    } catch (e) {
+      toast(message(e), 'error')
+    }
+  }
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true)
@@ -564,6 +720,7 @@ function Connected() {
     setBusy(false)
   }
   const when = s.letzterAbgleich ? new Date(s.letzterAbgleich).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '–'
+  const me = s.memberId ? state.members.find((m) => m.id === s.memberId) : undefined
 
   return (
     <>
@@ -585,8 +742,23 @@ function Connected() {
         <div className="setting">
           <div className="setting-label">Angemeldet als</div>
           <div>
-            <b>{s.name}</b> <span className="muted">· Profil „{s.profil}“</span>
+            <b>{s.name}</b>
+            {me && <span className="muted"> · verknüpft mit dem Mitgliedseintrag</span>}
           </div>
+        </div>
+        <div className="setting">
+          <div className="setting-label">Rechte</div>
+          {s.quelle === 'beendet' ? (
+            <div style={{ color: 'var(--red)' }}>{ACCESS_ENDED}</div>
+          ) : (
+            <div>
+              <b>{s.profil}</b>
+              <span className="muted">
+                {' · '}
+                {s.quelle === 'funktion' ? 'über deine Funktion im Verein' : s.quelle === 'manuell' ? 'von einem Admin festgelegt' : 'du hast keine Funktion mit eigener Gruppe'}
+              </span>
+            </div>
+          )}
         </div>
         <div className="inline" style={{ marginTop: 12 }}>
           <button className="btn" disabled={busy} onClick={() => run(async () => setState(await window.api.syncNow()))}>
@@ -599,37 +771,7 @@ function Connected() {
         </div>
       </div>
 
-      <div className="card">
-        <h2>Gerät hinzufügen</h2>
-        <p className="muted" style={{ marginTop: 0 }}>
-          Auf dem neuen Gerät „Über anderes Gerät anmelden“ wählen und den angezeigten Code hier eingeben. Es bekommt deine Rechte, ohne
-          neue Anmeldung.
-        </p>
-        <div className="inline">
-          <input
-            className="input"
-            style={{ width: 130, fontSize: 18, letterSpacing: 3, textAlign: 'center' }}
-            placeholder="000000"
-            inputMode="numeric"
-            maxLength={7}
-            value={code}
-            onChange={(e) => setCode(e.target.value.replace(/[^\d ]/g, ''))}
-          />
-          <button
-            className="btn primary"
-            disabled={code.replace(/\D/g, '').length !== 6}
-            onClick={() =>
-              run(async () => {
-                const r = await window.api.syncApprove(code)
-                setCode('')
-                toast(r.art === 'device' ? 'Das Gerät ist verbunden.' : `${r.name} ist aufgenommen.`)
-              })
-            }
-          >
-            Bestätigen
-          </button>
-        </div>
-      </div>
+      <ApproveCard data={data} onDone={() => void (sees ? load() : undefined)} />
 
       <div className="card">
         <h2>Wiederherstellungsschlüssel</h2>
@@ -643,7 +785,7 @@ function Connected() {
         </button>
       </div>
 
-      {(s.rechte.includes('sync.verwalten') || s.rechte.includes('sync.ansehen')) && <Admin readOnly={!s.rechte.includes('sync.verwalten')} />}
+      {sees && data && <Admin data={data} readOnly={!s.rechte.includes('sync.verwalten')} act={act} />}
 
       {confirm === 'leave' && (
         <Confirm
@@ -680,7 +822,5 @@ function Connected() {
 
 export function SyncSettings() {
   const { state } = useApp()
-  if (state.sync) return <Connected />
-  if (state.syncPair) return <Waiting />
-  return <Start />
+  return state.sync ? <Connected /> : <Start />
 }

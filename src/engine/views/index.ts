@@ -1,6 +1,7 @@
 /** Alle Ansichten der App nach Namen; der Name ist "datei.ansicht", etwa "members.list" */
 import type { View } from './context'
 import { views as app } from './app'
+import { views as backup } from './backup'
 import { views as calendar } from './calendar'
 import { views as dashboard } from './dashboard'
 import { views as dwz } from './dwz'
@@ -17,6 +18,7 @@ import { views as teams } from './teams'
 
 const groups: Record<string, Record<string, View>> = {
   app,
+  backup,
   calendar,
   dashboard,
   dwz,

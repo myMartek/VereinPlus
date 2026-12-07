@@ -47,7 +47,7 @@ struct SearchPage: View {
         .navigationTitle("Suchen")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Mitglied, Spieler, Spiel oder Seite suchen")
-        .searchFocused($focused)
+        .searchFocusedIfAvailable($focused)
         .autocorrectionDisabled()
         .onSubmit(of: .search) {
             if let first = result?.groups.first?.hits.first { choose(first) }

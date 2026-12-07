@@ -2,6 +2,7 @@ import Foundation
 import JavaScriptCore
 import OSLog
 import Security
+import UIKit
 
 /// Führt die Logik der Desktop-App (TypeScript, gebaut nach Resources/Engine/engine.js) in JavaScriptCore aus.
 /// Es gibt keine Web-Ansicht: Die Engine rechnet und speichert, die Oberfläche ist SwiftUI.
@@ -31,6 +32,9 @@ final class Engine: @unchecked Sendable {
         return base.appendingPathComponent("Schachverein", isDirectory: true)
     }()
 
+    /// Documents der App, in der Dateien-App sichtbar (Backups unter Documents/Backups)
+    let documents: URL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+
     /// Meldungen der Engine: Stand ("state"), Fortschritt ("progress")
     var onEvent: (@Sendable (String, Data) -> Void)?
     /// Anfragen an die Oberfläche: Art, Daten; die Antwort geht über `answer` zurück
@@ -42,6 +46,10 @@ final class Engine: @unchecked Sendable {
 
     func start() {
         queue.async { self.boot() }
+        // Fälliges Backup, wenn die App wieder in den Vordergrund kommt (beim Start prüft die Engine selbst)
+        NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil) { _ in
+            Task { _ = try? await Engine.shared.callRaw("backupIfDue", []) }
+        }
     }
 
     private func boot() {
@@ -207,6 +215,44 @@ final class Engine: @unchecked Sendable {
         }
         put("writeFile", writeFile)
 
+        // Documents: Backups liegen außerhalb des Engine-Speichers und werden direkt gelesen und geschrieben
+        let docList: @convention(block) (String) -> String = { [unowned self] dir in
+            guard let folder = self.documentURL(dir),
+                  let urls = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey])
+            else { return "[]" }
+            let list: [[String: Any]] = urls.compactMap { url in
+                guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]), values.isRegularFile == true else { return nil }
+                return ["name": url.lastPathComponent, "size": values.fileSize ?? 0]
+            }
+            let json = try? JSONSerialization.data(withJSONObject: list)
+            return json.flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+        }
+        put("docList", docList)
+
+        let docRead: @convention(block) (String) -> Any = { [unowned self] path in
+            guard let url = self.documentURL(path), let data = try? Data(contentsOf: url) else { return NSNull() }
+            return data.base64EncodedString()
+        }
+        put("docRead", docRead)
+
+        let docWrite: @convention(block) (String, JSValue) -> String = { [unowned self] path, data in
+            guard let url = self.documentURL(path) else { return "Ungültiger Pfad." }
+            let fm = FileManager.default
+            do {
+                if data.isString {
+                    guard let bytes = Data(base64Encoded: data.toString()) else { return "Ungültige Daten." }
+                    try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try bytes.write(to: url, options: .atomic)
+                } else if fm.fileExists(atPath: url.path) {
+                    try fm.removeItem(at: url)
+                }
+                return ""
+            } catch {
+                return error.localizedDescription
+            }
+        }
+        put("docWrite", docWrite)
+
         let request: @convention(block) (Int, String, String) -> Void = { [unowned self] id, kind, payload in
             self.onRequest?(id, kind, Data(payload.utf8))
         }
@@ -224,6 +270,13 @@ final class Engine: @unchecked Sendable {
         put("reply", reply)
 
         ctx.setObject(native, forKeyedSubscript: "__native" as NSString)
+    }
+
+    /// Pfad unter Documents; nichts außerhalb
+    private func documentURL(_ path: String) -> URL? {
+        let parts = path.split(separator: "/").map(String.init)
+        guard !parts.isEmpty, !parts.contains(where: { $0 == ".." || $0 == "." }) else { return nil }
+        return parts.reduce(documents) { $0.appendingPathComponent($1) }
     }
 
     // MARK: Netzantworten an die Engine (immer auf `queue`)

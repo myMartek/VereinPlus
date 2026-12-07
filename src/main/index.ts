@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell, systemPreferences } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
+import type { BackupSettings } from '../shared/backup'
 import { mergeFunktionen } from '../shared/fields'
 import { applyLineup, newResults, normalizeTeam } from '../shared/teamstats'
 import type {
@@ -15,6 +16,7 @@ import type {
   Settings,
   TeamResult
 } from '../shared/types'
+import { Backups, diskFolder } from './backup'
 import { findClubs, isDwzDue, updateDwz } from './dwzService'
 import {
   importedLineup,
@@ -26,7 +28,7 @@ import {
 } from './files'
 import { fetchLeagueGames, fetchMatchReport, fetchOnlineResults, fetchSchedule } from './nuligaService'
 import { Store } from './store'
-import type { Right } from '../shared/sync'
+import type { PairTarget, Right, SyncFunctionsPatch, SyncUserPatch } from '../shared/sync'
 import { READ_ONLY_CHANNELS, guardChannel } from './guard'
 import { SyncClient } from './sync'
 import { checkForUpdate, installUpdate } from './updater'
@@ -34,6 +36,7 @@ import { checkForUpdate, installUpdate } from './updater'
 const isMac = process.platform === 'darwin'
 let store: Store
 let sync: SyncClient
+let backups: Backups
 let win: BrowserWindow | null = null
 
 function accentColor(): string {
@@ -136,6 +139,10 @@ async function scheduledDwz(isStartup: boolean): Promise<void> {
   if (result.ok) pushState()
 }
 
+/** Automatisches Backup, wenn es fällig ist; Fehler zeigt die Backup-Karte */
+function scheduledBackup(isStartup: boolean): void {
+  backups.runIfDue(isStartup)
+}
 
 function escapeHtml(text: string): string {
   return String(text ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
@@ -430,13 +437,13 @@ function registerIpc(): void {
     return state()
   }
   handle('syncCreate', (server: string, verein: string, name: string) => syncState(() => sync.createClub(server, verein, name)))
-  handle('syncStartPair', (server: string, kind: 'join' | 'device', name: string) => syncState(() => sync.startPair(server, kind, name)))
+  handle('syncStartPair', (server: string, kind?: 'join' | 'device', name?: string) => syncState(() => sync.startPair(server, kind, name)))
   handle('syncCancelPair', () => {
     sync.cancelPair()
     return state()
   })
   handle('syncRestore', (server: string, key: string) => syncState(() => sync.restore(server, key)))
-  handle('syncApprove', (code: string, profileId?: string) => sync.approve(code, profileId))
+  handle('syncApprove', (code: string, ziel?: PairTarget | string) => sync.approve(code, ziel))
   handle('syncRestoreKey', () => sync.restoreKey())
   handle('syncRenewKey', () => syncState(() => sync.renewKey()))
   handle('syncLeave', () => syncState(() => sync.leave()))
@@ -446,10 +453,43 @@ function registerIpc(): void {
     return state()
   })
   handle('syncAdmin', () => sync.admin())
-  handle('syncAdminUser', (id: string, patch: { profileId?: string; name?: string; restoreKey?: 'neu'; memberId?: string }) => sync.adminUser(id, patch))
+  handle('syncAdminUser', (id: string, patch: SyncUserPatch) => sync.adminUser(id, patch))
+  handle('syncAdminFunctions', (data: SyncFunctionsPatch) => sync.adminFunctions(data))
   handle('syncAdminRemoveUser', (id: string) => sync.adminRemoveUser(id))
   handle('syncAdminProfile', (profile: { id?: string; name: string; rechte: Right[] }) => sync.adminProfile(profile))
   handle('syncAdminDeleteProfile', (id: string) => sync.adminDeleteProfile(id))
+
+  // Automatisches Backup (nur dieses Gerät)
+  handle('getBackup', () => backups.status())
+  handle('saveBackup', (patch: Partial<BackupSettings>) => backups.save(patch))
+  handle('backupNow', () => {
+    backups.create()
+    return backups.status()
+  })
+  handle('backupIfDue', () => {
+    backups.runIfDue(false)
+    return backups.status()
+  })
+  handle('pickBackupDir', async () => {
+    const result = await dialog.showOpenDialog(win!, {
+      title: 'Ordner für die Backups wählen',
+      defaultPath: backups.status().ordner,
+      properties: ['openDirectory', 'createDirectory']
+    })
+    const dir = result.filePaths[0]
+    if (result.canceled || !dir) return null
+    return backups.save({ ordner: dir })
+  })
+  handle('revealBackupDir', () => {
+    const dir = backups.status().ordner
+    fs.mkdirSync(dir, { recursive: true })
+    void shell.openPath(dir)
+  })
+  handle('previewBackup', (datei: string) => backups.preview(String(datei)))
+  handle('restoreBackup', (datei: string) => {
+    backups.restore(String(datei))
+    return state()
+  })
 }
 
 const gotLock = app.requestSingleInstanceLock()
@@ -466,6 +506,11 @@ if (!gotLock) {
   void app.whenReady().then(() => {
     store = new Store()
     sync = new SyncClient(store, () => pushState())
+    backups = new Backups(store, {
+      defaultDir: path.join(app.getPath('documents'), 'Mitgliederverwaltung Backups'),
+      folder: diskFolder,
+      ordnerWaehlbar: true
+    })
     registerIpc()
     createWindow()
 
@@ -476,6 +521,8 @@ if (!gotLock) {
 
     setTimeout(() => void scheduledDwz(true), 4000)
     setInterval(() => void scheduledDwz(false), 3600_000)
+    setTimeout(() => scheduledBackup(true), 6000)
+    setInterval(() => scheduledBackup(false), 3600_000)
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow()

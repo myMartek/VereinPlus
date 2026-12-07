@@ -1,9 +1,19 @@
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createSyncServer } from '../server/src/app'
-import { limitedMember, writeDenied } from '../src/shared/sync'
+import {
+  ACCESS_ENDED,
+  DEFAULT_PROFILES,
+  accessLabel,
+  effectiveAccess,
+  limitedMember,
+  memberChangeGain,
+  writeDenied,
+  type AccessMeta
+} from '../src/shared/sync'
 import { emptyMember } from '../src/shared/types'
 
 let base = ''
@@ -153,7 +163,8 @@ describe('Sync-Dienst', () => {
     // ein Mitglied darf sein eigenes Gerät hinzufügen
     await call('POST', '/api/pair/approve', { code: start.code }, mitglied)
     const done = await call('POST', '/api/pair/status', { code: start.code, secret: start.secret })
-    expect(done.name).toBe('Max Mitglied')
+    // verknüpft: der Name kommt aus dem Mitglied
+    expect(done.name).toBe('Aktiv')
     expect(done.profil).toBe('Mitglied')
 
     const me = await call('GET', '/api/me', undefined, mitglied)
@@ -162,7 +173,7 @@ describe('Sync-Dienst', () => {
     expect((await call('POST', '/api/restore', { restoreKey: 'X'.repeat(32) })).status).toBe(404)
 
     const admins = await call('GET', '/api/admin', undefined, admin)
-    const max = admins.users.find((u: { name: string }) => u.name === 'Max Mitglied')
+    const max = admins.users.find((u: { id: string }) => u.id === me.userId)
     expect(max.geraete).toBe(3)
     expect(max.restoreKey).toBe(me.restoreKey)
     // ein Mitglied kommt nicht an die Verwaltung
@@ -223,5 +234,342 @@ describe('Sync-Dienst', () => {
   it('meldet ein Gerät ab', async () => {
     expect((await call('DELETE', '/api/me/device', undefined, admin)).ok).toBe(true)
     expect((await call('GET', '/api/me', undefined, admin)).status).toBe(401)
+  })
+})
+
+describe('Rechte aus Vereinsfunktionen (rein)', () => {
+  const meta: AccessMeta = {
+    profiles: [...DEFAULT_PROFILES, { id: 'jugend', name: 'Jugend', rechte: ['tab.kalender', 'kalender.bearbeiten'] }],
+    functionProfiles: { vorsitzender: 'vorstand', jugendwart: 'jugend', spielleiter: 'mitglied', kassenwart: 'admin' },
+    defaultProfile: 'mitglied'
+  }
+  const m = (patch: Record<string, unknown>) => member('a', { nachname: 'Muster', vorname: 'Erika', status: 'aktiv', ...patch })
+  const linked = { name: 'alt', memberId: 'a' }
+
+  it('addiert die Rechte mehrerer Funktionen und nimmt den Namen aus dem Mitglied', () => {
+    const a = effectiveAccess(meta, linked, m({ funktion: 'Jugendwart, Spielleiter' }))
+    expect(a.quelle).toBe('funktion')
+    expect(a.profile).toEqual(['jugend', 'mitglied'])
+    expect(a.funktionen).toEqual(['Jugendwart', 'Spielleiter'])
+    expect(a.rechte).toContain('kalender.bearbeiten')
+    expect(a.rechte).toContain('planung.antworten')
+    expect(a.name).toBe('Muster, Erika')
+    expect(accessLabel(meta, a)).toBe('Jugend + Mitglied')
+  })
+
+  it('nimmt ohne zugeordnete Funktion die Standardgruppe; „admin“ zählt nie über eine Funktion', () => {
+    const ohne = effectiveAccess(meta, linked, m({ funktion: '' }))
+    expect(ohne.quelle).toBe('standard')
+    expect(ohne.profile).toEqual(['mitglied'])
+    expect(accessLabel(meta, ohne)).toBe('Mitglied (Standard)')
+    // unbekannte Funktion und Funktion mit „admin“: wie ohne Funktion
+    const kasse = effectiveAccess(meta, linked, m({ funktion: 'Kassenwart, Platzwart' }))
+    expect(kasse.quelle).toBe('standard')
+    expect(kasse.rechte).not.toContain('sync.verwalten')
+  })
+
+  it('beendet den Zugang bei abgemeldeten oder gelöschten Mitgliedern; von Hand gesetzt geht vor', () => {
+    const weg = effectiveAccess(meta, linked, m({ status: 'abgemeldet', funktion: 'Vorsitzender' }))
+    expect(weg.quelle).toBe('beendet')
+    expect(weg.rechte).toEqual([])
+    expect(weg.hinweis).toMatch(/abgemeldet/)
+    expect(effectiveAccess(meta, linked, null).quelle).toBe('beendet')
+    expect(effectiveAccess(meta, linked, null).hinweis).toMatch(/gelöscht/)
+    const hand = effectiveAccess(meta, { ...linked, profileOverride: 'lesen' }, m({ status: 'abgemeldet' }))
+    expect(hand.quelle).toBe('manuell')
+    expect(hand.profile).toEqual(['lesen'])
+    expect(hand.hinweis).toMatch(/abgemeldet/)
+    // Nicht-Mitglied: Gruppe von Hand, Name des Nutzers
+    const person = effectiveAccess(meta, { name: 'Technik', profileOverride: 'admin' }, null)
+    expect(person).toMatchObject({ quelle: 'manuell', name: 'Technik', hinweis: '' })
+    expect(person.rechte).toContain('sync.verwalten')
+  })
+
+  it('erkennt Änderungen, die einem verknüpften Nutzer mehr Rechte gäben', () => {
+    const users = [{ name: 'x', memberId: 'a' }]
+    const before = m({ funktion: '' })
+    expect(memberChangeGain(meta, users, 'a', before, { ...before, funktion: 'Vorsitzender' })).toBe(users[0])
+    expect(memberChangeGain(meta, users, 'a', { ...before, funktion: 'Vorsitzender' }, before)).toBeNull()
+    // nicht verknüpft oder von Hand gesetzt: nie
+    expect(memberChangeGain(meta, users, 'b', before, { ...before, funktion: 'Vorsitzender' })).toBeNull()
+    expect(memberChangeGain(meta, [{ ...users[0], profileOverride: 'mitglied' }], 'a', before, { ...before, funktion: 'Vorsitzender' })).toBeNull()
+    // Wieder anmelden oder neu anlegen öffnet den Zugang wieder
+    expect(memberChangeGain(meta, users, 'a', { ...before, status: 'abgemeldet' }, before)).toBe(users[0])
+    expect(memberChangeGain(meta, users, 'a', null, before)).toBe(users[0])
+    expect(memberChangeGain(meta, users, 'a', before, null)).toBeNull()
+  })
+})
+
+describe('Sync-Dienst ab 2.2: Kopplung und Rechte aus Funktionen', () => {
+  let admin = ''
+  let adminId = ''
+  const tokens: Record<string, string> = {}
+  const ids: Record<string, string> = {}
+
+  /** Neuer Client: Code ohne Namen holen, vom Admin für `ziel` bestätigen lassen */
+  async function pair(ziel: Record<string, unknown>, by = admin) {
+    const start = await call('POST', '/api/pair/start', {})
+    expect(start.code).toMatch(/^[1-9]\d{5}$/)
+    expect(Date.parse(start.ablauf)).toBeGreaterThan(Date.now())
+    const ok = await call('POST', '/api/pair/approve', { code: start.code, ziel }, by)
+    const done = ok.ok ? await call('POST', '/api/pair/status', { code: start.code, secret: start.secret }) : null
+    return { ok, done }
+  }
+  const push = (token: string, ops: unknown[]) => call('POST', '/api/sync/push', { ops }, token)
+  const user = async (id: string) => (await call('GET', '/api/admin', undefined, admin)).users.find((u: { id: string }) => u.id === id)
+
+  it('richtet einen Verein ein und ordnet Funktionen Gruppen zu', async () => {
+    const r = await call('POST', '/api/clubs', { verein: 'SK Beispiel', name: 'Ada Admin' })
+    admin = r.token
+    adminId = r.userId
+    expect(r.quelle).toBe('manuell')
+    expect(r.regeln.defaultProfile).toBe('mitglied')
+    await push(admin, [
+      { col: 'members', id: 'v1', data: member('v1', { nachname: 'Vorne', vorname: 'Vera', status: 'aktiv', funktion: 'Vorsitzender' }) },
+      { col: 'members', id: 's1', data: member('s1', { nachname: 'Spiel', vorname: 'Sam', status: 'aktiv', funktion: 'Spielleiter, Jugendwart' }) },
+      { col: 'members', id: 'n1', data: member('n1', { nachname: 'Neu', vorname: 'Nina', status: 'aktiv' }) },
+      { col: 'members', id: 'x1', data: member('x1', { nachname: 'Weg', vorname: 'Xaver', status: 'abgemeldet' }) }
+    ])
+    const view = await call('POST', '/api/admin/profiles', { name: 'Jugend', rechte: ['tab.kalender', 'kalender.bearbeiten'] }, admin)
+    ids.jugend = view.profiles.find((p: { name: string }) => p.name === 'Jugend').id
+
+    // „admin“ nie über Funktionen oder als Standard, keine unbekannten Gruppen
+    expect((await call('POST', '/api/admin/functions', { functionProfiles: { Kassenwart: 'admin' }, defaultProfile: 'mitglied' }, admin)).status).toBe(400)
+    expect((await call('POST', '/api/admin/functions', { functionProfiles: {}, defaultProfile: 'admin' }, admin)).status).toBe(400)
+    expect((await call('POST', '/api/admin/functions', { functionProfiles: { X: 'gibtsnicht' }, defaultProfile: 'mitglied' }, admin)).status).toBe(400)
+
+    const fn = await call(
+      'POST',
+      '/api/admin/functions',
+      { functionProfiles: { Vorsitzender: 'vorstand', Jugendwart: ids.jugend, Spielleiter: 'mitglied', Platzwart: '' }, defaultProfile: 'mitglied' },
+      admin
+    )
+    expect(fn.functionProfiles).toEqual({ vorsitzender: 'vorstand', jugendwart: ids.jugend, spielleiter: 'mitglied' })
+    expect(fn.defaultProfile).toBe('mitglied')
+  })
+
+  it('koppelt ein Vereinsmitglied ohne Namensfeld; Rechte aus der Standardgruppe', async () => {
+    const { ok, done } = await pair({ art: 'mitglied', memberId: 'n1' })
+    expect(ok).toMatchObject({ ok: true, art: 'mitglied', name: 'Neu, Nina' })
+    expect(done.state).toBe('done')
+    expect(done).toMatchObject({ name: 'Neu, Nina', quelle: 'standard', profil: 'Mitglied (Standard)', memberId: 'n1' })
+    tokens.n1 = done.token
+    ids.n1 = done.userId
+    // schon verknüpft: klare Meldung
+    const again = await pair({ art: 'mitglied', memberId: 'n1' })
+    expect(again.ok.status).toBe(409)
+    expect(again.ok.error).toMatch(/schon mit einem Nutzer verknüpft/)
+    expect((await pair({ art: 'mitglied', memberId: 'gibtsnicht' })).ok.status).toBe(404)
+    // abgemeldet nur mit Gruppe von Hand
+    expect((await pair({ art: 'mitglied', memberId: 'x1' })).ok.status).toBe(400)
+  })
+
+  it('addiert die Rechte mehrerer Funktionen', async () => {
+    const { done } = await pair({ art: 'mitglied', memberId: 's1' })
+    expect(done.quelle).toBe('funktion')
+    expect(done.profil).toBe('Mitglied + Jugend')
+    expect(done.rechte).toEqual(expect.arrayContaining(['kalender.bearbeiten', 'planung.antworten', 'tab.mitglieder']))
+    expect(done.rechte).not.toContain('mitglieder.bearbeiten')
+    tokens.s1 = done.token
+    ids.s1 = done.userId
+    const u = await user(ids.s1)
+    expect(u.effektiv).toMatchObject({ quelle: 'funktion', funktionen: ['Spielleiter', 'Jugendwart'] })
+    expect(u.profileOverride).toBe('')
+  })
+
+  it('koppelt Personen ohne Mitgliedschaft nur mit Gruppe', async () => {
+    expect((await pair({ art: 'person', name: 'Technik Hilfe' })).ok.status).toBe(400)
+    const { ok, done } = await pair({ art: 'person', name: 'Technik Hilfe', profileId: 'lesen' })
+    expect(ok).toMatchObject({ art: 'person', name: 'Technik Hilfe' })
+    expect(done).toMatchObject({ quelle: 'manuell', profil: 'Alles lesen', memberId: '' })
+    ids.technik = done.userId
+    // Überschreibung aufheben geht bei Nicht-Mitgliedern nicht
+    expect((await call('POST', `/api/admin/users/${ids.technik}`, { profileOverride: '' }, admin)).status).toBe(400)
+    expect((await user(ids.technik)).profileOverride).toBe('lesen')
+  })
+
+  it('verbindet weitere Geräte: eigene ohne Verwaltungsrecht, fremde nur als Admin', async () => {
+    const own = await pair({ art: 'geraet', userId: ids.n1 }, tokens.n1)
+    expect(own.ok).toMatchObject({ art: 'geraet', name: 'Neu, Nina' })
+    expect(own.done.userId).toBe(ids.n1)
+    expect((await pair({ art: 'geraet', userId: ids.s1 }, tokens.n1)).ok.status).toBe(403)
+    // ohne Verwaltungsrecht auch kein neuer Nutzer
+    expect((await pair({ art: 'person', name: 'X', profileId: 'mitglied' }, tokens.n1)).ok.status).toBe(403)
+    const other = await pair({ art: 'geraet', userId: ids.s1 })
+    expect(other.done.userId).toBe(ids.s1)
+    expect((await user(ids.s1)).geraete).toBe(2)
+  })
+
+  it('bleibt kompatibel zu Clients bis 2.1', async () => {
+    const join = await call('POST', '/api/pair/start', { kind: 'join', name: 'Otto Alt' })
+    const ok = await call('POST', '/api/pair/approve', { code: join.code, profileId: 'mitglied' }, admin)
+    expect(ok).toMatchObject({ art: 'join', name: 'Otto Alt' })
+    const done = await call('POST', '/api/pair/status', { code: join.code, secret: join.secret })
+    expect(done).toMatchObject({ name: 'Otto Alt', profil: 'Mitglied', quelle: 'manuell' })
+    const u = await user(done.userId)
+    expect(u).toMatchObject({ profileOverride: 'mitglied', profileId: 'mitglied' })
+
+    const dev = await call('POST', '/api/pair/start', { kind: 'device' })
+    expect((await call('POST', '/api/pair/approve', { code: dev.code }, tokens.n1)).art).toBe('device')
+    expect((await call('POST', '/api/pair/status', { code: dev.code, secret: dev.secret })).userId).toBe(ids.n1)
+
+    // alter Admin-Client bestätigt einen neuen Code ohne Namen: Hinweis aufs Update
+    const neu = await call('POST', '/api/pair/start', {})
+    const old = await call('POST', '/api/pair/approve', { code: neu.code, profileId: 'mitglied' }, admin)
+    expect(old.status).toBe(400)
+    expect(old.error).toMatch(/aktualisiere/)
+    // alter Aufruf „eigenes Gerät“ ohne Profil gilt weiter
+    expect((await call('POST', '/api/pair/approve', { code: neu.code }, tokens.n1)).art).toBe('device')
+
+    // altes profileId bei Nutzeränderungen wirkt als Überschreibung
+    await call('POST', `/api/admin/users/${done.userId}`, { profileId: 'lesen' }, admin)
+    expect((await user(done.userId)).profileOverride).toBe('lesen')
+  })
+
+  it('ändert die Rechte sofort live, wenn sich die Funktion eines Mitglieds ändert', async () => {
+    const before = await call('GET', '/api/me', undefined, tokens.n1)
+    const res = await fetch(`${base}/api/sync/events`, { headers: { Authorization: `Bearer ${tokens.n1}` } })
+    const reader = res.body!.getReader()
+    let seen = ''
+    const until = async (needle: string) => {
+      while (!seen.includes(needle)) seen += new TextDecoder().decode((await reader.read()).value)
+    }
+    await until('event: hello')
+    const nina = member('n1', { nachname: 'Neu', vorname: 'Nina', status: 'aktiv', funktion: 'Vorsitzender' })
+    expect((await push(admin, [{ col: 'members', id: 'n1', data: nina }])).rejected).toEqual([])
+    await until('event: me')
+    await reader.cancel()
+    const after = await call('GET', '/api/me', undefined, tokens.n1)
+    expect(after.rev).toBe(before.rev + 1)
+    expect(after).toMatchObject({ quelle: 'funktion', profil: 'Vorstand' })
+    expect(after.rechte).toContain('mitglieder.bearbeiten')
+    // wer Mitglieder bearbeitet, bekommt die Regeln für die Vorprüfung
+    expect(after.regeln.verknuepft).toEqual(expect.arrayContaining(['n1', 's1']))
+    expect(after.regeln.functionProfiles.vorsitzender).toBe('vorstand')
+
+    // Funktionszuordnung geändert: ebenfalls neue Rechte
+    await call('POST', '/api/admin/functions', { functionProfiles: { Vorsitzender: 'vorstand', Jugendwart: ids.jugend }, defaultProfile: 'lesen' }, admin)
+    const s1 = await call('GET', '/api/me', undefined, tokens.s1)
+    expect(s1.profil).toBe('Jugend')
+    await call('POST', '/api/admin/functions', { functionProfiles: { Vorsitzender: 'vorstand', Jugendwart: ids.jugend, Spielleiter: 'mitglied' }, defaultProfile: 'mitglied' }, admin)
+    expect((await call('GET', '/api/me', undefined, tokens.s1)).profil).toBe('Mitglied + Jugend')
+  })
+
+  it('lehnt Rechtezuwachs ohne „Nutzer verwalten“ ab, Rechte nehmen geht', async () => {
+    const sam = member('s1', { nachname: 'Spiel', vorname: 'Sam', status: 'aktiv', funktion: 'Spielleiter, Jugendwart' })
+    const up = await push(tokens.n1, [{ col: 'members', id: 's1', data: { ...sam, funktion: 'Vorsitzender' } }])
+    expect(up.rejected[0].grund).toMatch(/mehr Rechte/)
+    expect(up.rejected[0].data.funktion).toBe('Spielleiter, Jugendwart')
+    // nicht verknüpftes Mitglied: frei
+    expect((await push(tokens.n1, [{ col: 'members', id: 'u9', data: member('u9', { nachname: 'Frei', status: 'aktiv', funktion: 'Vorsitzender' }) }])).rejected).toEqual([])
+    // weniger Rechte: erlaubt
+    expect((await push(tokens.n1, [{ col: 'members', id: 's1', data: { ...sam, funktion: 'Spielleiter' } }])).rejected).toEqual([])
+    expect((await call('GET', '/api/me', undefined, tokens.s1)).rechte).not.toContain('kalender.bearbeiten')
+  })
+
+  it('beendet den Zugang abgemeldeter Mitglieder; ein Admin kann ihn wieder öffnen', async () => {
+    const sam = member('s1', { nachname: 'Spiel', vorname: 'Sam', status: 'aktiv', funktion: 'Spielleiter' })
+    expect((await push(tokens.n1, [{ col: 'members', id: 's1', data: { ...sam, status: 'abgemeldet' } }])).rejected).toEqual([])
+    const denied = await call('GET', '/api/sync/changes?since=0', undefined, tokens.s1)
+    expect(denied.status).toBe(403)
+    expect(denied.error).toBe(ACCESS_ENDED)
+    expect((await push(tokens.s1, [])).status).toBe(403)
+    // eigener Stand bleibt lesbar
+    const me = await call('GET', '/api/me', undefined, tokens.s1)
+    expect(me).toMatchObject({ quelle: 'beendet', rechte: [], profil: 'Zugang beendet' })
+    expect((await user(ids.s1)).effektiv).toMatchObject({ quelle: 'beendet', hinweis: 'Mitgliedseintrag abgemeldet' })
+    // wieder anmelden ist Rechtezuwachs
+    expect((await push(tokens.n1, [{ col: 'members', id: 's1', data: sam }])).rejected[0].grund).toMatch(/mehr Rechte/)
+    // Gruppe von Hand
+    await call('POST', `/api/admin/users/${ids.s1}`, { profileOverride: 'mitglied' }, admin)
+    expect((await call('GET', '/api/sync/changes?since=0', undefined, tokens.s1)).status).toBe(200)
+    expect((await user(ids.s1)).effektiv).toMatchObject({ quelle: 'manuell', hinweis: 'Mitgliedseintrag abgemeldet' })
+    // Überschreibung aufheben: wieder aus dem Mitglied
+    await call('POST', `/api/admin/users/${ids.s1}`, { profileOverride: '' }, admin)
+    expect((await call('GET', '/api/me', undefined, tokens.s1)).quelle).toBe('beendet')
+    expect((await push(admin, [{ col: 'members', id: 's1', data: sam }])).rejected).toEqual([])
+    expect((await call('GET', '/api/me', undefined, tokens.s1)).quelle).toBe('funktion')
+  })
+
+  it('lässt den letzten Admin weder entfernen noch herabstufen', async () => {
+    expect((await call('POST', `/api/admin/users/${adminId}`, { profileOverride: 'vorstand' }, admin)).status).toBe(400)
+    expect((await call('POST', `/api/admin/users/${adminId}`, { profileOverride: '' }, admin)).status).toBe(400)
+    expect((await call('DELETE', `/api/admin/users/${adminId}`, undefined, admin)).status).toBe(400)
+    expect((await user(adminId)).profileOverride).toBe('admin')
+
+    // Admin-Rechte über eine eigene Gruppe mit „Nutzer verwalten“ und eine Funktion
+    const view = await call('POST', '/api/admin/profiles', { name: 'Leitung', rechte: [...DEFAULT_PROFILES.find((p) => p.id === 'mitglied')!.rechte, 'sync.verwalten'] }, admin)
+    const leitung = view.profiles.find((p: { name: string }) => p.name === 'Leitung').id
+    await call('POST', '/api/admin/functions', { functionProfiles: { Vorsitzender: 'vorstand', Kassenwart: leitung }, defaultProfile: 'mitglied' }, admin)
+    await push(admin, [{ col: 'members', id: 'v1', data: member('v1', { nachname: 'Vorne', vorname: 'Vera', status: 'aktiv', funktion: 'Kassenwart' }) }])
+    // Admin mit Mitglied verknüpfen und die Überschreibung aufheben: Rechte jetzt aus der Funktion
+    await call('POST', `/api/admin/users/${adminId}`, { memberId: 'v1', profileOverride: '' }, admin)
+    expect((await user(adminId)).effektiv).toMatchObject({ quelle: 'funktion', profile: [leitung] })
+    // Die Funktion wegnehmen ließe den Verein ohne Admin
+    const res = await push(tokens.n1, [{ col: 'members', id: 'v1', data: member('v1', { nachname: 'Vorne', vorname: 'Vera', status: 'aktiv', funktion: '' }) }])
+    expect(res.rejected[0].grund).toMatch(/mindestens einen Admin/)
+    expect((await call('POST', '/api/admin/functions', { functionProfiles: {}, defaultProfile: 'mitglied' }, admin)).status).toBe(400)
+    expect((await call('POST', `/api/admin/profiles/${leitung}`, { name: 'Leitung', rechte: ['tab.mitglieder'] }, admin)).status).toBe(400)
+    expect((await call('DELETE', `/api/admin/profiles/${leitung}`, undefined, admin)).status).toBe(400)
+    // zurück auf Admin von Hand
+    await call('POST', `/api/admin/users/${adminId}`, { profileOverride: 'admin' }, admin)
+    expect((await user(adminId)).effektiv.quelle).toBe('manuell')
+  })
+
+  it('verbietet „admin“ als Funktionsgruppe auch für Nicht-Admins', async () => {
+    expect((await call('POST', '/api/admin/functions', { functionProfiles: {}, defaultProfile: 'mitglied' }, tokens.n1)).status).toBe(403)
+  })
+})
+
+describe('Umstieg bestehender Vereine auf 2.2', () => {
+  it('überführt Profile in Überschreibungen, wo die Funktion anderes ergäbe', async () => {
+    const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'sync-migrate-'))
+    const clubDir = path.join(dir2, 'clubs', 'c1')
+    fs.mkdirSync(clubDir, { recursive: true })
+    const tok = (n: number) => String(n).repeat(64)
+    const sha = (t: string) => createHash('sha256').update(t).digest('hex')
+    const legacy = (id: string, profileId: string, memberId?: string) => ({ id, name: `Nutzer ${id}`, profileId, memberId, restoreKey: id.repeat(32).slice(0, 32), seit: '', rev: 1 })
+    fs.writeFileSync(
+      path.join(clubDir, 'meta.json'),
+      JSON.stringify({
+        id: 'c1',
+        verein: 'Testverein',
+        seit: '',
+        seq: 3,
+        ord: 3,
+        profiles: DEFAULT_PROFILES,
+        users: [legacy('u1', 'admin'), legacy('u2', 'mitglied', 'a'), legacy('u3', 'vorstand', 'b'), legacy('u4', 'mitglied', 'c'), legacy('u5', 'lesen')],
+        devices: [1, 2].map((n) => ({ id: `d${n}`, userId: `u${n}`, tokenHash: sha(tok(n)), seit: '', zuletzt: '' }))
+      })
+    )
+    fs.writeFileSync(
+      path.join(clubDir, 'records.json'),
+      JSON.stringify({
+        members: {
+          a: { seq: 1, ord: 1, data: member('a', { nachname: 'A', status: 'aktiv' }) },
+          b: { seq: 2, ord: 2, data: member('b', { nachname: 'B', status: 'aktiv', funktion: 'Vorsitzender' }) },
+          c: { seq: 3, ord: 3, data: member('c', { nachname: 'C', status: 'abgemeldet' }) }
+        }
+      })
+    )
+    const srv = createSyncServer({ dataDir: dir2 })
+    await new Promise<void>((r) => srv.server.listen(0, '127.0.0.1', () => r()))
+    const port = (srv.server.address() as { port: number }).port
+    const get = async (p: string, t: string) => (await fetch(`http://127.0.0.1:${port}${p}`, { headers: { Authorization: `Bearer ${t}` } })).json()
+    const view = await get('/api/admin', tok(1))
+    const by = (id: string) => view.users.find((u: { id: string }) => u.id === id)
+    expect(view.functionProfiles).toEqual({})
+    expect(view.defaultProfile).toBe('mitglied')
+    // ohne Mitglied: bisheriges Profil von Hand
+    expect(by('u1')).toMatchObject({ profileOverride: 'admin', effektiv: { quelle: 'manuell' } })
+    expect(by('u5')).toMatchObject({ profileOverride: 'lesen', effektiv: { quelle: 'manuell' } })
+    // gleiches Ergebnis wie aus dem Mitglied: keine Überschreibung
+    expect(by('u2')).toMatchObject({ profileOverride: '', effektiv: { quelle: 'standard' }, name: 'A' })
+    // abweichend (Vorstand ohne Zuordnung, abgemeldet): von Hand, damit sich nichts unbemerkt ändert
+    expect(by('u3')).toMatchObject({ profileOverride: 'vorstand', effektiv: { quelle: 'manuell' } })
+    expect(by('u4')).toMatchObject({ profileOverride: 'mitglied', effektiv: { quelle: 'manuell', hinweis: 'Mitgliedseintrag abgemeldet' } })
+    expect((await get('/api/me', tok(2))).quelle).toBe('standard')
+    srv.close()
+    fs.rmSync(dir2, { recursive: true, force: true })
   })
 })

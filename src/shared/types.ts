@@ -1,4 +1,5 @@
-import type { PairPending, Profile, SyncAdmin, SyncInfo } from './sync'
+import type { PairApproveResult, PairPending, PairTarget, Profile, SyncAdmin, SyncFunctionsPatch, SyncInfo, SyncUserPatch } from './sync'
+import type { BackupPreview, BackupSettings, BackupStatus } from './backup'
 export const STATUS = ['aktiv', 'passiv', 'anmelden', 'abmelden', 'abgemeldet'] as const
 export type Status = (typeof STATUS)[number]
 
@@ -533,20 +534,37 @@ export interface Api {
   exportPdf(defaultName: string, landscape: boolean, footer: string, randlos?: boolean): Promise<boolean>
   print(landscape: boolean, randlos?: boolean): Promise<void>
   syncCreate(server: string, verein: string, name: string): Promise<AppState>
-  syncStartPair(server: string, kind: 'join' | 'device', name: string): Promise<AppState>
+  /** Holt sofort einen Code, den ein Admin bestätigt, und erneuert ihn still; `kind`/`name` nur für den alten Ablauf */
+  syncStartPair(server: string, kind?: 'join' | 'device', name?: string): Promise<AppState>
   syncCancelPair(): Promise<AppState>
   syncRestore(server: string, restoreKey: string): Promise<AppState>
-  syncApprove(code: string, profileId?: string): Promise<{ art: string; name: string }>
+  /** Ohne Ziel: eigenes weiteres Gerät. Ein Text ist der alte Aufruf mit Profil-id (Codes mit Namen bis 2.1). */
+  syncApprove(code: string, ziel?: PairTarget | string): Promise<PairApproveResult>
   syncRestoreKey(): Promise<string>
   syncRenewKey(): Promise<AppState>
   syncLeave(): Promise<AppState>
   syncNow(): Promise<AppState>
   syncDismissNotice(): Promise<AppState>
   syncAdmin(): Promise<SyncAdmin>
-  syncAdminUser(id: string, patch: { profileId?: string; name?: string; restoreKey?: 'neu'; memberId?: string }): Promise<SyncAdmin>
+  syncAdminUser(id: string, patch: SyncUserPatch): Promise<SyncAdmin>
+  syncAdminFunctions(data: SyncFunctionsPatch): Promise<SyncAdmin>
   syncAdminRemoveUser(id: string): Promise<SyncAdmin>
   syncAdminProfile(profile: { id?: string; name: string; rechte: Profile['rechte'] }): Promise<SyncAdmin>
   syncAdminDeleteProfile(id: string): Promise<SyncAdmin>
+  /** Automatisches Backup dieses Geräts: Einstellungen und vorhandene Backups */
+  getBackup(): Promise<BackupStatus>
+  /** `letztes` lässt sich nicht setzen */
+  saveBackup(patch: Partial<BackupSettings>): Promise<BackupStatus>
+  backupNow(): Promise<BackupStatus>
+  /** Legt ein Backup an, wenn es fällig ist (beim Start, stündlich, iOS: beim Wechsel in den Vordergrund) */
+  backupIfDue(): Promise<BackupStatus>
+  /** Ordnerdialog; null, wenn abgebrochen (iOS: fester Ordner, immer null) */
+  pickBackupDir(): Promise<BackupStatus | null>
+  revealBackupDir(): Promise<void>
+  /** Liest ein Backup, ohne etwas zu ändern, und stellt es dem heutigen Stand gegenüber */
+  previewBackup(datei: string): Promise<BackupPreview>
+  /** Sichert den jetzigen Stand und ersetzt die Daten durch das Backup; mit Synchronisierung nur mit sync.verwalten */
+  restoreBackup(datei: string): Promise<AppState>
   checkForUpdate(): Promise<UpdateInfo>
   installUpdate(): Promise<{ ok: boolean; message: string }>
   onUpdateProgress(cb: (percent: number) => void): () => void

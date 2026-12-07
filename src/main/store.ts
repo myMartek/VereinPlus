@@ -17,7 +17,8 @@ import {
   type TeamResult
 } from '../shared/types'
 
-const FILES = {
+/** Daten-Dateien im Datenordner; dazu kommt das Vereinslogo (logo.png usw.) */
+export const FILES = {
   members: 'mitglieder.json',
   teamResults: 'mannschaftskaempfe.json',
   settings: 'einstellungen.json',
@@ -33,6 +34,8 @@ const MAX_BACKUPS = 30
 
 interface Config {
   dataDir: string
+  /** Einstellungen des automatischen Backups (src/main/backup.ts) */
+  backup?: unknown
 }
 
 function configPath(): string {
@@ -357,7 +360,8 @@ export class Store {
       for (const entry of entries) fs.rmSync(path.join(from, entry), { recursive: true, force: true })
     }
     this.dataDir = target
-    writeJson(configPath(), { dataDir: target } satisfies Config)
+    // Andere Einträge der Konfiguration (Backup) bleiben stehen
+    writeJson(configPath(), { ...readJson<Partial<Config>>(configPath(), {}), dataDir: target } satisfies Config)
     this.load()
   }
 }

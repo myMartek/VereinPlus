@@ -2926,3 +2926,123 @@ tr.off td {
 .segmented.disabled {
   opacity: 0.55;
 }
+
+/* Einstellungen › Synchronisierung: Einstieg, Code bestätigen, Nutzerliste */
+.card.sst-hero {
+  padding: 26px 20px 18px;
+  text-align: center;
+}
+
+.card.sst-hero h2 {
+  font-size: calc(var(--fs) + 5px);
+}
+
+.sst-lead {
+  max-width: 540px;
+  margin: 0 auto;
+  line-height: 1.5;
+}
+
+.sst-wait {
+  padding: 26px 0 18px;
+}
+
+.sst-small {
+  max-width: 560px;
+  margin: 14px auto 0;
+  font-size: calc(var(--fs) - 1px);
+  line-height: 1.45;
+}
+
+.sst-toggle {
+  font-size: var(--fs);
+  font-weight: 550;
+}
+
+.sst-foot {
+  padding: 2px 16px 8px;
+  text-align: center;
+}
+
+.sst-foot .inline {
+  justify-content: center;
+}
+
+.sst-code {
+  width: 130px;
+  font-size: 18px;
+  letter-spacing: 3px;
+  text-align: center;
+}
+
+.sst-needless {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 16px 10px;
+}
+
+.sst-needless .btn {
+  flex: none;
+}
+
+.sst-users .sst-select {
+  width: 100%;
+  max-width: 220px;
+}
+
+.sst-sub {
+  margin-top: 3px;
+  font-size: calc(var(--fs) - 1px);
+  line-height: 1.35;
+}
+
+.sst-users td {
+  vertical-align: top;
+}
+
+/* Code bestätigen: Mitgliederauswahl */
+.results.sap-list {
+  max-height: 300px;
+}
+
+.results.sap-list button {
+  align-items: center;
+}
+
+.results.sap-list button.active {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.results.sap-list button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.results.sap-list button:disabled:hover {
+  background: transparent;
+}
+
+.sap-hint {
+  font-size: calc(var(--fs) - 1px);
+  white-space: nowrap;
+}
+
+/* Einstellungen › Funktionen im Verein */
+.table.sfn-table {
+  margin-bottom: 4px;
+}
+
+.table.compact.sfn-table th:first-child,
+.table.compact.sfn-table td:first-child {
+  padding-left: 0;
+}
+
+.table.compact.sfn-table th:last-child,
+.table.compact.sfn-table td:last-child {
+  padding-right: 0;
+}
+
+.table.sfn-table td {
+  vertical-align: middle;
+}

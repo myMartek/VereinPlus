@@ -90,19 +90,20 @@ private struct TabRoot: View {
     private var rest: [Page] { model.pages.filter { !Page.tabs.contains($0) } }
 
     var body: some View {
+        // Klassische Tabs (tabItem/tag): laufen gleich unter iOS 17 und neuer
         TabView(selection: $tab) {
             ForEach(tabs) { page in
-                Tab(page.tabTitle, systemImage: page.systemImage, value: page.rawValue) {
-                    NavigationStack { PageView(page: page) }
-                }
+                NavigationStack { PageView(page: page) }
+                    .tabItem { Label(page.tabTitle, systemImage: page.systemImage) }
+                    .tag(page.rawValue)
             }
             if !rest.isEmpty {
-                Tab("Mehr", systemImage: "ellipsis.circle", value: "mehr") {
-                    NavigationStack(path: $morePath) {
-                        MoreList(pages: rest) { open($0) }
-                            .navigationDestination(for: Page.self) { PageView(page: $0) }
-                    }
+                NavigationStack(path: $morePath) {
+                    MoreList(pages: rest) { open($0) }
+                        .navigationDestination(for: Page.self) { PageView(page: $0) }
                 }
+                .tabItem { Label("Mehr", systemImage: "ellipsis.circle") }
+                .tag("mehr")
             }
         }
         .onAppear { show(model.page) }
@@ -208,7 +209,7 @@ private struct SplitRoot: View {
                 }
             }
             .navigationTitle(model.state?.settings.vereinsname.isEmpty == false ? "Verein" : "Mitgliederverwaltung")
-            .toolbar(removing: .title)
+            .sidebarTitleHidden()
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -335,4 +336,16 @@ struct AppMessages: ViewModifier {
 
 extension View {
     func appMessages() -> some View { modifier(AppMessages()) }
+}
+
+private extension View {
+    /// Titel über der Seitenleiste ausblenden (der Vereinskopf steht direkt darunter); unter iOS 17 bleibt er klein stehen
+    @ViewBuilder
+    func sidebarTitleHidden() -> some View {
+        if #available(iOS 18.0, *) {
+            toolbar(removing: .title)
+        } else {
+            navigationBarTitleDisplayMode(.inline)
+        }
+    }
 }

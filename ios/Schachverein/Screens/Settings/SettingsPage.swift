@@ -7,12 +7,28 @@ struct SettingsPageData: Decodable, Sendable {
     struct Funktion: Decodable, Sendable, Identifiable {
         var id: String { name }
         let name: String
-        /// Bei mindestens einem Mitglied eingetragen
-        let benutzt: Bool
+        /// Bei so vielen Mitgliedern eingetragen
+        let anzahl: Int
         /// Gehört zum Verteiler „Vorstand und Funktionsträger“
         let vorstand: Bool
+        /// Schlüssel für die Berechtigungsgruppe (normalisierter Name)
+        let schluessel: String
         /// Liste „nicht im Vorstand“ nach dem Umschalten
         let umschalten: [String]
+    }
+
+    /// Berechtigungsgruppen je Funktion; nil ohne Synchronisierung
+    struct Rechte: Decodable, Sendable {
+        /// Darf die Gruppen ändern („Nutzer und Profile verwalten“)
+        let verwalten: Bool
+        let rules: SettingsFunctionRules
+
+        private enum CodingKeys: String, CodingKey { case verwalten }
+
+        init(from decoder: Decoder) throws {
+            verwalten = try decoder.container(keyedBy: CodingKeys.self).decode(Bool.self, forKey: .verwalten)
+            rules = try SettingsFunctionRules(from: decoder)
+        }
     }
 
     let locked: Bool
@@ -25,6 +41,28 @@ struct SettingsPageData: Decodable, Sendable {
     /// Was die Ehrungen ohne eigene Vorgabe nehmen
     let urkundeVorgabe: Urkunde
     let ignored: [DwzIgnoredEntry]
+    let rechte: Rechte?
+}
+
+/// Gruppen des Vereins und welche Funktion welche bekommt (aus den Regeln der Anmeldung oder von syncAdmin)
+struct SettingsFunctionRules: Decodable, Sendable {
+    struct Group: Decodable, Sendable, Identifiable {
+        let id: String
+        let name: String
+    }
+
+    let profiles: [Group]
+    /// Funktion (normalisiert) → Gruppe
+    let functionProfiles: [String: String]
+    /// Für verknüpfte Mitglieder ohne Funktion mit eigener Gruppe
+    let defaultProfile: String
+
+    /// „Admin“ gibt es nur von Hand je Nutzer, nie über eine Funktion
+    var choosable: [Group] { profiles.filter { $0.id != "admin" } }
+
+    func name(_ id: String) -> String {
+        profiles.first { $0.id == id }?.name ?? id
+    }
 }
 
 private let settingsRepoURL = URL(string: "https://github.com/myMartek/schachverein-mitgliederverwaltung")!
@@ -81,6 +119,8 @@ struct SettingsPage: View {
                     }
                 }
             }
+
+            SettingsBackupSection()
 
             Section {
                 Button {
@@ -399,20 +439,60 @@ private struct SettingsClubSearch: View {
 
 // MARK: - Funktionen im Verein
 
+private struct SettingsFunctionsPatch: Encodable {
+    let functionProfiles: [String: String]
+    let defaultProfile: String
+}
+
+/// Berechtigungsgruppen je Funktion: mit „Nutzer und Profile verwalten“ frisch vom Dienst und änderbar
+@MainActor
+@Observable
+private final class SettingsGroupStore {
+    /// Antwort von syncAdmin bzw. syncAdminFunctions; geht den Regeln der Anmeldung vor
+    var admin: SettingsFunctionRules?
+
+    func load(_ model: AppModel, manage: Bool) async {
+        admin = manage ? try? await model.call("syncAdmin") : nil
+    }
+
+    func rules(_ data: SettingsPageData) -> SettingsFunctionRules? {
+        guard let rechte = data.rechte else { return nil }
+        return admin ?? rechte.rules
+    }
+
+    func save(_ model: AppModel, _ rules: SettingsFunctionRules, functionProfiles: [String: String]? = nil, defaultProfile: String? = nil) {
+        let patch = SettingsFunctionsPatch(functionProfiles: functionProfiles ?? rules.functionProfiles,
+                                           defaultProfile: defaultProfile ?? rules.defaultProfile)
+        model.perform {
+            self.admin = try await model.call("syncAdminFunctions", patch)
+        }
+    }
+
+    func setGroup(_ model: AppModel, _ rules: SettingsFunctionRules, key: String, _ id: String) {
+        var map = rules.functionProfiles
+        map[key] = id.isEmpty ? nil : id
+        save(model, rules, functionProfiles: map)
+    }
+}
+
 private struct SettingsFunctionsPage: View {
     @Environment(AppModel.self) private var model
     @State private var neu = ""
+    @State private var groups = SettingsGroupStore()
 
     var body: some View {
+        let manage = model.state?.sync != nil && model.can("sync.verwalten")
         EngineView("settings.page") { (data: SettingsPageData) in
             list(data)
         }
         .navigationTitle("Funktionen im Verein")
+        .task(id: manage) { await groups.load(model, manage: manage) }
     }
 
     private func list(_ data: SettingsPageData) -> some View {
         let names = data.funktionen.map(\.name)
         let locked = data.locked
+        let rules = groups.rules(data)
         return List {
             if locked {
                 Label(settingsLockedNote, systemImage: "lock")
@@ -421,10 +501,12 @@ private struct SettingsFunctionsPage: View {
             }
             Section {
                 ForEach(data.funktionen) { f in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(f.name)
-                        if f.benutzt {
-                            Text("Bei Mitgliedern eingetragen").font(.footnote).foregroundStyle(.secondary)
+                    NavigationLink {
+                        SettingsFunctionDetail(name: f.name, groups: groups)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(f.name)
+                            Text(summary(f, rules)).font(.footnote).foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -440,7 +522,8 @@ private struct SettingsFunctionsPage: View {
                     Text("Noch keine Einträge").foregroundStyle(.secondary)
                 }
             } footer: {
-                Text("Diese Einträge stehen beim Mitglied zur Auswahl. Ein Mitglied kann mehrere Funktionen haben. Beim Import kommen neue Funktionen aus der Datei von selbst dazu. Wer eine entfernte Funktion hat, behält sie.")
+                Text("Diese Einträge stehen beim Mitglied zur Auswahl. Ein Mitglied kann mehrere Funktionen haben. Beim Import kommen neue Funktionen aus der Datei von selbst dazu. Wer eine entfernte Funktion hat, behält sie."
+                    + (rules != nil ? " Die Berechtigungsgruppe bestimmt, was ein Nutzer der App darf, der mit einem Mitglied mit dieser Funktion verknüpft ist. Bei mehreren Funktionen addieren sich die Rechte." : ""))
             }
 
             if !locked {
@@ -464,6 +547,25 @@ private struct SettingsFunctionsPage: View {
                 }
             }
 
+            if let rules, let rechte = data.rechte {
+                Section {
+                    if rechte.verwalten {
+                        Picker("Standardgruppe", selection: Binding(get: { rules.defaultProfile }, set: { id in
+                            groups.save(model, rules, defaultProfile: id)
+                        })) {
+                            ForEach(rules.choosable) { g in
+                                Text(g.name).tag(g.id)
+                            }
+                        }
+                    } else {
+                        LabeledContent("Standardgruppe", value: rules.name(rules.defaultProfile))
+                    }
+                } footer: {
+                    Text("Für verknüpfte Mitglieder ohne Funktion mit eigener Gruppe."
+                        + (rechte.verwalten ? "" : " Ändern kann, wer Nutzer und Profile verwalten darf."))
+                }
+            }
+
             if !data.funktionen.isEmpty {
                 Section {
                     ForEach(data.funktionen) { f in
@@ -474,7 +576,7 @@ private struct SettingsFunctionsPage: View {
                 } header: {
                     Text("Verteiler „Vorstand und Funktionsträger“")
                 } footer: {
-                    Text("Angekreuzte Funktionen gehören dazu. Im E-Mail-Verteiler gibt es außerdem je Funktion eine eigene Gruppe.")
+                    Text("Angekreuzte Funktionen gehören dazu; dieselbe Einstellung steht bei jeder Funktion. Im E-Mail-Verteiler gibt es außerdem je Funktion eine eigene Gruppe.")
                 }
                 .disabled(locked)
             }
@@ -482,6 +584,16 @@ private struct SettingsFunctionsPage: View {
         .toolbar {
             if !locked, !names.isEmpty { EditButton() }
         }
+    }
+
+    /// Nebenzeile: Mitglieder, Verteiler und Gruppe
+    private func summary(_ f: SettingsPageData.Funktion, _ rules: SettingsFunctionRules?) -> String {
+        var parts = [f.anzahl == 0 ? "Bei keinem Mitglied" : f.anzahl == 1 ? "1 Mitglied" : "\(f.anzahl) Mitglieder"]
+        parts.append(f.vorstand ? "im Vorstandsverteiler" : "nicht im Vorstandsverteiler")
+        if let rules {
+            parts.append(rules.functionProfiles[f.schluessel].map { "Gruppe \(rules.name($0))" } ?? "Standardgruppe")
+        }
+        return parts.joined(separator: " · ")
     }
 
     private func save(_ funktionen: [String]) {
@@ -496,6 +608,64 @@ private struct SettingsFunctionsPage: View {
             // Gleiche Schreibweisen zählen einmal, mehrere durch Komma getrennt gehen auch
             let merged: [String] = try await model.view("settings.addFunktion", ["name": name])
             if merged.count != names.count { try await model.run("saveSettings", ["funktionen": merged]) }
+        }
+    }
+}
+
+/// Eine Funktion: Vorstandsverteiler und Berechtigungsgruppe
+private struct SettingsFunctionDetail: View {
+    @Environment(AppModel.self) private var model
+    let name: String
+    let groups: SettingsGroupStore
+
+    var body: some View {
+        EngineView("settings.page") { (data: SettingsPageData) in
+            if let f = data.funktionen.first(where: { $0.name == name }) {
+                form(data, f)
+            } else {
+                ContentUnavailableView("Funktion nicht mehr in der Auswahl", systemImage: "tag.slash")
+            }
+        }
+        .navigationTitle(name)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func form(_ data: SettingsPageData, _ f: SettingsPageData.Funktion) -> some View {
+        let rules = groups.rules(data)
+        return Form {
+            Section {
+                Toggle("Im Vorstandsverteiler", isOn: Binding(get: { f.vorstand }, set: { _ in
+                    settingsSave(model, ["nichtImVorstand": AnyEncodable(f.umschalten)])
+                }))
+                .disabled(data.locked)
+            } footer: {
+                Text("Mitglieder mit dieser Funktion gehören zum E-Mail-Verteiler „Vorstand und Funktionsträger“. Dieselbe Einstellung steht auch in der Übersicht der Funktionen.")
+            }
+
+            if let rules, let rechte = data.rechte {
+                Section {
+                    if rechte.verwalten {
+                        Picker("Berechtigungsgruppe", selection: Binding(get: { rules.functionProfiles[f.schluessel] ?? "" }, set: { id in
+                            groups.setGroup(model, rules, key: f.schluessel, id)
+                        })) {
+                            Text("Keine eigene (Standard)").tag("")
+                            ForEach(rules.choosable) { g in
+                                Text(g.name).tag(g.id)
+                            }
+                        }
+                    } else {
+                        LabeledContent("Berechtigungsgruppe",
+                                       value: rules.functionProfiles[f.schluessel].map { rules.name($0) } ?? "Standard")
+                    }
+                } footer: {
+                    Text("Bestimmt, was ein Nutzer der App darf, der mit einem Mitglied mit dieser Funktion verknüpft ist. Bei mehreren Funktionen addieren sich die Rechte. Ohne eigene Gruppe gilt die Standardgruppe „\(rules.name(rules.defaultProfile))“."
+                        + (rechte.verwalten ? " Admin gibt es nur von Hand je Nutzer." : " Ändern kann, wer Nutzer und Profile verwalten darf."))
+                }
+            }
+
+            Section {
+                LabeledContent("Bei Mitgliedern eingetragen", value: "\(f.anzahl)")
+            }
         }
     }
 }

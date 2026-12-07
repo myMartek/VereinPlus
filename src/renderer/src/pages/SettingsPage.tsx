@@ -2,9 +2,12 @@ import { useEffect, useState } from 'react'
 import { formatDate } from '../../../shared/dates'
 import { mergeFunktionen, normalize, splitFunktionen } from '../../../shared/fields'
 import { ratingRanges, ratingRule } from '../../../shared/teamstats'
+import type { SyncAdmin, SyncFunctionsPatch } from '../../../shared/sync'
 import type { Club, DataDirCheck, DwzSchedule, Settings } from '../../../shared/types'
 import { ChangelogDialog } from '../Changelog'
+import { BackupSettings } from '../BackupSettings'
 import { SyncSettings } from '../SyncSettings'
+import { message } from '../syncAccess'
 import { Modal, Segmented, Toolbar, can, useApp } from '../ui'
 
 const REPO_URL = 'https://github.com/myMartek/schachverein-mitgliederverwaltung'
@@ -140,6 +143,48 @@ export function SettingsPage() {
   ).slice(settings.funktionen.length)
   const benutzt = new Set(state.members.flatMap((m) => splitFunktionen(m.funktion)).map((f) => normalize(f)))
 
+  // Vorstandsverteiler: gespeichert als Ausschlussliste; je Funktion und in der Übersicht dieselben Daten
+  const imVerteilerAus = (f: string) => (settings.nichtImVorstand ?? []).some((x) => normalize(x) === normalize(f))
+  const toggleVorstand = (f: string) =>
+    save({
+      nichtImVorstand: imVerteilerAus(f)
+        ? (settings.nichtImVorstand ?? []).filter((x) => normalize(x) !== normalize(f))
+        : [...(settings.nichtImVorstand ?? []), f]
+    })
+
+  // Berechtigungsgruppen je Funktion: nur mit Synchronisierung; ändern nur mit „Nutzer und Profile verwalten“
+  const manage = !!state.sync && can(state, 'sync.verwalten')
+  const [adminRules, setAdminRules] = useState<Pick<SyncAdmin, 'profiles' | 'functionProfiles' | 'defaultProfile'> | null>(null)
+  useEffect(() => {
+    if (!manage) return setAdminRules(null)
+    window.api.syncAdmin().then(setAdminRules, () => setAdminRules(null))
+  }, [manage])
+  const groups = state.sync ? (adminRules ?? state.sync.regeln) : null
+  // Admin gibt es nur von Hand, nie über eine Funktion
+  const choosable = (groups?.profiles ?? []).filter((p) => p.id !== 'admin')
+  const groupName = (id: string | undefined) => (id ? (groups?.profiles.find((p) => p.id === id)?.name ?? id) : '')
+  const saveGroups = async (patch: Partial<SyncFunctionsPatch>) => {
+    if (!groups) return
+    try {
+      setAdminRules(
+        await window.api.syncAdminFunctions({
+          functionProfiles: patch.functionProfiles ?? groups.functionProfiles,
+          defaultProfile: patch.defaultProfile ?? groups.defaultProfile
+        })
+      )
+    } catch (e) {
+      toast(message(e), 'error')
+    }
+  }
+  const setFunctionGroup = (f: string, id: string) => {
+    const functionProfiles = { ...groups!.functionProfiles }
+    if (id) functionProfiles[normalize(f)] = id
+    else delete functionProfiles[normalize(f)]
+    void saveGroups({ functionProfiles })
+  }
+  // Wer nur die Gruppen verwalten darf, aber nicht die Vereinseinstellungen, braucht die Karte trotzdem
+  const fnLocked = locked && !manage
+
   const addFunktion = async () => {
     const funktionen = mergeFunktionen(settings.funktionen, [neueFunktion])
     setNeueFunktion('')
@@ -269,6 +314,8 @@ export function SettingsPage() {
             </div>
           </div>
 
+          <BackupSettings />
+
           <div className={'card' + (locked ? ' locked' : '')} inert={locked || undefined}>
             <h2>Verein</h2>
             <div className="setting">
@@ -358,34 +405,113 @@ export function SettingsPage() {
             </div>
           </div>
 
-          <div className={'card' + (locked ? ' locked' : '')} inert={locked || undefined}>
+          <div className={'card' + (fnLocked ? ' locked' : '')} inert={fnLocked || undefined}>
             <h2>Funktionen im Verein</h2>
-            <div className="muted" style={{ marginBottom: 10 }}>
+            <div className="muted" style={{ marginBottom: 10, lineHeight: 1.45 }}>
               Diese Einträge stehen beim Mitglied zur Auswahl. Ein Mitglied kann mehrere Funktionen haben. Beim Import
               kommen neue Funktionen aus der Datei von selbst dazu.
+              {groups &&
+                ' Die Berechtigungsgruppe bestimmt, was ein Nutzer der App darf, der mit einem Mitglied mit dieser Funktion verknüpft ist. Bei mehreren Funktionen addieren sich die Rechte.'}
             </div>
-            <div className="chips">
-              {settings.funktionen.map((f) => (
-                <span className="chip" key={f}>
-                  {f}
-                  <button
-                    type="button"
-                    aria-label={`${f} entfernen`}
-                    title={
-                      benutzt.has(normalize(f))
-                        ? 'Aus der Auswahl entfernen. Mitglieder mit dieser Funktion behalten sie.'
-                        : 'Aus der Auswahl entfernen'
-                    }
-                    onClick={() => save({ funktionen: settings.funktionen.filter((x) => x !== f) })}
+            {settings.funktionen.length === 0 ? (
+              <div className="faint">Noch keine Einträge</div>
+            ) : (
+              <table className="table compact sfn-table">
+                <thead>
+                  <tr>
+                    <th>Funktion</th>
+                    <th>Im Vorstandsverteiler</th>
+                    {groups && <th>Berechtigungsgruppe</th>}
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {settings.funktionen.map((f) => (
+                    <tr key={f}>
+                      <td style={{ fontWeight: 550 }}>{f}</td>
+                      <td>
+                        <input
+                          type="checkbox"
+                          aria-label={`${f} im Vorstandsverteiler`}
+                          disabled={locked}
+                          checked={!imVerteilerAus(f)}
+                          onChange={() => toggleVorstand(f)}
+                        />
+                      </td>
+                      {groups && (
+                        <td>
+                          {manage ? (
+                            <select
+                              className="select"
+                              style={{ width: 'auto', minWidth: 190 }}
+                              aria-label={`Berechtigungsgruppe für ${f}`}
+                              value={groups.functionProfiles[normalize(f)] ?? ''}
+                              onChange={(e) => setFunctionGroup(f, e.target.value)}
+                            >
+                              <option value="">Keine eigene (Standard)</option>
+                              {choosable.map((p) => (
+                                <option key={p.id} value={p.id}>
+                                  {p.name}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <span className={groups.functionProfiles[normalize(f)] ? '' : 'faint'}>
+                              {groupName(groups.functionProfiles[normalize(f)]) || 'Standard'}
+                            </span>
+                          )}
+                        </td>
+                      )}
+                      <td style={{ textAlign: 'right' }}>
+                        <button
+                          type="button"
+                          className="btn small ghost"
+                          disabled={locked}
+                          aria-label={`${f} entfernen`}
+                          title={
+                            benutzt.has(normalize(f))
+                              ? 'Aus der Auswahl entfernen. Mitglieder mit dieser Funktion behalten sie.'
+                              : 'Aus der Auswahl entfernen'
+                          }
+                          onClick={() => save({ funktionen: settings.funktionen.filter((x) => x !== f) })}
+                        >
+                          Entfernen
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {groups && (
+              <div className="setting" style={{ marginTop: 6 }}>
+                <div className="setting-label">
+                  Standardgruppe
+                  <small>Für verknüpfte Mitglieder ohne Funktion mit eigener Gruppe</small>
+                </div>
+                {manage ? (
+                  <select
+                    className="select"
+                    style={{ width: 'auto', minWidth: 190, justifySelf: 'start' }}
+                    value={groups.defaultProfile}
+                    onChange={(e) => void saveGroups({ defaultProfile: e.target.value })}
                   >
-                    ×
-                  </button>
-                </span>
-              ))}
-              {settings.funktionen.length === 0 && <span className="faint">Noch keine Einträge</span>}
-            </div>
+                    {choosable.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <div>
+                    {groupName(groups.defaultProfile)}
+                    <div className="faint">Ändern kann, wer Nutzer und Profile verwalten darf.</div>
+                  </div>
+                )}
+              </div>
+            )}
             {settings.funktionen.length > 0 && (
-              <div className="setting" style={{ marginTop: 14 }}>
+              <div className="setting">
                 <div className="setting-label">
                   Verteiler „Vorstand und Funktionsträger“
                   <small>
@@ -394,25 +520,12 @@ export function SettingsPage() {
                   </small>
                 </div>
                 <div className="check-list">
-                  {settings.funktionen.map((f) => {
-                    const out = (settings.nichtImVorstand ?? []).some((x) => normalize(x) === normalize(f))
-                    return (
-                      <label className="check" key={f}>
-                        <input
-                          type="checkbox"
-                          checked={!out}
-                          onChange={() =>
-                            save({
-                              nichtImVorstand: out
-                                ? (settings.nichtImVorstand ?? []).filter((x) => normalize(x) !== normalize(f))
-                                : [...(settings.nichtImVorstand ?? []), f]
-                            })
-                          }
-                        />
-                        {f}
-                      </label>
-                    )
-                  })}
+                  {settings.funktionen.map((f) => (
+                    <label className="check" key={f}>
+                      <input type="checkbox" disabled={locked} checked={!imVerteilerAus(f)} onChange={() => toggleVorstand(f)} />
+                      {f}
+                    </label>
+                  ))}
                 </div>
               </div>
             )}
@@ -421,16 +534,18 @@ export function SettingsPage() {
                 className="input"
                 style={{ width: 260 }}
                 placeholder="Neue Funktion"
+                disabled={locked}
                 value={neueFunktion}
                 onChange={(e) => setNeueFunktion(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && addFunktion()}
               />
-              <button className="btn" onClick={addFunktion} disabled={!neueFunktion.trim()}>
+              <button className="btn" onClick={addFunktion} disabled={locked || !neueFunktion.trim()}>
                 Hinzufügen
               </button>
               {fehlendeFunktionen.length > 0 && (
                 <button
                   className="btn"
+                  disabled={locked}
                   title={fehlendeFunktionen.join(', ')}
                   onClick={() => save({ funktionen: [...settings.funktionen, ...fehlendeFunktionen] })}
                 >

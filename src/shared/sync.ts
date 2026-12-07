@@ -3,6 +3,7 @@
  * Diese Datei gilt im Sync-Dienst und in der App gleich; der Dienst setzt die Regeln durch,
  * die App blendet nur aus, was ohnehin nicht ginge.
  */
+import { displayName, normalize, splitFunktionen } from './fields'
 import type { Member } from './types'
 
 /** Sync-Dienst des Vereins; vorerst fest eingestellt */
@@ -33,8 +34,8 @@ export const FUNCTION_RIGHTS = [
   { id: 'planung.bearbeiten', label: 'Spieltage vollständig planen', hint: 'Brettzahl und Notiz, dazu Zu- und Absagen' },
   { id: 'kalender.bearbeiten', label: 'Termine anlegen und ändern', hint: 'Eigene Termine im Kalender' },
   { id: 'einstellungen.bearbeiten', label: 'Vereinseinstellungen ändern', hint: 'Vereinsdaten, Logo, Funktionen, Leistungszahl' },
-  { id: 'sync.ansehen', label: 'Nutzer und Profile ansehen', hint: 'Nur lesen; Wiederherstellungsschlüssel bleiben verborgen' },
-  { id: 'sync.verwalten', label: 'Nutzer und Profile verwalten', hint: 'Nutzer aufnehmen und entfernen, Profile und Rechte festlegen' }
+  { id: 'sync.ansehen', label: 'Nutzer und Berechtigungsgruppen ansehen', hint: 'Nur lesen; Wiederherstellungsschlüssel bleiben verborgen' },
+  { id: 'sync.verwalten', label: 'Nutzer und Berechtigungsgruppen verwalten', hint: 'Nutzer aufnehmen und entfernen, Gruppen und ihre Zuordnung zu Funktionen festlegen' }
 ] as const
 
 export type Right = (typeof TAB_RIGHTS)[number]['id'] | (typeof FUNCTION_RIGHTS)[number]['id']
@@ -228,6 +229,121 @@ export interface SyncChange extends SyncOp {
   seq: number
 }
 
+// ---------- Rechte aus Vereinsfunktionen ----------
+
+/** Woher die Rechte eines Nutzers kommen */
+export type AccessSource = 'manuell' | 'funktion' | 'standard' | 'beendet'
+
+/** Was es braucht, um die Rechte eines Nutzers auszurechnen */
+export interface AccessMeta {
+  profiles: Profile[]
+  /** Funktion (normalisiert wie `normalize()`) → Profil-id; nie „admin“ */
+  functionProfiles: Record<string, string>
+  /** Profil für verknüpfte Mitglieder ohne zugeordnete Funktion */
+  defaultProfile: string
+}
+
+export interface AccessUser {
+  name: string
+  memberId?: string
+  /** Von Hand gesetztes Profil; leer: Rechte aus dem Mitglied */
+  profileOverride?: string
+}
+
+export interface Access {
+  rechte: Right[]
+  /** Profil-ids, aus denen die Rechte stammen */
+  profile: string[]
+  quelle: AccessSource
+  /** Anzeigename: bei verknüpften Mitgliedern „Nachname, Vorname“ */
+  name: string
+  /** Funktionen des Mitglieds, die zu den Rechten beigetragen haben (bei quelle 'funktion') */
+  funktionen: string[]
+  /** Hinweis für die Nutzerliste, etwa „Mitgliedseintrag abgemeldet“; leer, wenn alles passt */
+  hinweis: string
+}
+
+export const DEFAULT_PROFILE = 'mitglied'
+export const ACCESS_ENDED = 'Dein Zugang ist beendet, weil dein Mitgliedseintrag abgemeldet ist. Ein Admin kann das ändern.'
+
+/** Ist der Mitgliedseintrag weg oder abgemeldet? Dann endet der Zugang, außer ein Admin hat eine Gruppe von Hand gesetzt. */
+function memberGone(member: Partial<Member> | null | undefined): string {
+  if (!member) return 'Mitgliedseintrag gelöscht'
+  return member.status === 'abgemeldet' ? 'Mitgliedseintrag abgemeldet' : ''
+}
+
+/**
+ * Effektive Rechte eines Nutzers. Reihenfolge: von Hand gesetzte Gruppe; sonst beim verknüpften Mitglied die Gruppen
+ * seiner Funktionen (Rechte addieren sich), ohne zugeordnete Funktion die Standardgruppe; abgemeldet oder gelöscht: keine.
+ */
+export function effectiveAccess(meta: AccessMeta, user: AccessUser, member: Partial<Member> | null | undefined): Access {
+  const byId = new Map(meta.profiles.map((p) => [p.id, p]))
+  const linked = !!user.memberId
+  const gone = linked ? memberGone(member) : ''
+  const name = linked && member && (member.nachname || member.vorname) ? displayName({ nachname: member.nachname ?? '', vorname: member.vorname ?? '' }) : user.name
+  const result = (quelle: AccessSource, ids: string[], funktionen: string[] = []): Access => {
+    const profile = [...new Set(ids)].filter((id) => byId.has(id))
+    const rechte = new Set<Right>()
+    for (const id of profile) for (const r of byId.get(id)!.rechte) rechte.add(r)
+    return { rechte: ALL_RIGHTS.filter((r) => rechte.has(r)), profile, quelle, name, funktionen, hinweis: gone }
+  }
+  if (user.profileOverride && byId.has(user.profileOverride)) return result('manuell', [user.profileOverride])
+  // Nicht-Mitglieder haben immer eine Gruppe von Hand; fehlt sie doch, gilt die Standardgruppe
+  if (!linked) return result('standard', [meta.defaultProfile])
+  if (gone) return result('beendet', [])
+  const funktionen: string[] = []
+  const ids: string[] = []
+  for (const f of splitFunktionen(member!.funktion ?? '')) {
+    const id = meta.functionProfiles[normalize(f)]
+    if (!id || id === 'admin' || !byId.has(id)) continue
+    funktionen.push(f)
+    ids.push(id)
+  }
+  if (ids.length) return result('funktion', ids, funktionen)
+  return result('standard', [meta.defaultProfile])
+}
+
+/** Anzeigename der Gruppe(n), z. B. „Vorstand“, „Vorstand + Mitglied“ oder „Mitglied (Standard)“ */
+export function accessLabel(meta: Pick<AccessMeta, 'profiles'>, access: Pick<Access, 'profile' | 'quelle'>): string {
+  if (access.quelle === 'beendet') return 'Zugang beendet'
+  const names = access.profile.map((id) => meta.profiles.find((p) => p.id === id)?.name ?? id)
+  const label = names.join(' + ') || 'Keine Gruppe'
+  return access.quelle === 'standard' ? `${label} (Standard)` : label
+}
+
+/**
+ * Gäbe diese Änderung an einem Mitglied (oder sein Anlegen/Löschen) einem verknüpften Nutzer mehr Rechte?
+ * `users` sind die Nutzer der App; gibt den ersten zurück, der Rechte hinzubekäme, sonst null.
+ * Solche Änderungen darf nur, wer „Nutzer und Profile verwalten“ hat.
+ */
+export function memberChangeGain<U extends AccessUser>(
+  meta: AccessMeta,
+  users: readonly U[],
+  memberId: string,
+  before: Partial<Member> | null | undefined,
+  after: Partial<Member> | null | undefined
+): U | null {
+  for (const u of users) {
+    if (u.memberId !== memberId) continue
+    const had = new Set(effectiveAccess(meta, u, before).rechte)
+    if (effectiveAccess(meta, u, after).rechte.some((r) => !had.has(r))) return u
+  }
+  return null
+}
+
+export const memberGainDenied = (name: string) =>
+  `Diese Änderung gäbe ${name ? `„${name}“` : 'einem Nutzer'} mehr Rechte in der App. Das darf nur, wer Nutzer und Profile verwalten darf`
+
+/** Regeln, die die App für die eigene Vorprüfung kennt (Antwort von /api/me) */
+export interface AccessRules extends AccessMeta {
+  /** Mitglieder, deren verknüpfter Nutzer seine Rechte aus dem Mitgliedseintrag bekommt; nur mit „Mitglieder bearbeiten“ */
+  verknuepft: string[]
+}
+
+export const EMPTY_RULES: AccessRules = { profiles: [], functionProfiles: {}, defaultProfile: DEFAULT_PROFILE, verknuepft: [] }
+
+// ---------- Anmeldung ----------
+
 /** Was die App über die eigene Anmeldung weiß */
 export interface SyncInfo {
   server: string
@@ -235,10 +351,15 @@ export interface SyncInfo {
   verein: string
   userId: string
   name: string
+  /** Anzeigename der Gruppe(n), z. B. „Vorstand“ oder „Mitglied (Standard)“ */
   profil: string
   rechte: Right[]
-  /** Mitglied, das ein Admin diesem Nutzer zugeordnet hat; leer, wenn keines */
+  /** Woher die Rechte kommen */
+  quelle: AccessSource
+  /** Mitglied, das mit diesem Nutzer verknüpft ist; leer, wenn keines */
   memberId: string
+  /** Funktionszuordnung und Gruppen des Vereins, für Anzeige und Vorprüfung */
+  regeln: AccessRules
   /** 'online': verbunden, 'offline': Dienst nicht erreichbar, Änderungen warten */
   status: 'online' | 'offline' | 'verbinde'
   wartend: number
@@ -246,20 +367,42 @@ export interface SyncInfo {
   fehler: string
 }
 
-/** Vorgang beim Anmelden: Beitritt oder weiteres Gerät, wartet auf die Bestätigung */
+/** Laufender Code zum Verbinden; die App holt ihn sofort und erneuert ihn still, wenn er abläuft */
 export interface PairPending {
-  kind: 'join' | 'device'
   code: string
   server: string
+  /** ISO-Zeitpunkt, an dem der Code abläuft */
+  ablauf: string
+  /** Nur beim alten Ablauf (bis 2.1): Beitritt mit Namen oder weiteres Gerät */
+  kind?: 'join' | 'device'
+  name?: string
+}
+
+/** Wofür ein Admin einen Code bestätigt */
+export type PairTarget =
+  | { art: 'mitglied'; memberId: string; profileOverride?: string }
+  | { art: 'person'; name: string; profileId: string }
+  | { art: 'geraet'; userId: string }
+
+export interface PairApproveResult {
+  ok: boolean
+  /** 'mitglied' | 'person' | 'geraet'; beim alten Aufruf ohne Ziel 'join' | 'device' */
+  art: string
   name: string
 }
 
 export interface SyncUser {
   id: string
+  /** Bei verknüpften Mitgliedern „Nachname, Vorname“ aus dem Mitglied */
   name: string
-  profileId: string
   memberId: string
+  /** Von Hand gesetzte Gruppe; leer: aus Funktion bzw. Standard */
+  profileOverride: string
+  effektiv: { profile: string[]; quelle: AccessSource; funktionen: string[]; hinweis: string }
+  /** Nur für Clients bis 2.1: von Hand gesetzte oder erste effektive Gruppe */
+  profileId: string
   geraete: number
+  /** Nur mit „Nutzer und Profile verwalten“, sonst leer */
   restoreKey: string
   seit: string
 }
@@ -267,4 +410,21 @@ export interface SyncUser {
 export interface SyncAdmin {
   users: SyncUser[]
   profiles: Profile[]
+  functionProfiles: Record<string, string>
+  defaultProfile: string
+}
+
+export interface SyncUserPatch {
+  memberId?: string
+  name?: string
+  /** '' hebt die Überschreibung auf (nur bei verknüpften Mitgliedern) */
+  profileOverride?: string
+  restoreKey?: 'neu'
+  /** Alt (bis 2.1): wie profileOverride */
+  profileId?: string
+}
+
+export interface SyncFunctionsPatch {
+  functionProfiles: Record<string, string>
+  defaultProfile: string
 }

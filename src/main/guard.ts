@@ -1,8 +1,8 @@
 /**
  * Rechteprüfung je Aufruf aus der Oberfläche. Gilt in der Desktop-App (Hauptprozess) und in der iOS-App gleich.
  */
-import { changedAnswers, type Right } from '../shared/sync'
-import type { MatchPlan } from '../shared/types'
+import { changedAnswers, memberGainDenied, type Right } from '../shared/sync'
+import type { MatchPlan, Member } from '../shared/types'
 import type { Store } from './store'
 import type { SyncClient } from './sync'
 
@@ -25,7 +25,10 @@ export const CHANNEL_RIGHTS: Record<string, Right[]> = {
   saveEvent: ['kalender.bearbeiten'],
   deleteEvent: ['kalender.bearbeiten'],
   pickLogo: ['einstellungen.bearbeiten'],
-  removeLogo: ['einstellungen.bearbeiten']
+  removeLogo: ['einstellungen.bearbeiten'],
+  syncAdminFunctions: ['sync.verwalten'],
+  // Alle Geräte des Vereins übernehmen den Stand; Backups selbst sind lokal und frei
+  restoreBackup: ['sync.verwalten']
 }
 
 /** Kanäle, die nur lesen oder nach außen geben; nach ihnen braucht es keinen Abgleich */
@@ -45,13 +48,27 @@ export const READ_ONLY_CHANNELS = new Set([
   'openImportFile',
   'readImportSheet',
   'openResultsFile',
-  'fetchOnlineResults'
+  'fetchOnlineResults',
+  // Backups liegen nur auf diesem Gerät; erst das Wiederherstellen ändert Vereinsdaten
+  'getBackup',
+  'saveBackup',
+  'backupNow',
+  'backupIfDue',
+  'pickBackupDir',
+  'revealBackupDir',
+  'previewBackup'
 ])
 
 export function guardChannel(channel: string, args: unknown[], store: Store, sync: SyncClient): string | null {
   if (!sync.active()) return null
   const need = CHANNEL_RIGHTS[channel]
   if (need && !need.some((r) => sync.can(r))) return 'Dafür fehlt dir im Verein die Berechtigung.'
+  // Funktion oder Status eines verknüpften Mitglieds: mehr Rechte vergibt nur, wer Nutzer verwaltet
+  if (channel === 'saveMember') {
+    const m = args[0] as Member
+    const gain = m?.id ? sync.memberGain(m.id, store.members.find((x) => x.id === m.id) ?? null, m) : null
+    if (gain !== null) return `${memberGainDenied(gain)}.`
+  }
   if (channel === 'saveSettings') {
     const keys = Object.keys((args[0] as object) ?? {})
     if (keys.some((k) => k !== 'dwzZeitplan' && k !== 'autoUpdate') && !sync.can('einstellungen.bearbeiten'))

@@ -299,3 +299,15 @@ struct OptionalDatePicker: View {
         }
     }
 }
+
+extension View {
+    /// Suchfeld fokussieren (ab iOS 18); unter iOS 17 bleibt die Suche ohne automatischen Fokus
+    @ViewBuilder
+    func searchFocusedIfAvailable(_ binding: FocusState<Bool>.Binding) -> some View {
+        if #available(iOS 18.0, *) {
+            searchFocused(binding)
+        } else {
+            self
+        }
+    }
+}

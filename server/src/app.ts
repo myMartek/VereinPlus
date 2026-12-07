@@ -7,24 +7,38 @@ import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
+import { displayName, normalize } from '../../src/shared/fields'
 import {
+  ACCESS_ENDED,
   COLLECTIONS,
+  DEFAULT_PROFILE,
   DEFAULT_PROFILES,
+  accessLabel,
   cleanRights,
+  effectiveAccess,
   isPairCode,
+  memberChangeGain,
+  memberGainDenied,
   normalizeRestoreKey,
   visibleRecord,
   writeDenied,
+  type Access,
+  type AccessRules,
   type Collection,
   type Profile,
   type Right,
   type SyncOp
 } from '../../src/shared/sync'
+import type { Member } from '../../src/shared/types'
 
 interface User {
   id: string
+  /** Maßgeblich nur ohne verknüpftes Mitglied; sonst kommt der Name aus dem Mitglied */
   name: string
-  profileId: string
+  /** Von Hand gesetztes Profil; leer: Rechte aus den Funktionen des Mitglieds bzw. Standard */
+  profileOverride?: string
+  /** Bis 2.1 Pflicht; beim Laden in profileOverride überführt */
+  profileId?: string
   restoreKey: string
   seit: string
   /** Mitglied des Vereins, das dieser Nutzer ist; leer, wenn keines zugeordnet */
@@ -50,6 +64,10 @@ interface ClubMeta {
   users: User[]
   devices: Device[]
   profiles: Profile[]
+  /** Funktion (normalisiert) → Profil-id; nie „admin“ */
+  functionProfiles: Record<string, string>
+  /** Profil für verknüpfte Mitglieder ohne zugeordnete Funktion */
+  defaultProfile: string
 }
 
 interface Rec {
@@ -64,7 +82,8 @@ interface Club {
 }
 
 interface Pairing {
-  kind: 'join' | 'device'
+  /** Nur von Clients bis 2.1; neue schicken weder Art noch Namen */
+  kind?: 'join' | 'device'
   code: string
   name: string
   secretHash: string
@@ -111,6 +130,34 @@ export function createSyncServer(options: SyncServerOptions) {
   let flushTimer: NodeJS.Timeout | null = null
   const attempts = new Map<string, { n: number; since: number }>()
 
+  const memberOf = (club: Club, id: string | undefined) =>
+    id ? ((club.records.members?.[id]?.data ?? null) as Partial<Member> | null) : null
+  const accessMeta = (club: Club) => club.meta
+
+  function accessOf(club: Club, user: User): Access {
+    return effectiveAccess(accessMeta(club), user, memberOf(club, user.memberId))
+  }
+
+  /**
+   * Umstieg auf Rechte aus Vereinsfunktionen (2.2): Verknüpfungen bleiben. Weicht das bisherige Profil vom Ergebnis
+   * der Funktion ab, wird es zur Überschreibung, damit sich niemandes Rechte unbemerkt ändern; ohne Mitglied immer.
+   */
+  function migrate(club: Club) {
+    const meta = club.meta
+    meta.functionProfiles ??= {}
+    if (!meta.defaultProfile || meta.defaultProfile === 'admin' || !meta.profiles.some((p) => p.id === meta.defaultProfile))
+      meta.defaultProfile = DEFAULT_PROFILE
+    for (const u of meta.users) {
+      if (u.profileId === undefined) continue
+      const old = u.profileId
+      delete u.profileId
+      if (u.profileOverride) continue
+      const derived = u.memberId ? accessOf(club, { ...u, profileOverride: undefined }) : null
+      const same = derived && derived.quelle !== 'beendet' && derived.profile.length === 1 && derived.profile[0] === old
+      if (!same) u.profileOverride = old
+    }
+  }
+
   // Laden
   for (const id of fs.readdirSync(clubsDir)) {
     try {
@@ -122,7 +169,9 @@ export function createSyncServer(options: SyncServerOptions) {
         if (i === -1) meta.profiles.unshift(structuredClone(def))
         else meta.profiles[i] = structuredClone(def)
       }
-      clubs.set(meta.id, { meta, records })
+      const club = { meta, records }
+      migrate(club)
+      clubs.set(meta.id, club)
       for (const d of meta.devices) byToken.set(d.tokenHash, { clubId: meta.id, deviceId: d.id })
     } catch {
       // unvollständiger Ordner: überspringen
@@ -154,12 +203,8 @@ export function createSyncServer(options: SyncServerOptions) {
     if (!flushTimer) flushTimer = setTimeout(flush, options.flushDelay ?? 200)
   }
 
-  function profileOf(club: Club, user: User): Profile {
-    return club.meta.profiles.find((p) => p.id === user.profileId) ?? club.meta.profiles.find((p) => p.id === 'mitglied')!
-  }
-
   function rightsOf(club: Club, user: User): Right[] {
-    return profileOf(club, user).rechte
+    return accessOf(club, user).rechte
   }
 
   function limited(ip: string, max: number) {
@@ -182,7 +227,8 @@ export function createSyncServer(options: SyncServerOptions) {
     return t
   }
 
-  function auth(req: http.IncomingMessage) {
+  /** `ended`: auch mit beendetem Zugang erlaubt (eigener Stand, Live-Kanal, Abmelden) */
+  function auth(req: http.IncomingMessage, ended = false) {
     const header = req.headers.authorization ?? ''
     const m = /^Bearer ([0-9a-f]{64})$/.exec(header)
     const found = m ? byToken.get(hash(m[1])) : undefined
@@ -191,7 +237,9 @@ export function createSyncServer(options: SyncServerOptions) {
     const user = device ? club!.meta.users.find((u) => u.id === device.userId) : undefined
     if (!club || !device || !user) throw new HttpError(401, 'Dieses Gerät ist nicht (mehr) angemeldet.')
     device.zuletzt = new Date().toISOString()
-    return { club, device, user, rechte: rightsOf(club, user) }
+    const access = accessOf(club, user)
+    if (access.quelle === 'beendet' && !ended) throw new HttpError(403, ACCESS_ENDED)
+    return { club, device, user, rechte: access.rechte }
   }
 
   function requireRight(rechte: Right[], right: Right) {
@@ -221,16 +269,28 @@ export function createSyncServer(options: SyncServerOptions) {
     save(club)
   }
 
+  /** Regeln für die Vorprüfung in der App; welche Mitglieder verknüpft sind, nur für wer Mitglieder bearbeitet */
+  function rules(club: Club, rechte: Right[]): AccessRules {
+    const { profiles, functionProfiles, defaultProfile } = club.meta
+    const verknuepft =
+      rechte.includes('mitglieder.bearbeiten') || rechte.includes('sync.ansehen')
+        ? club.meta.users.filter((u) => u.memberId && !u.profileOverride).map((u) => u.memberId!)
+        : []
+    return { profiles, functionProfiles, defaultProfile, verknuepft }
+  }
+
   function me(club: Club, user: User) {
-    const profile = profileOf(club, user)
+    const access = accessOf(club, user)
     return {
       clubId: club.meta.id,
       verein: club.meta.verein,
       userId: user.id,
-      name: user.name,
-      profil: profile.name,
-      rechte: profile.rechte,
+      name: access.name,
+      profil: accessLabel(club.meta, access),
+      rechte: access.rechte,
+      quelle: access.quelle,
       memberId: user.memberId ?? '',
+      regeln: rules(club, access.rechte),
       rev: user.rev,
       restoreKey: user.restoreKey,
       seq: club.meta.seq
@@ -240,22 +300,57 @@ export function createSyncServer(options: SyncServerOptions) {
   /** Nutzer und Profile; die Wiederherstellungsschlüssel nur für Admins, denn sie öffnen fremde Zugänge */
   function adminView(club: Club, withKeys = true) {
     return {
-      users: club.meta.users.map((u) => ({
-        id: u.id,
-        name: u.name,
-        profileId: u.profileId,
-        memberId: u.memberId ?? '',
-        geraete: club.meta.devices.filter((d) => d.userId === u.id).length,
-        restoreKey: withKeys ? u.restoreKey : '',
-        seit: u.seit
-      })),
-      profiles: club.meta.profiles
+      users: club.meta.users.map((u) => {
+        const a = accessOf(club, u)
+        return {
+          id: u.id,
+          name: a.name,
+          memberId: u.memberId ?? '',
+          profileOverride: u.profileOverride ?? '',
+          effektiv: { profile: a.profile, quelle: a.quelle, funktionen: a.funktionen, hinweis: a.hinweis },
+          // für Clients bis 2.1
+          profileId: u.profileOverride || a.profile[0] || '',
+          geraete: club.meta.devices.filter((d) => d.userId === u.id).length,
+          restoreKey: withKeys ? u.restoreKey : '',
+          seit: u.seit
+        }
+      }),
+      profiles: club.meta.profiles,
+      functionProfiles: club.meta.functionProfiles,
+      defaultProfile: club.meta.defaultProfile
     }
   }
 
   function admins(club: Club) {
     return club.meta.users.filter((u) => rightsOf(club, u).includes('sync.verwalten'))
   }
+
+  /** Rechte aller Nutzer als Vergleichsstand, um danach Änderungen zu melden */
+  function snapshotAccess(club: Club) {
+    return new Map(club.meta.users.map((u) => [u.id, accessOf(club, u)]))
+  }
+
+  /**
+   * Meldet Nutzern, deren effektive Rechte oder Anzeige sich seit `before` geändert haben. Bei geänderten Rechten
+   * steigt `rev`, die Geräte gleichen dann alles neu ab. `all`: allen den eigenen Stand melden (Regeln geändert).
+   */
+  function announce(club: Club, before: Map<string, Access>, all = false, force?: string) {
+    let changed = false
+    for (const u of club.meta.users) {
+      const was = before.get(u.id)
+      const now = accessOf(club, u)
+      const rights = !was || was.rechte.join() !== now.rechte.join() || u.id === force
+      const shown = !was || was.name !== now.name || was.quelle !== now.quelle || was.profile.join() !== now.profile.join()
+      if (rights) {
+        u.rev++
+        changed = true
+      }
+      if (rights || shown || all) notify(club.meta.id, 'me', { rev: u.rev }, u.id)
+    }
+    if (changed || all) save(club)
+  }
+
+  const NO_ADMIN = 'Es muss mindestens einen Admin geben.'
 
   function newCode(): string {
     for (;;) {
@@ -293,6 +388,7 @@ export function createSyncServer(options: SyncServerOptions) {
   function push(club: Club, user: User, rechte: Right[], ops: SyncOp[]) {
     const rejected: { col: Collection; id: string; data: unknown; grund: string }[] = []
     let changed = false
+    const accessBefore = snapshotAccess(club)
     for (const op of ops) {
       if (!COLLECTIONS.includes(op.col) || typeof op.id !== 'string' || !op.id || op.id.length > 200) continue
       const recs = (club.records[op.col] ??= {})
@@ -303,17 +399,34 @@ export function createSyncServer(options: SyncServerOptions) {
         after = { ...(before as object), ...(after as object) }
       }
       if (JSON.stringify(before) === JSON.stringify(after)) continue
-      const denied = writeDenied(rechte, op.col, before, after, user.memberId)
+      let denied = writeDenied(rechte, op.col, before, after, user.memberId)
+      // Funktion oder Status eines verknüpften Mitglieds: mehr Rechte vergibt nur, wer Nutzer verwaltet
+      if (!denied && op.col === 'members' && !rechte.includes('sync.verwalten')) {
+        const gain = memberChangeGain(accessMeta(club), club.meta.users, op.id, before as Partial<Member> | null, after as Partial<Member> | null)
+        if (gain) denied = memberGainDenied(accessOf(club, gain).name)
+      }
       if (denied) {
         rejected.push({ col: op.col, id: op.id, data: visibleRecord(rechte, op.col, before), grund: denied })
         continue
       }
+      const prev = recs[op.id]
+      recs[op.id] = { seq: club.meta.seq + 1, ord: prev?.ord ?? club.meta.ord + 1, data: after }
+      // Der letzte Admin bleibt, auch wenn seine Rechte aus einer Funktion kommen
+      if (op.col === 'members' && admins(club).length === 0 && [...accessBefore.values()].some((a) => a.rechte.includes('sync.verwalten'))) {
+        if (prev) recs[op.id] = prev
+        else delete recs[op.id]
+        rejected.push({ col: op.col, id: op.id, data: visibleRecord(rechte, op.col, before), grund: NO_ADMIN.replace(/\.$/, '') })
+        continue
+      }
       club.meta.seq++
-      recs[op.id] = { seq: club.meta.seq, ord: recs[op.id]?.ord ?? ++club.meta.ord, data: after }
+      if (!prev) club.meta.ord++
       changed = true
     }
     if (changed) {
       save(club)
+      // Erst geänderte Rechte melden: endet ein Zugang, holt das Gerät sonst Änderungen ab, wird abgewiesen und
+      // verliert dabei den Live-Kanal samt dieser Meldung
+      announce(club, accessBefore)
       notify(club.meta.id, 'change', { seq: club.meta.seq })
     }
     return { seq: club.meta.seq, rejected }
@@ -334,6 +447,87 @@ export function createSyncServer(options: SyncServerOptions) {
     return { seq: club.meta.seq, changes: list }
   }
 
+  function addUser(club: Club, pr: Pairing, nu: Omit<User, 'id' | 'restoreKey' | 'seit' | 'rev'>) {
+    const before = snapshotAccess(club)
+    const u: User = { id: randomUUID(), ...nu, restoreKey: restoreKey(), seit: new Date().toISOString(), rev: 1 }
+    club.meta.users.push(u)
+    before.set(u.id, accessOf(club, u))
+    pr.result = { clubId: club.meta.id, userId: u.id, token: newDevice(club, u.id) }
+    // Verknüpfte Mitglieder ändern die Regeln der Vorprüfung
+    announce(club, before, !!u.memberId)
+    return u
+  }
+
+  function profileExists(club: Club, id: unknown): id is string {
+    return typeof id === 'string' && club.meta.profiles.some((x) => x.id === id)
+  }
+
+  /** Prüft ein Mitglied für eine Verknüpfung: muss es geben und darf noch keinem Nutzer gehören */
+  function checkLink(club: Club, memberId: string, self?: User) {
+    const member = memberOf(club, memberId)
+    if (!member) throw new HttpError(404, 'Dieses Mitglied gibt es nicht.')
+    const other = club.meta.users.find((u) => u.memberId === memberId && u !== self)
+    if (other)
+      throw new HttpError(
+        409,
+        `„${displayName({ nachname: member.nachname ?? '', vorname: member.vorname ?? '' })}“ ist schon mit einem Nutzer verknüpft. Für ein weiteres Gerät „Weiteres Gerät eines bestehenden Nutzers“ wählen.`
+      )
+    return member
+  }
+
+  /** Bestätigt einen Code: neues Vereinsmitglied, Person ohne Mitgliedschaft oder weiteres Gerät eines Nutzers */
+  function approve(club: Club, user: User, rechte: Right[], pr: Pairing, b: Record<string, unknown>) {
+    const ziel = b.ziel && typeof b.ziel === 'object' ? (b.ziel as Record<string, unknown>) : null
+    const device = (target: User, art: string) => {
+      pr.result = { clubId: club.meta.id, userId: target.id, token: newDevice(club, target.id) }
+      return { ok: true, art, name: accessOf(club, target).name }
+    }
+
+    if (!ziel) {
+      // Aufruf von Clients bis 2.1
+      if (pr.kind === 'join') {
+        requireRight(rechte, 'sync.verwalten')
+        const profileId = profileExists(club, b.profileId) ? b.profileId : DEFAULT_PROFILE
+        const nu = addUser(club, pr, { name: pr.name, profileOverride: profileId })
+        return { ok: true, art: 'join', name: nu.name }
+      }
+      if (pr.kind === undefined && b.profileId !== undefined)
+        throw new HttpError(400, 'Dieser Code stammt aus einer neueren App-Version. Bitte aktualisiere die App, um ihn zu bestätigen.')
+      // Ein weiteres Gerät desselben Nutzers: gleiche Rechte, keine neue Anmeldung
+      return device(user, 'device')
+    }
+
+    if (ziel.art === 'geraet') {
+      const target = club.meta.users.find((u) => u.id === ziel.userId)
+      if (target !== user) requireRight(rechte, 'sync.verwalten')
+      if (!target) throw new HttpError(404, 'Diesen Nutzer gibt es nicht.')
+      return device(target, 'geraet')
+    }
+    requireRight(rechte, 'sync.verwalten')
+    if (ziel.art === 'mitglied') {
+      const memberId = text(ziel.memberId, 200)
+      const member = checkLink(club, memberId)
+      const override = text(ziel.profileOverride, 60)
+      if (override && !profileExists(club, override)) throw new HttpError(400, 'Diese Gruppe gibt es nicht.')
+      if (!override && member.status === 'abgemeldet')
+        throw new HttpError(400, 'Dieses Mitglied ist abgemeldet. Wähle dafür eine Gruppe von Hand.')
+      const nu = addUser(club, pr, {
+        name: displayName({ nachname: member.nachname ?? '', vorname: member.vorname ?? '' }),
+        memberId,
+        ...(override ? { profileOverride: override } : {})
+      })
+      return { ok: true, art: 'mitglied', name: accessOf(club, nu).name }
+    }
+    if (ziel.art === 'person') {
+      const name = text(ziel.name) || pr.name
+      if (!name) throw new HttpError(400, 'Bitte einen Namen angeben.')
+      if (!profileExists(club, ziel.profileId)) throw new HttpError(400, 'Bitte eine Gruppe wählen.')
+      const nu = addUser(club, pr, { name, profileOverride: ziel.profileId })
+      return { ok: true, art: 'person', name: nu.name }
+    }
+    throw new HttpError(400, 'Unbekanntes Ziel für den Code.')
+  }
+
   async function route(req: http.IncomingMessage, res: http.ServerResponse): Promise<unknown> {
     const url = new URL(req.url ?? '/', 'http://localhost')
     const p = url.pathname
@@ -350,9 +544,20 @@ export function createSyncServer(options: SyncServerOptions) {
       const name = text(b.name)
       if (!name) throw new HttpError(400, 'Bitte deinen Namen angeben.')
       const now = new Date().toISOString()
-      const user: User = { id: randomUUID(), name, profileId: 'admin', restoreKey: restoreKey(), seit: now, rev: 1 }
+      const user: User = { id: randomUUID(), name, profileOverride: 'admin', restoreKey: restoreKey(), seit: now, rev: 1 }
       const club: Club = {
-        meta: { id: randomUUID(), verein, seit: now, seq: 0, ord: 0, users: [user], devices: [], profiles: structuredClone(DEFAULT_PROFILES) },
+        meta: {
+          id: randomUUID(),
+          verein,
+          seit: now,
+          seq: 0,
+          ord: 0,
+          users: [user],
+          devices: [],
+          profiles: structuredClone(DEFAULT_PROFILES),
+          functionProfiles: {},
+          defaultProfile: DEFAULT_PROFILE
+        },
         records: {}
       }
       clubs.set(club.meta.id, club)
@@ -364,13 +569,15 @@ export function createSyncServer(options: SyncServerOptions) {
     if (m === 'POST' && p === '/api/pair/start') {
       limited(ip, 60)
       const b = await body(req)
-      const kind = b.kind === 'device' ? 'device' : 'join'
+      // Clients bis 2.1 schicken Art und Namen; neue nur die Anfrage
+      const kind = b.kind === 'device' ? 'device' : b.kind === 'join' ? 'join' : undefined
       const name = text(b.name)
       if (kind === 'join' && !name) throw new HttpError(400, 'Bitte deinen Namen angeben.')
       const secret = token()
       const code = newCode()
-      pairings.set(code, { kind, code, name, secretHash: hash(secret), seit: Date.now() })
-      return { code, secret }
+      const seit = Date.now()
+      pairings.set(code, { kind, code, name, secretHash: hash(secret), seit })
+      return { code, secret, ablauf: new Date(seit + PAIR_TTL).toISOString() }
     }
 
     if (m === 'POST' && p === '/api/pair/status') {
@@ -397,18 +604,7 @@ export function createSyncServer(options: SyncServerOptions) {
       const code = text(b.code, 6)
       if (!isPairCode(code)) throw new HttpError(400, 'Der Code hat sechs Ziffern.')
       const pr = pending(code)
-      if (pr.kind === 'device') {
-        // Ein weiteres Gerät desselben Nutzers: gleiche Rechte, keine neue Anmeldung
-        pr.result = { clubId: club.meta.id, userId: user.id, token: newDevice(club, user.id) }
-        return { ok: true, art: 'device', name: user.name }
-      }
-      requireRight(rechte, 'sync.verwalten')
-      const profileId = club.meta.profiles.some((x) => x.id === b.profileId) ? String(b.profileId) : 'mitglied'
-      const nu: User = { id: randomUUID(), name: pr.name, profileId, restoreKey: restoreKey(), seit: new Date().toISOString(), rev: 1 }
-      club.meta.users.push(nu)
-      pr.result = { clubId: club.meta.id, userId: nu.id, token: newDevice(club, nu.id) }
-      save(club)
-      return { ok: true, art: 'join', name: nu.name }
+      return approve(club, user, rechte, pr, b)
     }
 
     if (m === 'POST' && p === '/api/restore') {
@@ -423,7 +619,7 @@ export function createSyncServer(options: SyncServerOptions) {
     }
 
     if (m === 'GET' && p === '/api/me') {
-      const { club, user } = auth(req)
+      const { club, user } = auth(req, true)
       return me(club, user)
     }
 
@@ -435,7 +631,7 @@ export function createSyncServer(options: SyncServerOptions) {
     }
 
     if (m === 'DELETE' && p === '/api/me/device') {
-      const { club, device } = auth(req)
+      const { club, device } = auth(req, true)
       dropDevices(club, new Set([device.id]), 'abgemeldet')
       return { ok: true }
     }
@@ -454,7 +650,7 @@ export function createSyncServer(options: SyncServerOptions) {
     }
 
     if (m === 'GET' && p === '/api/sync/events') {
-      const { club, user, device } = auth(req)
+      const { club, user, device } = auth(req, true)
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' })
       res.write(`event: hello\ndata: ${JSON.stringify({ seq: club.meta.seq, rev: user.rev })}\n\n`)
       const entry = { res, userId: user.id, deviceId: device.id }
@@ -479,6 +675,32 @@ export function createSyncServer(options: SyncServerOptions) {
       requireRight(rechte, 'sync.verwalten')
       if (m === 'GET' && p === '/api/admin') return adminView(club)
 
+      if (m === 'POST' && p === '/api/admin/functions') {
+        const b = await body(req)
+        const before = snapshotAccess(club)
+        const saved = { functionProfiles: club.meta.functionProfiles, defaultProfile: club.meta.defaultProfile }
+        const map: Record<string, string> = {}
+        const raw = b.functionProfiles && typeof b.functionProfiles === 'object' ? (b.functionProfiles as Record<string, unknown>) : {}
+        for (const [f, id] of Object.entries(raw)) {
+          const k = normalize(f)
+          if (!k || id === '' || id === null || id === undefined) continue
+          if (id === 'admin') throw new HttpError(400, 'Funktionen können nicht die Gruppe „Admin“ bekommen; Admin gibt es nur von Hand je Nutzer.')
+          if (!profileExists(club, id)) throw new HttpError(400, 'Diese Gruppe gibt es nicht.')
+          map[k] = id
+        }
+        const def = b.defaultProfile === undefined ? club.meta.defaultProfile : b.defaultProfile
+        if (def === 'admin') throw new HttpError(400, 'Die Standardgruppe kann nicht „Admin“ sein.')
+        if (!profileExists(club, def)) throw new HttpError(400, 'Diese Standardgruppe gibt es nicht.')
+        club.meta.functionProfiles = map
+        club.meta.defaultProfile = def
+        if (admins(club).length === 0) {
+          Object.assign(club.meta, saved)
+          throw new HttpError(400, NO_ADMIN)
+        }
+        announce(club, before, true)
+        return adminView(club)
+      }
+
       const userMatch = /^\/api\/admin\/users\/([\w-]+)$/.exec(p)
       if (userMatch) {
         const target = club.meta.users.find((u) => u.id === userMatch[1])
@@ -486,25 +708,45 @@ export function createSyncServer(options: SyncServerOptions) {
         const wasAdmin = rightsOf(club, target).includes('sync.verwalten')
         if (m === 'DELETE') {
           if (wasAdmin && admins(club).length <= 1) throw new HttpError(400, 'Der letzte Admin lässt sich nicht entfernen.')
+          const before = snapshotAccess(club)
           club.meta.users = club.meta.users.filter((u) => u.id !== target.id)
           dropDevices(club, new Set(club.meta.devices.filter((d) => d.userId === target.id).map((d) => d.id)), 'entfernt')
+          announce(club, before, !!target.memberId)
           return adminView(club)
         }
         if (m === 'POST') {
           const b = await body(req)
-          if (typeof b.profileId === 'string') {
-            const profile = club.meta.profiles.find((x) => x.id === b.profileId)
-            if (!profile) throw new HttpError(400, 'Dieses Profil gibt es nicht.')
-            if (wasAdmin && !profile.rechte.includes('sync.verwalten') && admins(club).length <= 1)
-              throw new HttpError(400, 'Es muss mindestens einen Admin geben.')
-            target.profileId = profile.id
+          const before = snapshotAccess(club)
+          const index = club.meta.users.indexOf(target)
+          const saved = structuredClone(target)
+          try {
+            // Clients bis 2.1 schicken profileId
+            const override = typeof b.profileOverride === 'string' ? b.profileOverride : typeof b.profileId === 'string' ? b.profileId : undefined
+            if (typeof b.memberId === 'string') {
+              const memberId = text(b.memberId, 200)
+              if (memberId) {
+                checkLink(club, memberId, target)
+                target.memberId = memberId
+              } else if (target.memberId) {
+                // Verknüpfung lösen: der Name des Mitglieds bleibt als eigener Name
+                target.name = accessOf(club, target).name
+                delete target.memberId
+              }
+            }
+            if (override !== undefined) {
+              if (override && !profileExists(club, override)) throw new HttpError(400, 'Diese Gruppe gibt es nicht.')
+              if (override) target.profileOverride = override
+              else delete target.profileOverride
+            }
+            if (!target.memberId && !target.profileOverride) throw new HttpError(400, 'Ein Nutzer ohne Vereinsmitglied braucht eine Gruppe von Hand.')
+            if (wasAdmin && admins(club).length === 0) throw new HttpError(400, NO_ADMIN)
+          } catch (e) {
+            club.meta.users[index] = saved
+            throw e
           }
           if (typeof b.name === 'string' && text(b.name)) target.name = text(b.name)
           if (b.restoreKey === 'neu') target.restoreKey = restoreKey()
-          if (typeof b.memberId === 'string') target.memberId = text(b.memberId, 200)
-          target.rev++
-          save(club)
-          notify(club.meta.id, 'me', { rev: target.rev }, target.id)
+          announce(club, before, true, target.id)
           return adminView(club)
         }
       }
@@ -519,24 +761,30 @@ export function createSyncServer(options: SyncServerOptions) {
           const rechte2 = cleanRights(b.rechte)
           const existing = id ? club.meta.profiles.find((x) => x.id === id) : undefined
           if (existing?.fest) throw new HttpError(400, `Das Profil „${existing.name}“ lässt sich nicht ändern.`)
+          const before = snapshotAccess(club)
           if (existing) {
+            const saved = { name: existing.name, rechte: existing.rechte }
             existing.name = name
             existing.rechte = rechte2
-            for (const u of club.meta.users.filter((x) => x.profileId === existing.id)) {
-              u.rev++
-              notify(club.meta.id, 'me', { rev: u.rev }, u.id)
+            if (admins(club).length === 0) {
+              Object.assign(existing, saved)
+              throw new HttpError(400, NO_ADMIN)
             }
           } else club.meta.profiles.push({ id: randomUUID().slice(0, 8), name, rechte: rechte2 })
           save(club)
+          announce(club, before, true)
           return adminView(club)
         }
         if (m === 'DELETE' && id) {
           const existing = club.meta.profiles.find((x) => x.id === id)
           if (!existing) throw new HttpError(404, 'Dieses Profil gibt es nicht.')
           if (existing.fest || id === 'mitglied') throw new HttpError(400, 'Dieses Profil lässt sich nicht löschen.')
-          if (club.meta.users.some((u) => u.profileId === id)) throw new HttpError(400, 'Das Profil ist noch Nutzern zugeordnet.')
+          if (club.meta.users.some((u) => u.profileOverride === id)) throw new HttpError(400, 'Das Profil ist noch Nutzern zugeordnet.')
+          if (club.meta.defaultProfile === id || Object.values(club.meta.functionProfiles).includes(id))
+            throw new HttpError(400, 'Das Profil ist noch einer Funktion oder als Standardgruppe zugeordnet.')
           club.meta.profiles = club.meta.profiles.filter((x) => x.id !== id)
           save(club)
+          announce(club, snapshotAccess(club), true)
           return adminView(club)
         }
       }

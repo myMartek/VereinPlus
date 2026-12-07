@@ -12,6 +12,21 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.2.0',
+    datum: '2026-12-07',
+    titel: 'Einfacheres Anmelden am Verein, Rechte über Funktionen, automatisches Backup',
+    aenderungen: [
+      'Synchronisierung: Wer sich mit dem Verein verbinden will, sieht sofort einen Code; der Admin ordnet ihn einem Mitglied zu, der Name kommt aus der Mitgliederliste',
+      'Auch Helfer ohne Mitgliedschaft lassen sich aufnehmen, und eigene weitere Geräte bestätigt jeder selbst',
+      'Funktionen im Verein bekommen eine Berechtigungsgruppe; wechselt der Vorstand, ändern sich die Rechte von selbst',
+      'Mitglieder ohne Funktion bekommen eine wählbare Standardgruppe, einzelne Nutzer lassen sich von Hand abweichend einstellen',
+      'Vorstandsverteiler je Funktion festlegen, die Übersicht bleibt',
+      'Wer abgemeldet wird, verliert den Zugang zum Vereinsabgleich automatisch',
+      'Automatisches Backup als ZIP mit wählbarer Häufigkeit, Ordner und Aufbewahrung (täglich, wöchentlich, monatlich)',
+      'Backups im Kalender auswählen, Stand ansehen und wiederherstellen'
+    ]
+  },
+  {
     version: '2.1.0',
     datum: '2026-12-07',
     titel: 'App für iPhone, iPad und iPhone Duo',

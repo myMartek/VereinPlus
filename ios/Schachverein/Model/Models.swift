@@ -189,6 +189,8 @@ struct SyncInfo: Codable, Hashable, Sendable {
     var wartend = 0
     var letzterAbgleich = ""
     var fehler = ""
+    /// Woher die Rechte kommen: manuell, funktion, standard oder beendet
+    var quelle = ""
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -204,15 +206,18 @@ struct SyncInfo: Codable, Hashable, Sendable {
         wartend = c.value(.wartend, 0)
         letzterAbgleich = c.value(.letzterAbgleich, "")
         fehler = c.value(.fehler, "")
+        quelle = c.value(.quelle, "")
     }
 }
 
 struct PairPending: Codable, Hashable, Sendable {
-    /// join oder device
-    var kind: String
     var code: String
     var server: String
-    var name: String
+    /// Ablauf des Codes (ISO); danach holt die App still einen neuen
+    var ablauf: String?
+    /// Nur beim alten Ablauf mit Namen (join oder device)
+    var kind: String?
+    var name: String?
 }
 
 struct ClubEvent: Codable, Identifiable, Hashable, Sendable {

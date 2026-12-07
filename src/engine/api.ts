@@ -3,6 +3,7 @@
  * hier laufen dieselben Module (Speicher, Sync, Verbandsabruf, DWZ, Import) direkt in der App.
  * Was es auf dem iPhone nicht gibt (Speicherort wählen, Updates aus GitHub), antwortet neutral.
  */
+import type { BackupSettings } from '../shared/backup'
 import { mergeFunktionen } from '../shared/fields'
 import { applyLineup, newResults, normalizeTeam } from '../shared/teamstats'
 import type {
@@ -18,12 +19,15 @@ import type {
   Settings,
   TeamResult
 } from '../shared/types'
+import { Backups } from '../main/backup'
 import { findClubs, isDwzDue, updateDwz } from '../main/dwzService'
 import { importedLineup, importedTeamResults, openImportFile, readImportSheet, resultsFileInfo, writeTable } from '../main/files'
 import { READ_ONLY_CHANNELS, guardChannel } from '../main/guard'
 import { fetchLeagueGames, fetchMatchReport, fetchOnlineResults, fetchSchedule } from '../main/nuligaService'
 import { Store } from '../main/store'
 import { SyncClient } from '../main/sync'
+import type { PairTarget, SyncFunctionsPatch, SyncUserPatch } from '../shared/sync'
+import { documentsFolder } from './documents'
 import { openExternal, openMail, pickFile, Printer, shareFile } from './native'
 import fs from './shims/fs'
 
@@ -86,6 +90,12 @@ export function createMobileApi(platform: 'ios' | 'android'): Api {
     return file
   }
   const IMPORT_TYPES = '.xlsx,.xlsm,.xls,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv'
+
+  // Backups in Documents/Backups, sichtbar in der Dateien-App; der Ordner ist fest
+  const backups = new Backups(store, { defaultDir: 'Backups', folder: () => documentsFolder('Backups'), ordnerWaehlbar: false })
+  // Fälliges Backup beim Start und stündlich, solange die App offen ist; beim Wechsel in den Vordergrund ruft die App backupIfDue
+  setTimeout(() => backups.runIfDue(true), 5000)
+  setInterval(() => backups.runIfDue(false), 3600_000)
 
   // Fälliger DWZ-Abgleich beim Start, wie am Desktop
   setTimeout(async () => {
@@ -246,7 +256,7 @@ export function createMobileApi(platform: 'ios' | 'android'): Api {
       await sync.createClub(server, verein, name)
       return state()
     }),
-    syncStartPair: handle('syncStartPair', async (server: string, kind: 'join' | 'device', name: string) => {
+    syncStartPair: handle('syncStartPair', async (server: string, kind?: 'join' | 'device', name?: string) => {
       await sync.startPair(server, kind, name)
       return state()
     }),
@@ -258,7 +268,7 @@ export function createMobileApi(platform: 'ios' | 'android'): Api {
       await sync.restore(server, key)
       return state()
     }),
-    syncApprove: handle('syncApprove', (code: string, profileId?: string) => sync.approve(code, profileId)),
+    syncApprove: handle('syncApprove', (code: string, ziel?: PairTarget | string) => sync.approve(code, ziel)),
     syncRestoreKey: handle('syncRestoreKey', async () => sync.restoreKey()),
     syncRenewKey: handle('syncRenewKey', async () => {
       await sync.renewKey()
@@ -277,14 +287,31 @@ export function createMobileApi(platform: 'ios' | 'android'): Api {
       return state()
     }),
     syncAdmin: handle('syncAdmin', () => sync.admin()),
-    syncAdminUser: handle('syncAdminUser', (id: string, patch: { profileId?: string; name?: string; restoreKey?: 'neu'; memberId?: string }) =>
-      sync.adminUser(id, patch)
-    ),
+    syncAdminUser: handle('syncAdminUser', (id: string, patch: SyncUserPatch) => sync.adminUser(id, patch)),
+    syncAdminFunctions: handle('syncAdminFunctions', (data: SyncFunctionsPatch) => sync.adminFunctions(data)),
     syncAdminRemoveUser: handle('syncAdminRemoveUser', (id: string) => sync.adminRemoveUser(id)),
     syncAdminProfile: handle('syncAdminProfile', (profile: { id?: string; name: string; rechte: Parameters<SyncClient['adminProfile']>[0]['rechte'] }) =>
       sync.adminProfile(profile)
     ),
     syncAdminDeleteProfile: handle('syncAdminDeleteProfile', (id: string) => sync.adminDeleteProfile(id)),
+    getBackup: handle('getBackup', () => backups.status()),
+    saveBackup: handle('saveBackup', (patch: Partial<BackupSettings>) => backups.save(patch)),
+    backupNow: handle('backupNow', () => {
+      backups.create()
+      return backups.status()
+    }),
+    backupIfDue: handle('backupIfDue', () => {
+      backups.runIfDue(false)
+      return backups.status()
+    }),
+    // Ordner fest; zum Weitergeben teilt die App die Datei direkt
+    pickBackupDir: async () => null,
+    revealBackupDir: async () => {},
+    previewBackup: handle('previewBackup', (datei: string) => backups.preview(String(datei))),
+    restoreBackup: handle('restoreBackup', (datei: string) => {
+      backups.restore(String(datei))
+      return state()
+    }),
     // Updates kommen über den App Store beziehungsweise TestFlight
     checkForUpdate: async () => ({ current: __APP_VERSION__, latest: __APP_VERSION__, available: false, installable: false, url: '' }),
     installUpdate: async () => ({ ok: false, message: 'Updates kommen über TestFlight beziehungsweise den App Store.' }),
