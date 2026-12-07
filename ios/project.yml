@@ -62,3 +62,6 @@ targets:
         # Backups in Documents/Backups, sichtbar in der Dateien-App
         LSSupportsOpeningDocumentsInPlace: true
         UIFileSharingEnabled: true
+        # Abgleich mit dem Kalender des Geräts (eigener Kalender des Vereins)
+        NSCalendarsFullAccessUsageDescription: Die App legt einen eigenen Kalender mit den Spieltagen und Terminen deines Vereins an und hält ihn aktuell.
+        NSCalendarsUsageDescription: Die App legt einen eigenen Kalender mit den Spieltagen und Terminen deines Vereins an und hält ihn aktuell.

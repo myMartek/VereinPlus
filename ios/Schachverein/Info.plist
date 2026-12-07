@@ -24,6 +24,10 @@
 	<false/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Die App legt einen eigenen Kalender mit den Spieltagen und Terminen deines Vereins an und hält ihn aktuell.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Die App legt einen eigenen Kalender mit den Spieltagen und Terminen deines Vereins an und hält ihn aktuell.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

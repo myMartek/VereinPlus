@@ -22,6 +22,7 @@ struct SchachvereinApp: App {
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         @Bindable var model = model
@@ -60,6 +61,11 @@ struct RootView: View {
         .sheet(item: $model.player) { player in
             NavigationStack { PlayerSheet(name: player.name) }
                 .appMessages()
+        }
+        // Abgleich mit dem Kalender des Geräts: nach Datenänderungen (entprellt) und beim Wechsel in den Vordergrund
+        .task(id: model.state?.revision) { await CalendarSync.shared.dataChanged() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await CalendarSync.shared.syncIfEnabled() } }
         }
     }
 

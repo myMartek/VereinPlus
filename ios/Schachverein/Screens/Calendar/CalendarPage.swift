@@ -11,6 +11,8 @@ struct CalendarPage: View {
     @State private var selected: String?
     @State private var editing: CalendarEditing?
     @State private var deleting: ClubEvent?
+    /// Blatt für den Abgleich mit dem Kalender des Geräts
+    @State private var syncing = false
     /// Breite der Seite; großes Raster mit Liste daneben erst ab genug Platz
     @State private var width: CGFloat = 0
 
@@ -32,6 +34,10 @@ struct CalendarPage: View {
         .navigationTitle("Kalender")
         .sheet(item: $editing) { item in
             NavigationStack { CalendarEventSheet(event: item.event) }
+        }
+        .sheet(isPresented: $syncing) {
+            NavigationStack { CalendarSyncSheet() }
+                .appMessages()
         }
         .confirmationDialog(
             "Termin löschen?",
@@ -165,12 +171,21 @@ struct CalendarPage: View {
                         ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill"
                 )
             }
-            Button {
-                exportIcs()
+            Menu {
+                Button {
+                    exportIcs()
+                } label: {
+                    Label("Kalenderdatei teilen …", systemImage: "square.and.arrow.up")
+                }
+                .help("Die gewählten Einträge für ein Jahr als Kalenderdatei teilen")
+                Button {
+                    syncing = true
+                } label: {
+                    Label("Mit iPhone-Kalender abgleichen …", systemImage: "calendar.badge.plus")
+                }
             } label: {
-                Label("Exportieren …", systemImage: "square.and.arrow.up")
+                Label("Exportieren", systemImage: "square.and.arrow.up")
             }
-            .help("Die gewählten Einträge für ein Jahr als Kalenderdatei teilen")
             if data.darfBearbeiten {
                 Button {
                     editing = CalendarEditing(event: ClubEvent(datum: selected ?? data.neu))
@@ -270,16 +285,26 @@ private struct CalendarGrid: View {
                 .accessibilityLabel("Nächster Monat")
             }
             .buttonStyle(.borderless)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: compact ? 0 : 4), count: 7), spacing: compact ? 6 : 4) {
-                ForEach(Self.weekdays, id: \.self) { day in
-                    Text(day).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            // Festes Raster statt LazyVGrid: ein Lazy-Container in einer List-Zeile gerät in eine Layout-Schleife
+            let slots: [Int?] = Array(repeating: nil, count: data.versatz) + (1...max(data.tage, 1)).map { Optional($0) }
+            let padded = slots + Array(repeating: nil, count: (7 - slots.count % 7) % 7)
+            Grid(horizontalSpacing: compact ? 0 : 4, verticalSpacing: compact ? 6 : 4) {
+                GridRow {
+                    ForEach(Self.weekdays, id: \.self) { day in
+                        Text(day).font(.caption.weight(.semibold)).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                    }
                 }
-                ForEach(0..<data.versatz, id: \.self) { i in
-                    Color.clear.frame(height: 1)
-                }
-                ForEach(1...max(data.tage, 1), id: \.self) { d in
-                    let iso = "\(data.von.prefix(8))\(String(format: "%02d", d))"
-                    cell(day: d, iso: iso, list: days[iso] ?? [])
+                ForEach(0..<(padded.count / 7), id: \.self) { week in
+                    GridRow {
+                        ForEach(0..<7, id: \.self) { k in
+                            if let d = padded[week * 7 + k] {
+                                cell(day: d, iso: "\(data.von.prefix(8))\(String(format: "%02d", d))", list: days["\(data.von.prefix(8))\(String(format: "%02d", d))"] ?? [])
+                                    .frame(maxWidth: .infinity)
+                            } else {
+                                Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
+                            }
+                        }
+                    }
                 }
             }
         }

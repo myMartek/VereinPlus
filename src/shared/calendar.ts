@@ -131,6 +131,11 @@ function fold(line: string): string {
   return parts.join('\r\n')
 }
 
+/** Dauer eines Eintrags mit Uhrzeit: ein Mannschaftskampf dauert rund vier Stunden, andere Termine zwei */
+export function entryHours(art: CalKind): number {
+  return art === 'spiel' ? 4 : 2
+}
+
 /** Kalenderdatei (iCalendar) für Handy- und Rechner-Kalender. Zeiten gelten als Ortszeit. */
 export function toIcs(entries: CalEntry[], name: string, stamp = new Date()): string {
   const compact = (iso: string) => iso.replace(/-/g, '')
@@ -143,8 +148,7 @@ export function toIcs(entries: CalEntry[], name: string, stamp = new Date()): st
     if (e.zeit) {
       const [h, m] = e.zeit.split(':').map(Number)
       const start = `${compact(e.datum)}T${String(h).padStart(2, '0')}${String(m).padStart(2, '0')}00`
-      // Ein Mannschaftskampf dauert rund vier Stunden, andere Termine zwei
-      const hours = e.art === 'spiel' ? 4 : 2
+      const hours = entryHours(e.art)
       const endHour = Math.min(23, h + hours)
       lines.push(`DTSTART:${start}`, `DTEND:${compact(e.datum)}T${String(endHour).padStart(2, '0')}${String(m).padStart(2, '0')}00`)
     } else {
