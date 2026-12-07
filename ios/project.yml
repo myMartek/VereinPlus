@@ -9,6 +9,7 @@ options:
 settings:
   base:
     DEVELOPMENT_TEAM: 9VSUPJ942Y
+    # Fest bis zum öffentlichen Release (TestFlight prüft sonst jede neue Version extern neu)
     MARKETING_VERSION: "2.1.0"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"

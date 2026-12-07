@@ -39,8 +39,14 @@ def csv_env(name)
   ENV[name].to_s.split(",").map(&:strip).reject(&:empty?)
 end
 
-# Versionsnummer wie die Desktop-App (package.json)
+# Versionsnummer der iOS-App: bleibt bis zum öffentlichen Release fest (ios/project.yml, MARKETING_VERSION), damit
+# TestFlight neue Builds ohne neue externe Beta-Prüfung verteilt. Nur die Build-Nummer steigt.
 def marketing_version
+  ENV["IOS_MARKETING_VERSION"].to_s.strip.empty? ? File.read(File.join(REPO_ROOT, "ios/project.yml"))[/MARKETING_VERSION:\s*"([^"]+)"/, 1] : ENV["IOS_MARKETING_VERSION"].strip
+end
+
+# Version der Desktop-App (package.json); daraus kommt der Text „Was testen“
+def release_version
   JSON.parse(File.read(File.join(REPO_ROOT, "package.json"))).fetch("version")
 end
 
@@ -58,11 +64,11 @@ def testflight_changelog
   return explicit unless explicit.empty?
 
   source = File.read(File.join(REPO_ROOT, "src/shared/changelog.ts"))
-  entry = source[/version:\s*'#{Regexp.escape(marketing_version)}'.*?\]/m].to_s
+  entry = source[/version:\s*'#{Regexp.escape(release_version)}'.*?\]/m].to_s
   points = entry.scan(/'((?:[^'\\]|\\.)+)'/).flatten.drop(1).reject { |p| p.match?(/\A\d{4}-\d{2}-\d{2}\z/) }
-  points.empty? ? "Neue Testversion #{marketing_version}." : points.map { |p| "• #{p}" }.join("\n")
+  points.empty? ? "Neuer Stand #{release_version}." : points.map { |p| "• #{p}" }.join("\n")
 rescue StandardError
-  "Neue Testversion #{marketing_version}."
+  "Neuer Stand #{release_version}."
 end
 
 def app_store_connect_key
