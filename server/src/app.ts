@@ -27,6 +27,8 @@ interface User {
   profileId: string
   restoreKey: string
   seit: string
+  /** Mitglied des Vereins, das dieser Nutzer ist; leer, wenn keines zugeordnet */
+  memberId?: string
   /** Steigt, wenn sich Profil oder Rechte ändern; die Geräte gleichen dann alles neu ab */
   rev: number
 }
@@ -228,6 +230,7 @@ export function createSyncServer(options: SyncServerOptions) {
       name: user.name,
       profil: profile.name,
       rechte: profile.rechte,
+      memberId: user.memberId ?? '',
       rev: user.rev,
       restoreKey: user.restoreKey,
       seq: club.meta.seq
@@ -241,6 +244,7 @@ export function createSyncServer(options: SyncServerOptions) {
         id: u.id,
         name: u.name,
         profileId: u.profileId,
+        memberId: u.memberId ?? '',
         geraete: club.meta.devices.filter((d) => d.userId === u.id).length,
         restoreKey: withKeys ? u.restoreKey : '',
         seit: u.seit
@@ -299,7 +303,7 @@ export function createSyncServer(options: SyncServerOptions) {
         after = { ...(before as object), ...(after as object) }
       }
       if (JSON.stringify(before) === JSON.stringify(after)) continue
-      const denied = writeDenied(rechte, op.col, before, after)
+      const denied = writeDenied(rechte, op.col, before, after, user.memberId)
       if (denied) {
         rejected.push({ col: op.col, id: op.id, data: visibleRecord(rechte, op.col, before), grund: denied })
         continue
@@ -312,7 +316,6 @@ export function createSyncServer(options: SyncServerOptions) {
       save(club)
       notify(club.meta.id, 'change', { seq: club.meta.seq })
     }
-    void user
     return { seq: club.meta.seq, rejected }
   }
 
@@ -498,6 +501,7 @@ export function createSyncServer(options: SyncServerOptions) {
           }
           if (typeof b.name === 'string' && text(b.name)) target.name = text(b.name)
           if (b.restoreKey === 'neu') target.restoreKey = restoreKey()
+          if (typeof b.memberId === 'string') target.memberId = text(b.memberId, 200)
           target.rev++
           save(club)
           notify(club.meta.id, 'me', { rev: target.rev }, target.id)

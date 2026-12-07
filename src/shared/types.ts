@@ -543,7 +543,7 @@ export interface Api {
   syncNow(): Promise<AppState>
   syncDismissNotice(): Promise<AppState>
   syncAdmin(): Promise<SyncAdmin>
-  syncAdminUser(id: string, patch: { profileId?: string; name?: string; restoreKey?: 'neu' }): Promise<SyncAdmin>
+  syncAdminUser(id: string, patch: { profileId?: string; name?: string; restoreKey?: 'neu'; memberId?: string }): Promise<SyncAdmin>
   syncAdminRemoveUser(id: string): Promise<SyncAdmin>
   syncAdminProfile(profile: { id?: string; name: string; rechte: Profile['rechte'] }): Promise<SyncAdmin>
   syncAdminDeleteProfile(id: string): Promise<SyncAdmin>

@@ -1,3 +1,4 @@
+import { memberFieldVisible } from '../../shared/sync'
 import { useMemo, useState } from 'react'
 import { formatAuswertung, formatDate } from '../../shared/dates'
 import { displayName, joinFunktionen, mergeFunktionen, normalize, splitFunktionen } from '../../shared/fields'
@@ -99,12 +100,16 @@ export function MemberDialog({ member, hint, onClose }: { member: Member; hint?:
 
   const set = <K extends keyof Member>(key: K, value: Member[K]) => setM((prev) => ({ ...prev, [key]: value }))
 
-  const text = (key: TextKey, label: string, width = '', type = 'text') => (
-    <label className={'field ' + width}>
-      <span>{label}</span>
-      <input className="input" type={type} value={m[key]} onChange={(e) => set(key, e.target.value as never)} />
-    </label>
-  )
+  // Ohne „Alle Mitgliederdaten sehen“: nur die Felder der Mitgliederliste, der Rest erscheint gar nicht
+  const limited = !can(state, 'mitglieder.alle')
+  const shows = (key: string) => !limited || memberFieldVisible(key, m)
+  const text = (key: TextKey, label: string, width = '', type = 'text') =>
+    !shows(key) ? null : (
+      <label className={'field ' + width}>
+        <span>{label}</span>
+        <input className="input" type={type} value={m[key]} onChange={(e) => set(key, e.target.value as never)} />
+      </label>
+    )
 
   const team = useMemo(
     () => teamSummaryText(summarizeTeamResults(state.teamResults).get(teamKey(m))),
@@ -152,149 +157,162 @@ export function MemberDialog({ member, hint, onClose }: { member: Member; hint?:
             </button>
           </>
         ) : (
-        <>
-          {!isNew &&
-            (confirmDelete ? (
-              <>
-                <button className="btn danger" onClick={remove}>
-                  Endgültig löschen
+          <>
+            {!isNew &&
+              (confirmDelete ? (
+                <>
+                  <button className="btn danger" onClick={remove}>
+                    Endgültig löschen
+                  </button>
+                  <button className="btn" onClick={() => setConfirmDelete(false)}>
+                    Doch nicht
+                  </button>
+                </>
+              ) : (
+                <button className="btn danger" onClick={() => setConfirmDelete(true)}>
+                  Löschen…
                 </button>
-                <button className="btn" onClick={() => setConfirmDelete(false)}>
-                  Doch nicht
-                </button>
-              </>
-            ) : (
-              <button className="btn danger" onClick={() => setConfirmDelete(true)}>
-                Löschen…
-              </button>
-            ))}
-          <div className="spacer" />
-          <button className="btn" onClick={onClose}>
-            Abbrechen
-          </button>
-          <button className="btn primary" onClick={save}>
-            {isNew ? 'Anlegen' : 'Speichern'}
-          </button>
-        </>
+              ))}
+            <div className="spacer" />
+            <button className="btn" onClick={onClose}>
+              Abbrechen
+            </button>
+            <button className="btn primary" onClick={save}>
+              {isNew ? 'Anlegen' : 'Speichern'}
+            </button>
+          </>
         )
       }
     >
       {hint && <div className="note">{hint}</div>}
       <div inert={readOnly || undefined} className={readOnly ? 'read-only' : undefined}>
-
-      <div className="form-section">Person</div>
-      <div className="form-grid">
-        {text('nachname', 'Nachname', 'w3')}
-        {text('vorname', 'Vorname', 'w3')}
-        {text('geburtsdatum', 'Geburtsdatum', '', 'date')}
-        {text('geburtsort', 'Geburtsort')}
-        {text('geburtsname', 'Geburtsname')}
-        <label className="field">
-          <span>Geschlecht</span>
-          <select className="select" value={m.geschlecht} onChange={(e) => set('geschlecht', e.target.value)}>
-            <option value="">–</option>
-            <option value="maennlich">männlich</option>
-            <option value="weiblich">weiblich</option>
-            <option value="divers">divers</option>
-            {m.geschlecht && !['maennlich', 'weiblich', 'divers'].includes(m.geschlecht) && (
-              <option value={m.geschlecht}>{m.geschlecht}</option>
-            )}
-          </select>
-        </label>
-        {text('nation', 'Nation')}
-      </div>
-
-      <div className="form-section">Mitgliedschaft</div>
-      <div className="form-grid">
-        <label className="field">
-          <span>Status</span>
-          <select className="select" value={m.status} onChange={(e) => set('status', e.target.value as Status)}>
-            {STATUS.map((s) => (
-              <option key={s} value={s}>
-                {STATUS_LABEL[s]}
-              </option>
-            ))}
-          </select>
-        </label>
-        {text('mitgliedsnummer', 'Mitgliedsnummer (Pass-Nr.)')}
-        <div className="field w6">
-          <span>Funktion im Verein</span>
-          <FunktionPicker value={m.funktion} onChange={(v) => set('funktion', v)} />
+        <div className="form-section">Person</div>
+        <div className="form-grid">
+          {text('nachname', 'Nachname', 'w3')}
+          {text('vorname', 'Vorname', 'w3')}
+          {text('geburtsdatum', 'Geburtsdatum', '', 'date')}
+          {text('geburtsort', 'Geburtsort')}
+          {text('geburtsname', 'Geburtsname')}
+          {shows('geschlecht') && (
+            <label className="field">
+              <span>Geschlecht</span>
+              <select className="select" value={m.geschlecht} onChange={(e) => set('geschlecht', e.target.value)}>
+                <option value="">–</option>
+                <option value="maennlich">männlich</option>
+                <option value="weiblich">weiblich</option>
+                <option value="divers">divers</option>
+                {m.geschlecht && !['maennlich', 'weiblich', 'divers'].includes(m.geschlecht) && (
+                  <option value={m.geschlecht}>{m.geschlecht}</option>
+                )}
+              </select>
+            </label>
+          )}
+          {text('nation', 'Nation')}
         </div>
-        {text('eintritt', 'Eintritt', 'w3', 'date')}
-        {text('austritt', 'Austritt', 'w3', 'date')}
-        {text('wiedereintritt', 'Wiedereintritt', 'w3', 'date')}
-        {text('wiederaustritt', 'Wiederaustritt', 'w3', 'date')}
-        <label className="field w6 check" style={{ flexDirection: 'row' }}>
-          <input type="checkbox" checked={m.anonym} onChange={(e) => set('anonym', e.target.checked)} />
-          Anonym – Kontaktdaten nicht in weitergegebenen Listen zeigen
-        </label>
-      </div>
 
-      <div className="form-section">Kontakt</div>
-      <div className="form-grid">
-        {text('strasse', 'Straße und Hausnummer', 'w3')}
-        {text('plz', 'PLZ', 'w1')}
-        {text('ort', 'Ort')}
-        {text('land', 'Land')}
-        {text('email', 'E-Mail', 'w4', 'email')}
-        {text('telefon', 'Telefon (Festnetz)')}
-        {text('mobil', 'Mobil')}
-        {text('telefonGeschaeft', 'Telefon (geschäftlich)')}
-      </div>
+        <div className="form-section">Mitgliedschaft</div>
+        <div className="form-grid">
+          <label className="field">
+            <span>Status</span>
+            <select className="select" value={m.status} onChange={(e) => set('status', e.target.value as Status)}>
+              {STATUS.map((s) => (
+                <option key={s} value={s}>
+                  {STATUS_LABEL[s]}
+                </option>
+              ))}
+            </select>
+          </label>
+          {text('mitgliedsnummer', 'Mitgliedsnummer (Pass-Nr.)')}
+          <div className="field w6">
+            <span>Funktion im Verein</span>
+            <FunktionPicker value={m.funktion} onChange={(v) => set('funktion', v)} />
+          </div>
+          {text('eintritt', 'Eintritt', 'w3', 'date')}
+          {text('austritt', 'Austritt', 'w3', 'date')}
+          {text('wiedereintritt', 'Wiedereintritt', 'w3', 'date')}
+          {text('wiederaustritt', 'Wiederaustritt', 'w3', 'date')}
+          {!limited && (
+            <label className="field w6 check" style={{ flexDirection: 'row' }}>
+              <input type="checkbox" checked={m.anonym} onChange={(e) => set('anonym', e.target.checked)} />
+              Anonym – Kontaktdaten nicht in weitergegebenen Listen zeigen
+            </label>
+          )}
+        </div>
 
-      <div className="form-section">Schach</div>
-      <div className="form-grid">
-        {text('fideId', 'FIDE-ID')}
-        {text('spielgenehmigung', 'Spielgenehmigung')}
-        {text('spielgenehmigungVon', 'Spielgenehmigung von', '', 'date')}
+        <div className="form-section">Kontakt</div>
+        <div className="form-grid">
+          {text('strasse', 'Straße und Hausnummer', 'w3')}
+          {text('plz', 'PLZ', 'w1')}
+          {text('ort', 'Ort')}
+          {text('land', 'Land')}
+          {text('email', 'E-Mail', 'w4', 'email')}
+          {text('telefon', 'Telefon (Festnetz)')}
+          {text('mobil', 'Mobil')}
+          {text('telefonGeschaeft', 'Telefon (geschäftlich)')}
+        </div>
 
-        <div className="field w6">
-          <div className="readonly-box selectable">
-            <span>
-              DWZ: <b>{dwzText(m) || '–'}</b>
-              {m.dwzLetzteAuswertung && (
-                <span className="muted"> (Auswertung {formatAuswertung(m.dwzLetzteAuswertung)})</span>
+        <div className="form-section">Schach</div>
+        <div className="form-grid">
+          {text('fideId', 'FIDE-ID')}
+          {text('spielgenehmigung', 'Spielgenehmigung')}
+          {text('spielgenehmigungVon', 'Spielgenehmigung von', '', 'date')}
+
+          <div className="field w6">
+            <div className="readonly-box selectable">
+              <span>
+                DWZ: <b>{dwzText(m) || '–'}</b>
+                {m.dwzLetzteAuswertung && (
+                  <span className="muted"> (Auswertung {formatAuswertung(m.dwzLetzteAuswertung)})</span>
+                )}
+              </span>
+              {!limited && (
+                <span>
+                  Elo: <b>{m.elo ?? '–'}</b> {m.fideTitel}
+                </span>
               )}
-            </span>
-            <span>
-              Elo: <b>{m.elo ?? '–'}</b> {m.fideTitel}
-            </span>
-            <span>
-              Mannschaftskämpfe: <b>{team || '–'}</b>
-              {team && (
+              <span>
+                Mannschaftskämpfe: <b>{team || '–'}</b>
+                {team && (
+                  <>
+                    {' '}
+                    <button className="link" onClick={() => openPlayer(displayName(m))}>
+                      Statistik
+                    </button>
+                  </>
+                )}
+              </span>
+              {!limited && (
                 <>
-                  {' '}
-                  <button className="link" onClick={() => openPlayer(displayName(m))}>
-                    Statistik
-                  </button>
+                  <span>
+                    Alter: <b>{age ?? '–'}</b>
+                  </span>
+                  <span>
+                    Vereinszugehörigkeit: <b>{years === null ? '–' : `${years} Jahre`}</b>
+                  </span>
                 </>
               )}
-            </span>
-            <span>
-              Alter: <b>{age ?? '–'}</b>
-            </span>
-            <span>
-              Vereinszugehörigkeit: <b>{years === null ? '–' : `${years} Jahre`}</b>
-            </span>
-          </div>
-        </div>
-        {m.dwzVerlauf.length > 1 && (
-          <div className="field w6">
-            <span>DWZ-Verlauf</span>
-            <div className="readonly-box selectable">
-              {m.dwzVerlauf.map((p, i) => (
-                <span key={i}>
-                  {formatAuswertung(p.auswertung) || formatDate(p.abgerufen)}: <b>{p.dwz}</b>
-                </span>
-              ))}
             </div>
           </div>
-        )}
-      </div>
+          {!limited && m.dwzVerlauf.length > 1 && (
+            <div className="field w6">
+              <span>DWZ-Verlauf</span>
+              <div className="readonly-box selectable">
+                {m.dwzVerlauf.map((p, i) => (
+                  <span key={i}>
+                    {formatAuswertung(p.auswertung) || formatDate(p.abgerufen)}: <b>{p.dwz}</b>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
 
-      <div className="form-section">Notizen</div>
-      <textarea className="input" rows={3} value={m.notizen} onChange={(e) => set('notizen', e.target.value)} />
+        {!limited && (
+          <>
+            <div className="form-section">Notizen</div>
+            <textarea className="input" rows={3} value={m.notizen} onChange={(e) => set('notizen', e.target.value)} />
+          </>
+        )}
       </div>
     </Modal>
   )

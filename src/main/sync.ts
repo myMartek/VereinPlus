@@ -31,6 +31,7 @@ interface SyncConfig {
   name: string
   profil: string
   rechte: Right[]
+  memberId?: string
   rev: number
   token: string
   restoreKey: string
@@ -46,6 +47,7 @@ interface MeResponse {
   name: string
   profil: string
   rechte: Right[]
+  memberId?: string
   rev: number
   restoreKey: string
   seq: number
@@ -91,6 +93,8 @@ export class SyncClient {
   private pushTimer: NodeJS.Timeout | null = null
   private pushing = false
   private pulling: Promise<void> | null = null
+  /** Während eines Abrufs kam eine neue Meldung: danach gleich noch einmal abrufen */
+  private pullAgain = false
   private events: AbortController | null = null
   private retry = 2000
   private pair: (PairPending & { secret: string; timer: NodeJS.Timeout }) | null = null
@@ -103,6 +107,10 @@ export class SyncClient {
     this.config = this.read<SyncConfig | null>('sync.json', null)
     this.shadow = this.read<Shadow>('sync-shadow.json', {})
     if (this.config) this.connect()
+    // Sicherheitsnetz: jede Minute nachsehen, falls doch einmal eine Meldung verloren ging
+    setInterval(() => {
+      if (this.config && this.status === 'online') void this.pull().catch(() => {})
+    }, 60000)
   }
 
   // ---------- Ablage ----------
@@ -145,6 +153,7 @@ export class SyncClient {
       name: c.name,
       profil: c.profil,
       rechte: c.rechte,
+      memberId: c.memberId ?? '',
       status: this.status,
       wartend: c.pending.length,
       letzterAbgleich: this.lastSync,
@@ -165,6 +174,10 @@ export class SyncClient {
   /** Darf dieses Gerät das? Ohne Synchronisierung immer. */
   can(right: Right): boolean {
     return !this.config || this.config.rechte.includes(right)
+  }
+
+  memberId(): string {
+    return this.config?.memberId ?? ''
   }
 
   active(): boolean {
@@ -364,8 +377,18 @@ export class SyncClient {
   // ---------- Neue Stände holen ----------
 
   pull(full = false): Promise<void> {
-    if (this.pulling) return full ? this.pulling.then(() => this.pull(true)) : this.pulling
-    this.pulling = this.doPull(full).finally(() => (this.pulling = null))
+    if (this.pulling) {
+      if (full) return this.pulling.then(() => this.pull(true))
+      this.pullAgain = true
+      return this.pulling
+    }
+    this.pulling = this.doPull(full).finally(() => {
+      this.pulling = null
+      if (this.pullAgain) {
+        this.pullAgain = false
+        void this.pull().catch(() => {})
+      }
+    })
     return this.pulling
   }
 
@@ -426,6 +449,17 @@ export class SyncClient {
     if (!c) return
     const ctrl = new AbortController()
     this.events = ctrl
+    // Der Dienst schickt alle 25 Sekunden ein Lebenszeichen. Bleibt es aus, ist die Verbindung still abgerissen
+    // (Ruhezustand, WLAN-Wechsel, Router): dann sofort neu verbinden, statt auf nichts zu warten.
+    let stale = false
+    let watchdog: NodeJS.Timeout | null = null
+    const alive = () => {
+      if (watchdog) clearTimeout(watchdog)
+      watchdog = setTimeout(() => {
+        stale = true
+        ctrl.abort()
+      }, 60000)
+    }
     void (async () => {
       try {
         await this.refreshMe()
@@ -435,12 +469,14 @@ export class SyncClient {
         if (res.status === 401) return this.removed('Dieses Gerät ist beim Verein nicht mehr angemeldet. Die Daten bleiben auf diesem Rechner.')
         if (!res.ok || !res.body) throw new Error(`Live-Kanal: Fehler ${res.status}`)
         this.online()
+        alive()
         const reader = res.body.getReader()
         const decoder = new TextDecoder()
         let buffer = ''
         for (;;) {
           const { value, done } = await reader.read()
           if (done) break
+          alive()
           buffer += decoder.decode(value, { stream: true })
           let cut: number
           while ((cut = buffer.indexOf('\n\n')) !== -1) {
@@ -453,7 +489,10 @@ export class SyncClient {
         }
         throw new Error('Live-Kanal geschlossen')
       } catch (e) {
-        if (ctrl.signal.aborted || this.config !== c) return
+        if (watchdog) clearTimeout(watchdog)
+        if (this.config !== c) return
+        if (stale) return this.connect()
+        if (ctrl.signal.aborted) return
         this.offline(e)
         setTimeout(() => this.config === c && !ctrl.signal.aborted && this.connect(), this.retry)
       }
@@ -484,7 +523,15 @@ export class SyncClient {
     const me = await this.request<MeResponse>('GET', '/api/me')
     if (this.config !== c) return
     const changedRights = me.rev !== c.rev
-    Object.assign(c, { verein: me.verein, name: me.name, profil: me.profil, rechte: me.rechte, rev: me.rev, restoreKey: me.restoreKey })
+    Object.assign(c, {
+      verein: me.verein,
+      name: me.name,
+      profil: me.profil,
+      rechte: me.rechte,
+      memberId: me.memberId ?? '',
+      rev: me.rev,
+      restoreKey: me.restoreKey
+    })
     this.saveConfig()
     if (changedRights) {
       this.notice = `Deine Rechte im Verein haben sich geändert (Profil „${me.profil}“).`
@@ -514,6 +561,7 @@ export class SyncClient {
       name: me.name,
       profil: me.profil,
       rechte: me.rechte,
+      memberId: me.memberId ?? '',
       rev: me.rev,
       token: me.token!,
       restoreKey: me.restoreKey,
@@ -626,7 +674,7 @@ export class SyncClient {
     return this.request('GET', '/api/admin')
   }
 
-  adminUser(id: string, patch: { profileId?: string; name?: string; restoreKey?: 'neu' }): Promise<SyncAdmin> {
+  adminUser(id: string, patch: { profileId?: string; name?: string; restoreKey?: 'neu'; memberId?: string }): Promise<SyncAdmin> {
     return this.request('POST', `/api/admin/users/${encodeURIComponent(id)}`, patch)
   }
 

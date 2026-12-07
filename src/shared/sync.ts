@@ -28,7 +28,8 @@ export const FUNCTION_RIGHTS = [
   { id: 'dwz.abrufen', label: 'DWZ beim Schachbund abrufen', hint: 'Ändert nur die DWZ-Angaben der Mitglieder' },
   { id: 'ergebnisse.bearbeiten', label: 'Ergebnisse eintragen, importieren und abrufen', hint: 'Einzelergebnisse der Mannschaftskämpfe' },
   { id: 'spielplan.abrufen', label: 'Spielpläne und Ligadaten aktualisieren', hint: 'Abruf beim Verband' },
-  { id: 'planung.antworten', label: 'Zu- und Absagen eintragen', hint: 'Im Planer der Spieltage' },
+  { id: 'planung.antworten', label: 'Eigene Zu- und Absage eintragen', hint: 'Im Planer; ein Admin ordnet dem Nutzer dafür sein Mitglied zu' },
+  { id: 'planung.antworten.alle', label: 'Zu- und Absagen für alle eintragen', hint: 'Etwa für Mannschaftsführer' },
   { id: 'planung.bearbeiten', label: 'Spieltage vollständig planen', hint: 'Brettzahl und Notiz, dazu Zu- und Absagen' },
   { id: 'kalender.bearbeiten', label: 'Termine anlegen und ändern', hint: 'Eigene Termine im Kalender' },
   { id: 'einstellungen.bearbeiten', label: 'Vereinseinstellungen ändern', hint: 'Vereinsdaten, Logo, Funktionen, Leistungszahl' },
@@ -64,6 +65,7 @@ export const DEFAULT_PROFILES: Profile[] = [
       'ergebnisse.bearbeiten',
       'spielplan.abrufen',
       'planung.antworten',
+      'planung.antworten.alle',
       'planung.bearbeiten',
       'kalender.bearbeiten',
       'einstellungen.bearbeiten'
@@ -107,6 +109,12 @@ const LIMITED_FIELDS = [
 ] as const
 const CONTACT_FIELDS = ['strasse', 'plz', 'ort', 'telefon', 'mobil', 'email'] as const
 
+/** Sieht ein Nutzer ohne „Alle Mitgliederdaten sehen“ dieses Feld? Was er nicht sieht, zeigt die App gar nicht erst an. */
+export function memberFieldVisible(key: string, m: { anonym?: boolean }): boolean {
+  if ((LIMITED_FIELDS as readonly string[]).includes(key) && key !== 'anonym') return true
+  return (CONTACT_FIELDS as readonly string[]).includes(key) && (!m.anonym || key === 'email')
+}
+
 /**
  * Was ein Nutzer ohne „Alle Mitgliederdaten sehen“ von einem Mitglied erhält: nur aktive und passive Mitglieder,
  * Name, Funktion, DWZ und Kontakt; bei anonymen Mitgliedern nur die E-Mail-Adresse. null heißt: gar nicht.
@@ -143,7 +151,14 @@ function onlyFields(before: unknown, after: unknown, allowed: Set<string>): bool
  * Darf ein Nutzer diesen Datensatz so ändern? `before` ist der Stand beim Dienst, `after` der neue (null: löschen).
  * Gibt den Grund zurück, wenn nicht.
  */
-export function writeDenied(rechte: readonly string[], col: Collection, before: unknown, after: unknown): string | null {
+export function writeDenied(
+  rechte: readonly string[],
+  col: Collection,
+  before: unknown,
+  after: unknown,
+  /** Mitglied, das dem Nutzer zugeordnet ist; nur dessen Zu- oder Absage darf er ohne weiteres Recht ändern */
+  memberId?: string
+): string | null {
   const has = (r: Right) => rechte.includes(r)
   switch (col) {
     case 'members':
@@ -159,17 +174,30 @@ export function writeDenied(rechte: readonly string[], col: Collection, before: 
       return has('dwz.abrufen') ? null : 'DWZ abrufen ist nicht erlaubt'
     case 'events':
       return has('kalender.bearbeiten') ? null : 'Termine ändern ist nicht erlaubt'
-    case 'plans':
+    case 'plans': {
       if (has('planung.bearbeiten')) return null
-      if (has('planung.antworten') && after !== null) {
+      if ((has('planung.antworten') || has('planung.antworten.alle')) && after !== null) {
         const prev = (before ?? { antworten: {}, bretter: (after as { bretter?: number }).bretter, notiz: '' }) as Record<string, unknown>
-        if (onlyFields(prev, after, new Set(['antworten']))) return null
+        if (!onlyFields(prev, after, new Set(['antworten']))) return 'Du darfst hier nur Zu- und Absagen eintragen'
+        if (has('planung.antworten.alle')) return null
+        const changed = changedAnswers(prev.antworten, (after as Record<string, unknown>).antworten)
+        if (!memberId) return 'Dir ist noch kein Mitglied zugeordnet; das macht ein Admin unter Synchronisierung'
+        if (changed.every((id) => id === memberId)) return null
+        return 'Du darfst nur deine eigene Zu- oder Absage ändern'
       }
       return 'Planung ändern ist nicht erlaubt'
+    }
     case 'settings':
     case 'logo':
       return has('einstellungen.bearbeiten') ? null : 'Einstellungen ändern ist nicht erlaubt'
   }
+}
+
+/** Mitglieder, deren Zu- oder Absage sich zwischen zwei Ständen unterscheidet */
+export function changedAnswers(before: unknown, after: unknown): string[] {
+  const a = (before ?? {}) as Record<string, unknown>
+  const b = (after ?? {}) as Record<string, unknown>
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k])
 }
 
 /** 6-stelliger Code ohne führende Null, damit er sich gut vorlesen lässt */
@@ -209,6 +237,8 @@ export interface SyncInfo {
   name: string
   profil: string
   rechte: Right[]
+  /** Mitglied, das ein Admin diesem Nutzer zugeordnet hat; leer, wenn keines */
+  memberId: string
   /** 'online': verbunden, 'offline': Dienst nicht erreichbar, Änderungen warten */
   status: 'online' | 'offline' | 'verbinde'
   wartend: number
@@ -228,6 +258,7 @@ export interface SyncUser {
   id: string
   name: string
   profileId: string
+  memberId: string
   geraete: number
   restoreKey: string
   seit: string

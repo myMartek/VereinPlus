@@ -27,7 +27,7 @@ import {
 import { fetchLeagueGames, fetchMatchReport, fetchOnlineResults, fetchSchedule } from './nuligaService'
 import { Store } from './store'
 import { SyncClient } from './sync'
-import type { Right } from '../shared/sync'
+import { changedAnswers, type Right } from '../shared/sync'
 import { checkForUpdate, installUpdate } from './updater'
 
 const isMac = process.platform === 'darwin'
@@ -190,7 +190,13 @@ function allowed(channel: string, args: unknown[]): string | null {
     const [key, plan] = args as [string, MatchPlan]
     const before = store.plans[key]
     const onlyAnswers = plan && (before ? plan.bretter === before.bretter && plan.notiz === before.notiz : !plan.notiz)
-    if (!sync.can('planung.antworten') || !onlyAnswers) return 'Du darfst hier nur Zu- und Absagen eintragen.'
+    if (!(sync.can('planung.antworten') || sync.can('planung.antworten.alle')) || !onlyAnswers)
+      return 'Du darfst hier nur Zu- und Absagen eintragen.'
+    if (!sync.can('planung.antworten.alle')) {
+      const me = sync.memberId()
+      if (!me) return 'Dir ist noch kein Mitglied zugeordnet. Das macht ein Admin unter Einstellungen › Synchronisierung.'
+      if (changedAnswers(before?.antworten, plan.antworten).some((id) => id !== me)) return 'Du darfst nur deine eigene Zu- oder Absage ändern.'
+    }
   }
   return null
 }
@@ -504,7 +510,7 @@ function registerIpc(): void {
     return state()
   })
   handle('syncAdmin', () => sync.admin())
-  handle('syncAdminUser', (id: string, patch: { profileId?: string; name?: string; restoreKey?: 'neu' }) => sync.adminUser(id, patch))
+  handle('syncAdminUser', (id: string, patch: { profileId?: string; name?: string; restoreKey?: 'neu'; memberId?: string }) => sync.adminUser(id, patch))
   handle('syncAdminRemoveUser', (id: string) => sync.adminRemoveUser(id))
   handle('syncAdminProfile', (profile: { id?: string; name: string; rechte: Right[] }) => sync.adminProfile(profile))
   handle('syncAdminDeleteProfile', (id: string) => sync.adminDeleteProfile(id))

@@ -18,6 +18,12 @@ const GROUP_LABEL = { stamm: 'Stammspieler', ersatz: 'Ersatz aus unteren Mannsch
 export function PlannerDialog({ league, fixture, onClose }: { league: League; fixture: Fixture; onClose: () => void }) {
   const { state, setState, toast } = useApp()
   const may = useCan()
+  // Wer nur die eigene Zusage eintragen darf, bedient nur die Zeile des ihm zugeordneten Mitglieds
+  const mayAnswer = (memberId: string) =>
+    may('planung.bearbeiten') ||
+    may('planung.antworten.alle') ||
+    (may('planung.antworten') && !!state.sync?.memberId && state.sync.memberId === memberId)
+  const ownOnly = !!state.sync && !may('planung.bearbeiten') && !may('planung.antworten.alle') && may('planung.antworten')
   const key = planKey(league, fixture)
   const team = league.mannschaft.split(' ').pop() ?? '1'
   const home = fixture.heim === league.mannschaft
@@ -151,7 +157,15 @@ export function PlannerDialog({ league, fixture, onClose }: { league: League; fi
                 „Spielpläne“ oder rufe unter „Mannschaftskämpfe“ die Ergebnisse ab, dann kennt der Planer Stammspieler
                 und Rangfolge.
               </div>
-            ) : kader.quelle === 'meldung' ? (
+            ) : null}
+            {ownOnly && (
+              <div className="note" style={{ marginBottom: 10 }}>
+                {state.sync?.memberId
+                  ? 'Du kannst hier deine eigene Zu- oder Absage eintragen.'
+                  : 'Dir ist noch kein Mitglied zugeordnet. Ein Admin macht das unter Einstellungen › Synchronisierung; dann kannst du hier zu- oder absagen.'}
+              </div>
+            )}
+            {!hasLineup ? null : kader.quelle === 'meldung' ? (
               <div className="faint" style={{ marginBottom: 10, lineHeight: 1.4 }}>
                 Rangfolge laut Mannschaftsmeldung beim Verband. Gemeldeter Ersatz steht unter „Ersatz“.
               </div>
@@ -190,7 +204,8 @@ export function PlannerDialog({ league, fixture, onClose }: { league: League; fi
                             <td style={{ width: 150, textAlign: 'right' }}>
                               <Segmented
                                 value={c.antwort}
-                                onChange={(v) => may('planung.antworten') && answer(c, v)}
+                                disabled={!mayAnswer(c.member.id)}
+                                onChange={(v) => mayAnswer(c.member.id) && answer(c, v)}
                                 options={[
                                   { value: 'ja', label: 'Ja' },
                                   { value: 'offen', label: '?' },

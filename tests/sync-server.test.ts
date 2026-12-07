@@ -50,9 +50,13 @@ describe('Rechte', () => {
 
   it('erlaubt Zu- und Absagen, aber nicht die übrige Planung', () => {
     const before = { antworten: { a: 'ja' }, bretter: 8, notiz: '' }
-    expect(writeDenied(['planung.antworten'], 'plans', before, { ...before, antworten: { a: 'nein' } })).toBeNull()
-    expect(writeDenied(['planung.antworten'], 'plans', before, { ...before, bretter: 6 })).not.toBeNull()
-    expect(writeDenied(['planung.antworten'], 'plans', null, { antworten: { a: 'ja' }, bretter: 8, notiz: '' })).toBeNull()
+    // nur die eigene Zusage, wenn ein Mitglied zugeordnet ist
+    expect(writeDenied(['planung.antworten'], 'plans', before, { ...before, antworten: { a: 'nein' } }, 'a')).toBeNull()
+    expect(writeDenied(['planung.antworten'], 'plans', before, { ...before, antworten: { a: 'ja', b: 'ja' } }, 'a')).toMatch(/eigene/)
+    expect(writeDenied(['planung.antworten'], 'plans', before, { ...before, antworten: { a: 'nein' } })).toMatch(/kein Mitglied/)
+    expect(writeDenied(['planung.antworten.alle'], 'plans', before, { ...before, antworten: { a: 'nein', b: 'ja' } })).toBeNull()
+    expect(writeDenied(['planung.antworten'], 'plans', before, { ...before, bretter: 6 }, 'a')).not.toBeNull()
+    expect(writeDenied(['planung.antworten'], 'plans', null, { antworten: { a: 'ja' }, bretter: 8, notiz: '' }, 'a')).toBeNull()
     // DWZ-Abgleich darf nur die DWZ ändern
     const m = member('a', { nachname: 'Muster', dwz: 1500 })
     expect(writeDenied(['dwz.abrufen'], 'members', m, { ...m, dwz: 1520 })).toBeNull()
@@ -118,9 +122,16 @@ describe('Sync-Dienst', () => {
     expect(denied.rejected[0].grund).toMatch(/nicht erlaubt/)
     expect(denied.rejected[0].data.spieler).toBe('Aktiv')
 
-    // Zusagen gehen, die Notiz nicht
+    // Ohne zugeordnetes Mitglied keine Zusage; danach die eigene, aber nicht die anderer und nicht die Notiz
     const plan = { antworten: { m1: 'ja' }, bretter: 8, notiz: 'Treffpunkt 8 Uhr' }
+    expect((await call('POST', '/api/sync/push', { ops: [{ col: 'plans', id: 'k1', data: plan }] }, mitglied)).rejected).toHaveLength(1)
+    const me = await call('GET', '/api/me', undefined, mitglied)
+    const view = await call('POST', `/api/admin/users/${me.userId}`, { memberId: 'm1' }, admin)
+    expect(view.users.find((u: { id: string }) => u.id === me.userId).memberId).toBe('m1')
+    expect((await call('GET', '/api/me', undefined, mitglied)).memberId).toBe('m1')
     expect((await call('POST', '/api/sync/push', { ops: [{ col: 'plans', id: 'k1', data: plan }] }, mitglied)).rejected).toEqual([])
+    const other = await call('POST', '/api/sync/push', { ops: [{ col: 'plans', id: 'k1', data: { ...plan, antworten: { m1: 'ja', m2: 'ja' } } }] }, mitglied)
+    expect(other.rejected[0].grund).toMatch(/eigene/)
     const bad = await call('POST', '/api/sync/push', { ops: [{ col: 'plans', id: 'k1', data: { ...plan, notiz: 'anders' } }] }, mitglied)
     expect(bad.rejected).toHaveLength(1)
   })

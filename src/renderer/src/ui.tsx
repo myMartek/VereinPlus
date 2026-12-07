@@ -153,16 +153,18 @@ export function Toolbar({ title, children }: { title: string; children?: ReactNo
 export function Segmented<T extends string>({
   value,
   options,
-  onChange
+  onChange,
+  disabled
 }: {
   value: T
   options: { value: T; label: string; count?: number }[]
   onChange: (v: T) => void
+  disabled?: boolean
 }) {
   return (
-    <div className="segmented">
+    <div className={'segmented' + (disabled ? ' disabled' : '')}>
       {options.map((o) => (
-        <button key={o.value} className={o.value === value ? 'active' : ''} onClick={() => onChange(o.value)}>
+        <button key={o.value} className={o.value === value ? 'active' : ''} disabled={disabled} onClick={() => onChange(o.value)}>
           {o.label}
           {o.count !== undefined && <span className="count">{o.count}</span>}
         </button>

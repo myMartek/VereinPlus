@@ -1,7 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { formatDate, fullYears, yearOf } from '../../../shared/dates'
 import { computeStats, type Jubilee } from '../../../shared/stats'
-import { ratingRule, currentLineup, latestSeason, playerTable, seasonLabel, teamSeasons } from '../../../shared/teamstats'
+import {
+  ratingRule,
+  currentLineup,
+  latestSeason,
+  playerTable,
+  seasonLabel,
+  teamSeasons
+} from '../../../shared/teamstats'
 import { LineChart } from '../charts'
 import { percent } from '../PlayerStats'
 import { Leistung, Toolbar, dwzText, fmt, useApp } from '../ui'
@@ -85,6 +92,12 @@ export function Dashboard() {
   const topScorers = useMemo(() => playerTable(seasonResults, leistungAb).slice(0, 5), [seasonResults, leistungAb])
   const year = yearOf(today)!
   const month = MONTHS[Number(today.slice(5, 7)) - 1]
+  // Was ohne Daten nur leer wäre, etwa wenn ein Profil diese Angaben nicht sehen darf, bleibt weg
+  const hasBirth = state.members.some((m) => m.geburtsdatum)
+  const hasEntry = state.members.some((m) => m.eintritt || m.austritt)
+  const hasAge = stats.durchschnittsalter !== null
+  const hasTenure = stats.durchschnittZugehoerigkeit !== null
+  const hasGender = stats.geschlecht.some((g) => g.label !== 'ohne Angabe')
 
   // Jahreszahlen unter den Säulen: jede, solange sie in ihre Spalte passt, sonst jede zweite oder dritte
   const flowRef = useRef<HTMLDivElement>(null)
@@ -137,19 +150,23 @@ export function Dashboard() {
       <div className="content">
         <div className="grid tiles">
           <Tile label="Mitglieder" value={fmt(stats.gesamt)} sub={`${stats.aktiv} aktiv · ${stats.passiv} passiv`} />
-          <Tile
-            label="Durchschnittsalter"
-            value={fmt(stats.durchschnittsalter, 1)}
-            sub={
-              stats.juengstes === null ? undefined : `jüngstes ${stats.juengstes} · ältestes ${stats.aeltestes} Jahre`
-            }
-          />
-          <Tile
-            label="Ø Vereinszugehörigkeit"
-            value={fmt(stats.durchschnittZugehoerigkeit, 1)}
-            sub={stats.laengsteZugehoerigkeit === null ? undefined : `längste ${stats.laengsteZugehoerigkeit} Jahre`}
-          />
-          <Tile label={`Zugänge ${year}`} value={fmt(stats.zugaenge)} sub={`${stats.abgaenge} Abgänge`} />
+          {hasAge && (
+            <Tile
+              label="Durchschnittsalter"
+              value={fmt(stats.durchschnittsalter, 1)}
+              sub={
+                stats.juengstes === null ? undefined : `jüngstes ${stats.juengstes} · ältestes ${stats.aeltestes} Jahre`
+              }
+            />
+          )}
+          {hasTenure && (
+            <Tile
+              label="Ø Vereinszugehörigkeit"
+              value={fmt(stats.durchschnittZugehoerigkeit, 1)}
+              sub={stats.laengsteZugehoerigkeit === null ? undefined : `längste ${stats.laengsteZugehoerigkeit} Jahre`}
+            />
+          )}
+          {hasEntry && <Tile label={`Zugänge ${year}`} value={fmt(stats.zugaenge)} sub={`${stats.abgaenge} Abgänge`} />}
           {stats.dwzSchnitt !== null && (
             <Tile label="DWZ-Schnitt" value={fmt(stats.dwzSchnitt)} sub={`${stats.dwzAnzahl} Mitglieder mit DWZ`} />
           )}
@@ -169,106 +186,123 @@ export function Dashboard() {
           )}
         </div>
 
-        <div className="grid cols-2" style={{ marginTop: 14 }}>
-          <div className="card">
-            <h2>Altersstruktur</h2>
-            <div className="bars">
-              {stats.altersstruktur.map((a) => (
-                <div
-                  className="bar-col"
-                  key={a.label}
-                  data-tip={`${a.label} Jahre: ${a.count} ${a.count === 1 ? 'Mitglied' : 'Mitglieder'}`}
-                >
-                  <span className="bar-value">{a.count || ''}</span>
-                  <div className="bar" style={{ height: `${(a.count / maxAge) * 100}%` }} />
-                  <span className="bar-label">{a.label}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="card">
-            <h2>Zu- und Abgänge</h2>
-            {stats.entwicklung.length === 0 ? (
-              <div className="faint">Keine Ein- oder Austritte in den letzten Jahren erfasst</div>
-            ) : (
-              <>
-                <div className="bars years" ref={flowRef}>
-                  {stats.entwicklung.map((e, i) => (
+        {(hasAge || hasEntry) && (
+          <div className="grid cols-2" style={{ marginTop: 14 }}>
+            {hasAge && (
+              <div className="card">
+                <h2>Altersstruktur</h2>
+                <div className="bars">
+                  {stats.altersstruktur.map((a) => (
                     <div
                       className="bar-col"
-                      key={e.jahr}
-                      data-tip={`${e.jahr}: ${e.zugaenge} ${e.zugaenge === 1 ? 'Zugang' : 'Zugänge'}, ${e.abgaenge} ${e.abgaenge === 1 ? 'Abgang' : 'Abgänge'}`}
+                      key={a.label}
+                      data-tip={`${a.label} Jahre: ${a.count} ${a.count === 1 ? 'Mitglied' : 'Mitglieder'}`}
                     >
-                      <div className="pair">
-                        <div className="pbar">
-                          <span className="bar-value">{e.zugaenge || ''}</span>
-                          <div className="bar" style={{ height: `calc(${e.zugaenge / maxFlow} * (100% - 16px))` }} />
-                        </div>
-                        <div className="pbar">
-                          <span className="bar-value">{e.abgaenge || ''}</span>
-                          <div className="bar out" style={{ height: `calc(${e.abgaenge / maxFlow} * (100% - 16px))` }} />
-                        </div>
-                      </div>
-                      <span
-                        className="bar-label"
-                        style={(flowCount - 1 - i) % labelStep ? { visibility: 'hidden' } : undefined}
-                      >
-                        {e.jahr}
-                      </span>
+                      <span className="bar-value">{a.count || ''}</span>
+                      <div className="bar" style={{ height: `${(a.count / maxAge) * 100}%` }} />
+                      <span className="bar-label">{a.label}</span>
                     </div>
                   ))}
                 </div>
-                <div className="legend">
-                  <span>
-                    <i />
-                    Zugänge
-                  </span>
-                  <span>
-                    <i className="out" />
-                    Abgänge
-                  </span>
-                </div>
-              </>
+              </div>
             )}
-          </div>
-        </div>
-
-        <div className="grid cols-2" style={{ marginTop: 14 }}>
-          <div className="card">
-            <h2>Mitgliederbestand zum Jahresende</h2>
-            <LineChart
-              labels={stats.bestand.map((b) => String(b.jahr))}
-              titles={stats.bestand.map((b) => (b.jahr === year ? `Heute (${b.jahr})` : `Ende ${b.jahr}`))}
-              series={[{ label: 'Mitglieder', color: 'var(--accent)', values: stats.bestand.map((b) => b.count) }]}
-              height={150}
-            />
-          </div>
-          <div className="card">
-            <h2>Zusammensetzung</h2>
-            <div className="split">
-              <div className="rows">
-                <div className="sub-head">Wohnort</div>
-                {stats.orte.slice(0, 6).map((o) => (
-                  <div className="row" key={o.label}>
-                    <span className="grow">{o.label}</span>
-                    <span>{o.count}</span>
-                  </div>
-                ))}
-                {stats.orte.length > 6 && (
-                  <div className="row muted">
-                    <span className="grow">{stats.orte.length - 6} weitere Orte</span>
-                    <span>{stats.orte.slice(6).reduce((n, o) => n + o.count, 0)}</span>
-                  </div>
+            {hasEntry && (
+              <div className="card">
+                <h2>Zu- und Abgänge</h2>
+                {stats.entwicklung.length === 0 ? (
+                  <div className="faint">Keine Ein- oder Austritte in den letzten Jahren erfasst</div>
+                ) : (
+                  <>
+                    <div className="bars years" ref={flowRef}>
+                      {stats.entwicklung.map((e, i) => (
+                        <div
+                          className="bar-col"
+                          key={e.jahr}
+                          data-tip={`${e.jahr}: ${e.zugaenge} ${e.zugaenge === 1 ? 'Zugang' : 'Zugänge'}, ${e.abgaenge} ${e.abgaenge === 1 ? 'Abgang' : 'Abgänge'}`}
+                        >
+                          <div className="pair">
+                            <div className="pbar">
+                              <span className="bar-value">{e.zugaenge || ''}</span>
+                              <div
+                                className="bar"
+                                style={{ height: `calc(${e.zugaenge / maxFlow} * (100% - 16px))` }}
+                              />
+                            </div>
+                            <div className="pbar">
+                              <span className="bar-value">{e.abgaenge || ''}</span>
+                              <div
+                                className="bar out"
+                                style={{ height: `calc(${e.abgaenge / maxFlow} * (100% - 16px))` }}
+                              />
+                            </div>
+                          </div>
+                          <span
+                            className="bar-label"
+                            style={(flowCount - 1 - i) % labelStep ? { visibility: 'hidden' } : undefined}
+                          >
+                            {e.jahr}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="legend">
+                      <span>
+                        <i />
+                        Zugänge
+                      </span>
+                      <span>
+                        <i className="out" />
+                        Abgänge
+                      </span>
+                    </div>
+                  </>
                 )}
               </div>
+            )}
+          </div>
+        )}
+
+        <div className="grid cols-2" style={{ marginTop: 14 }}>
+          {hasEntry && (
+            <div className="card">
+              <h2>Mitgliederbestand zum Jahresende</h2>
+              <LineChart
+                labels={stats.bestand.map((b) => String(b.jahr))}
+                titles={stats.bestand.map((b) => (b.jahr === year ? `Heute (${b.jahr})` : `Ende ${b.jahr}`))}
+                series={[{ label: 'Mitglieder', color: 'var(--accent)', values: stats.bestand.map((b) => b.count) }]}
+                height={150}
+              />
+            </div>
+          )}
+          <div className="card">
+            <h2>Zusammensetzung</h2>
+            <div className={stats.orte.length ? 'split' : ''}>
+              {stats.orte.length > 0 && (
+                <div className="rows">
+                  <div className="sub-head">Wohnort</div>
+                  {stats.orte.slice(0, 6).map((o) => (
+                    <div className="row" key={o.label}>
+                      <span className="grow">{o.label}</span>
+                      <span>{o.count}</span>
+                    </div>
+                  ))}
+                  {stats.orte.length > 6 && (
+                    <div className="row muted">
+                      <span className="grow">{stats.orte.length - 6} weitere Orte</span>
+                      <span>{stats.orte.slice(6).reduce((n, o) => n + o.count, 0)}</span>
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="rows">
-                <div className="sub-head">Geschlecht und Status</div>
-                {stats.geschlecht.map((g) => (
-                  <div className="row" key={g.label}>
-                    <span className="grow">{g.label}</span>
-                    <span>{g.count}</span>
-                  </div>
-                ))}
+                <div className="sub-head">{hasGender ? 'Geschlecht und Status' : 'Status'}</div>
+                {hasGender &&
+                  stats.geschlecht.map((g) => (
+                    <div className="row" key={g.label}>
+                      <span className="grow">{g.label}</span>
+                      <span>{g.count}</span>
+                    </div>
+                  ))}
                 <div className="row">
                   <span className="grow">aktiv</span>
                   <span>{stats.aktiv}</span>
@@ -289,13 +323,17 @@ export function Dashboard() {
                 <h2>
                   Aufstellung {team}. Mannschaft{' '}
                   <span className="muted">
-                    ·{' '}
-                    {aufstellung.quelle === 'meldung' ? 'gemeldet' : `aus Saison ${seasonLabel(aufstellung.saison)}`}
+                    · {aufstellung.quelle === 'meldung' ? 'gemeldet' : `aus Saison ${seasonLabel(aufstellung.saison)}`}
                   </span>
                 </h2>
                 <div className="rows">
                   {rows.slice(0, aufstellung.quelle === 'ergebnisse' ? 8 : rows.length).map((r, i, list) => (
-                    <div className={'row' + (r.rolle === 'ersatz' && list[i - 1]?.rolle !== 'ersatz' ? ' first-ersatz' : '')} key={r.name}>
+                    <div
+                      className={
+                        'row' + (r.rolle === 'ersatz' && list[i - 1]?.rolle !== 'ersatz' ? ' first-ersatz' : '')
+                      }
+                      key={r.name}
+                    >
                       <span className="muted" style={{ width: 18, textAlign: 'right' }}>
                         {r.brett ?? ''}
                       </span>
@@ -370,18 +408,28 @@ export function Dashboard() {
           </div>
         )}
 
-        <div className="grid cols-2" style={{ marginTop: 14 }}>
-          <JubileeCard title={`Geburtstage im ${month}`} items={stats.geburtstageMonat} unit="Jahre" showDate />
-          <JubileeCard title={`Runde Geburtstage ${year}`} items={stats.rundeGeburtstage} unit="Jahre" showDate />
-          <JubileeCard
-            title={`Runde Geburtstage ${year + 1}`}
-            items={stats.rundeGeburtstageNaechstesJahr}
-            unit="Jahre"
-            showDate
-          />
-          <JubileeCard title={`Vereinsjubiläen ${year}`} items={stats.jubilaeen} unit="Jahre" />
-          <JubileeCard title={`Vereinsjubiläen ${year + 1}`} items={stats.jubilaeenNaechstesJahr} unit="Jahre" />
-        </div>
+        {(hasBirth || hasEntry) && (
+          <div className="grid cols-2" style={{ marginTop: 14 }}>
+            {hasBirth && (
+              <>
+                <JubileeCard title={`Geburtstage im ${month}`} items={stats.geburtstageMonat} unit="Jahre" showDate />
+                <JubileeCard title={`Runde Geburtstage ${year}`} items={stats.rundeGeburtstage} unit="Jahre" showDate />
+                <JubileeCard
+                  title={`Runde Geburtstage ${year + 1}`}
+                  items={stats.rundeGeburtstageNaechstesJahr}
+                  unit="Jahre"
+                  showDate
+                />
+              </>
+            )}
+            {hasEntry && (
+              <>
+                <JubileeCard title={`Vereinsjubiläen ${year}`} items={stats.jubilaeen} unit="Jahre" />
+                <JubileeCard title={`Vereinsjubiläen ${year + 1}`} items={stats.jubilaeenNaechstesJahr} unit="Jahre" />
+              </>
+            )}
+          </div>
+        )}
       </div>
     </>
   )

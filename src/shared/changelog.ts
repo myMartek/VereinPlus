@@ -12,6 +12,19 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.0.4',
+    datum: '2026-12-07',
+    titel: 'Eigene Zusagen, Live-Verbindung mit Lebenszeichen, nur sichtbare Felder',
+    aenderungen: [
+      'Admins ordnen jedem Nutzer sein Mitglied zu; wer nur „Eigene Zu- und Absage“ darf, ändert im Planer nur seine eigene Zeile',
+      'Neues Recht „Zu- und Absagen für alle eintragen“, etwa für Mannschaftsführer',
+      'Profile lassen sich kopieren',
+      'Reißt der Live-Kanal still ab, etwa nach dem Ruhezustand, verbindet die App sofort neu; dazu jede Minute ein Abgleich als Sicherheitsnetz',
+      'Übersicht: Kacheln und Karten ohne Daten erscheinen nicht mehr, statt leer dazustehen',
+      'Mitglieder: Wer nicht alle Mitgliederdaten sieht, bekommt die übrigen Felder, Spalten und Filter gar nicht angezeigt'
+    ]
+  },
+  {
     version: '2.0.3',
     datum: '2026-12-07',
     titel: 'Speichern im OneDrive-Ordner, Mitgliederliste mit eingeschränkten Rechten',

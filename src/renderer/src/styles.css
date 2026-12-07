@@ -2922,3 +2922,7 @@ tr.off td {
   font-size: calc(var(--fs) - 1px);
   user-select: text;
 }
+
+.segmented.disabled {
+  opacity: 0.55;
+}

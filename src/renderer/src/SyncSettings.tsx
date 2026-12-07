@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { FUNCTION_RIGHTS, SYNC_SERVER, TAB_RIGHTS, formatRestoreKey, type Profile, type Right, type SyncAdmin } from '../../shared/sync'
+import { displayName } from '../../shared/fields'
 import { Modal, useApp } from './ui'
 
 /** Fehlertext ohne den technischen Vorspann von Electron */
@@ -349,6 +350,14 @@ function Admin({ readOnly }: { readOnly: boolean }) {
 
   if (!data) return null
   const profileName = (id: string) => data.profiles.find((p) => p.id === id)?.name ?? id
+  // Auswahl: aktuelle Mitglieder nach Name; ein schon zugeordnetes abgemeldetes bleibt sichtbar
+  const memberOptions = state.members
+    .filter((m) => m.status !== 'abgemeldet')
+    .sort((a, b) => displayName(a).localeCompare(displayName(b), 'de'))
+  const memberName = (id: string) => {
+    const m = state.members.find((x) => x.id === id)
+    return m ? displayName(m) : 'unbekanntes Mitglied'
+  }
   return (
     <>
       {!readOnly && (
@@ -397,6 +406,7 @@ function Admin({ readOnly }: { readOnly: boolean }) {
             <tr>
               <th>Name</th>
               <th>Profil</th>
+              <th title="Wer nur die eigene Zusage eintragen darf, braucht hier sein Mitglied">Mitglied im Verein</th>
               <th className="num">Geräte</th>
               {!readOnly && <th>Wiederherstellungsschlüssel</th>}
               {!readOnly && <th />}
@@ -420,6 +430,28 @@ function Admin({ readOnly }: { readOnly: boolean }) {
                     {data.profiles.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </td>
+                <td>
+                  <select
+                    className="select"
+                    style={{ width: 'auto', maxWidth: 220 }}
+                    disabled={readOnly}
+                    value={u.memberId}
+                    onChange={(e) =>
+                      act(
+                        () => window.api.syncAdminUser(u.id, { memberId: e.target.value }),
+                        e.target.value ? `${u.name} ist jetzt ${memberName(e.target.value)}.` : `${u.name} ist keinem Mitglied mehr zugeordnet.`
+                      )
+                    }
+                  >
+                    <option value="">– keines –</option>
+                    {u.memberId && !memberOptions.some((m) => m.id === u.memberId) && <option value={u.memberId}>{memberName(u.memberId)}</option>}
+                    {memberOptions.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {displayName(m)}
                       </option>
                     ))}
                   </select>
@@ -459,6 +491,15 @@ function Admin({ readOnly }: { readOnly: boolean }) {
               <button className="btn small" onClick={() => setEditing(readOnly ? { ...p, fest: true } : p)}>
                 {p.fest || readOnly ? 'Ansehen' : 'Bearbeiten'}
               </button>
+              {!readOnly && (
+                <button
+                  className="btn small"
+                  title="Neues Profil mit denselben Rechten anlegen"
+                  onClick={() => setEditing({ name: `${p.name} (Kopie)`, rechte: [...p.rechte] })}
+                >
+                  Kopieren
+                </button>
+              )}
               {!readOnly && !p.fest && p.id !== 'mitglied' && (
                 <button className="btn small" onClick={() => act(() => window.api.syncAdminDeleteProfile(p.id), `Profil „${p.name}“ gelöscht.`)}>
                   Löschen

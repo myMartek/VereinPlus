@@ -103,6 +103,9 @@ function FacetMenu({
 export function Members() {
   const { state, today, openMember, openPlayer, navigate } = useApp()
   const may = useCan()
+  // Ohne „Alle Mitgliederdaten sehen“ fehlen Geburts- und Eintrittsdaten: Spalten und Filter dazu entfallen
+  const limited = !may('mitglieder.alle')
+  const facets = limited ? FACETS.filter((f) => !['geschlecht', 'alter', 'jahre'].includes(f.key)) : FACETS
   const [filter, setFilter] = useState<Filter>('mitglieder')
   const [query, setQuery] = useState('')
   const [selection, setSelectionState] = useState<FacetSelection>(kept.selection)
@@ -253,7 +256,7 @@ export function Members() {
       </Toolbar>
       {state.members.length > 0 && (
         <div className="subbar facets">
-          {FACETS.map((f) => (
+          {facets.map((f) => (
             <FacetMenu
               key={f.key}
               label={f.label}
@@ -281,7 +284,7 @@ export function Members() {
             title="Liste nach einer Eigenschaft in Gruppen teilen"
           >
             <option value="">Nicht gruppiert</option>
-            {FACETS.map((f) => (
+            {facets.map((f) => (
               <option key={f.key} value={f.key}>
                 Gruppiert nach {f.label}
               </option>
@@ -316,8 +319,8 @@ export function Members() {
                 {th('name', 'Name')}
                 {th('funktion', 'Funktion')}
                 {th('dwz', 'DWZ', 'num')}
-                {th('alter', 'Alter', 'num')}
-                {th('jahre', 'Im Verein', 'num')}
+                {!limited && th('alter', 'Alter', 'num')}
+                {!limited && th('jahre', 'Im Verein', 'num')}
                 <th>Mannschaftskämpfe</th>
                 {th('ort', 'Ort')}
                 <th>Kontakt</th>
@@ -328,7 +331,7 @@ export function Members() {
                 <Fragment key={g.key}>
                   {group && (
                     <tr className="group-head">
-                      <td colSpan={10}>
+                      <td colSpan={limited ? 8 : 10}>
                         <b>{g.label}</b>
                         <span className="muted"> · {g.rows.length}</span>
                       </td>
@@ -351,8 +354,8 @@ export function Members() {
                       </td>
                       <td className="muted">{m.funktion}</td>
                       <td className="num nowrap">{dwzText(m)}</td>
-                      <td className="num">{alter ?? ''}</td>
-                      <td className="num">{jahre === null ? '' : `${jahre} J.`}</td>
+                      {!limited && <td className="num">{alter ?? ''}</td>}
+                      {!limited && <td className="num">{jahre === null ? '' : `${jahre} J.`}</td>}
                       <td className="nowrap">
                         {einsaetze && (
                           <button
