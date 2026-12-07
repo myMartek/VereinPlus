@@ -12,6 +12,12 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.12.2',
+    datum: '2026-12-07',
+    titel: 'Keine Auswahl ohne Alternative',
+    aenderungen: ['Mannschaftskämpfe: Ohne Meldung beim Verband entfällt der einzelne Knopf „Aus Ergebnissen“']
+  },
+  {
     version: '1.12.1',
     datum: '2026-12-07',
     titel: 'PDFs immer auf Weiß, Berichtstitel in einer Zeile',

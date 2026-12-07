@@ -624,14 +624,17 @@ export function Teams() {
       </Toolbar>
       {view === 'aufstellung' && (hasMeldung || !empty) && (
         <div className="subbar">
-          <Segmented
-            value={source}
-            onChange={setSource}
-            options={[
-              ...(hasMeldung ? [{ value: 'meldung' as const, label: 'Meldung beim Verband' }] : []),
-              { value: 'ergebnisse', label: 'Aus Ergebnissen' }
-            ]}
-          />
+          {/* Nur mit Meldung gibt es etwas zu wählen */}
+          {hasMeldung && (
+            <Segmented
+              value={source}
+              onChange={setSource}
+              options={[
+                { value: 'meldung', label: 'Meldung beim Verband' },
+                { value: 'ergebnisse', label: 'Aus Ergebnissen' }
+              ]}
+            />
+          )}
           {source === 'ergebnisse' && (
             <>
               <select
