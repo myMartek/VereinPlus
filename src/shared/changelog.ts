@@ -12,6 +12,21 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.3.0',
+    datum: '2026-12-08',
+    titel: 'Nächstes Spiel, Spielstätten und Partien der Gegner',
+    aenderungen: [
+      'Neuer Bereich „Nächstes Spiel“: deine kommenden Begegnungen mit Datum, Liga, Gegner und Tabellenplatz, Heim- oder Auswärtsspiel',
+      'Spielstätten aller Vereine in den eigenen Ligen mit Adresse, Karte und Route in Apple Karten oder Google Maps; auch im Spielplan und im Planer',
+      '„Ich bin“: ohne verknüpftes Mitglied wählst du dich auf jedem Gerät selbst aus; die Einstellung bleibt auf dem Gerät',
+      'Dein Brett und deine Farbe, dazu der voraussichtliche Gegner mit seinen Nachbarbrettern; Brett und Gegner lassen sich für jeden Spieltag selbst festlegen',
+      'Was du selbst festlegst, bleibt privat: es erscheint nicht im Planer und wird nur zwischen deinen eigenen Geräten abgeglichen',
+      'Mit Synchronisierung: FIDE-Partien der Spieler aus den eigenen Ligen, Gegnerprofil mit Eröffnungsbaum für Weiß und Schwarz, Partienliste und Brett zum Durchspielen; die Partien liegen auf dem Gerät und gehen auch ohne Netz',
+      'Planer: Zu- und Absagen anderer erscheinen sofort, auch bei offenem Fenster; die Passnummer steht in der voraussichtlichen Aufstellung',
+      'Synchronisierung: Nutzer ohne verknüpftes Mitglied lassen sich umbenennen'
+    ]
+  },
+  {
     version: '2.2.0',
     datum: '2026-12-07',
     titel: 'Einfacheres Anmelden am Verein, Rechte über Funktionen, automatisches Backup',

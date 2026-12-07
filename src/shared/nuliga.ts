@@ -11,8 +11,11 @@ import type {
   OnlineResult,
   OnlineResults,
   Schedule,
-  TeamResult
+  ScheduleClub,
+  TeamResult,
+  Venue
 } from './types'
+import type { GamesContext } from './games'
 
 /**
  * Ergebnisdienst der Landesverbände, die ihren Ligabetrieb über nuLiga führen.
@@ -473,6 +476,8 @@ export function parseFixtures(html: string, club: string, origin: string): Fixtu
     const link = /href="([^"]*MeetingReport\?[^"]*)"/i.exec(row.html)
     const path = link ? decodeHtml(link[1]) : ''
     const meeting = path ? new URLSearchParams(path.slice(path.indexOf('?') + 1)).get('meeting') : null
+    // Spalte „Ort“: Link auf die Vereinsseite des Heimvereins, Text ist die Nummer der Sportstätte, z. B. "(1)"
+    const ort = /clubInfoDisplay\?club=(\d+)[^>]*>\s*\(\s*(\d+)\s*\)\s*<\/a>/i.exec(row.html)
     fixtures.push({
       id: meeting ?? `${row.cells[cRunde] ?? ''}-${row.cells[cNr] ?? ''}-${i}`,
       datum,
@@ -482,10 +487,96 @@ export function parseFixtures(html: string, club: string, origin: string): Fixtu
       gast,
       ergebnis: (row.cells[cErgebnis] ?? '').replace(/\s+/g, ''),
       bericht: path ? (path.startsWith('http') ? path : origin + (path.startsWith('/') ? path : `${APP}/${path.split('/wa/').pop()}`)) : '',
-      eigen: ownTeam(heim, club) || ownTeam(gast, club)
+      eigen: ownTeam(heim, club) || ownTeam(gast, club),
+      ...(ort ? { ort: { club: ort[1], nr: Number(ort[2]) } } : {})
     })
   }
   return fixtures
+}
+
+/** Zugänglichkeit steht bei nuLiga oft in der Adresse; für Karten stört sie */
+function cleanAddress(text: string): string {
+  return text
+    .replace(/\s*\((?:nicht\s+)?(?:behindertengerecht|barrierefrei|rollstuhl\w*)\)/gi, '')
+    .replace(/\s+,/g, ',')
+    .replace(/,(\s*,)+/g, ',')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/** Vereinsseite (clubInfoDisplay): Name, Vereinsnummer (ZPS) und die Sportstätten mit Adresse. */
+export function parseClubInfo(html: string, id: string): ScheduleClub | null {
+  const zps = /VNr\.:\s*([0-9A-Za-z]+)/.exec(plain(html))?.[1] ?? ''
+  const heading = /<h1\b[^>]*>([\s\S]*?)<\/h1>/i.exec(html)?.[1] ?? ''
+  // Die Überschrift nennt erst den Verband, dann den Verein
+  const lines = heading.split(/<br\s*\/?>/i).map(plain).filter(Boolean)
+  const name = lines.length > 1 ? lines[lines.length - 1] : (lines[0] ?? '')
+  const spielstaetten: Venue[] = []
+  for (const part of html.split(/<h2\b[^>]*>/i).slice(1)) {
+    const [title, rest = ''] = part.split(/<\/h2>/i)
+    const m = /^Sportst(?:ä|ae)tte\s*(\d+)?/i.exec(plain(title))
+    if (!m) continue
+    const body = (/<p\b[^>]*>([\s\S]*?)<\/p>/i.exec(rest)?.[1] ?? '').replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, '')
+    const route = /href="([^"]*google\.[^"]*destination=[^"]*)"/i.exec(body)?.[1]
+    const text = body
+      .split(/<br\s*\/?>/i)
+      .map(plain)
+      .filter((l) => l && l !== 'Routenplaner' && !/^(https?:\/\/|www\.)/i.test(l) && !/^(Tel|Fax|Mobil)\b/i.test(l) && !l.includes('@'))
+    const fromRoute = route
+      ? (new URLSearchParams(decodeHtml(route).split('?')[1] ?? '').get('destination') ?? '').replace(/,\s*DEU?$/i, '')
+      : ''
+    const adresse = text.slice(1).find((l) => /\b\d{5}\b/.test(l)) ?? text[1] ?? fromRoute
+    if (!text[0] && !adresse) continue
+    spielstaetten.push({ nr: m[1] ? Number(m[1]) : spielstaetten.length + 1, name: text[0] ?? '', adresse: cleanAddress(adresse) })
+  }
+  if (!name && !zps && !spielstaetten.length) return null
+  return { id, name, zps, spielstaetten }
+}
+
+/** Verein einer Mannschaft: über die Spielstätten ihrer Heimspiele, sonst über den Anfang des Namens */
+export function clubOfTeam(schedule: Pick<Schedule, 'ligen' | 'vereine'> | null | undefined, team: string): ScheduleClub | null {
+  const vereine = schedule?.vereine
+  if (!vereine || !team) return null
+  for (const l of schedule.ligen) {
+    for (const f of l.spiele) if (f.ort && f.heim === team && vereine[f.ort.club]) return vereine[f.ort.club]
+  }
+  const byName = Object.values(vereine)
+    .filter((c) => c.name && ownTeam(team, c.name))
+    .sort((a, b) => b.name.length - a.name.length)
+  return byName[0] ?? null
+}
+
+/** Spielstätte einer Begegnung; null, wenn der Spielplan oder die Vereinsseite sie nicht nennt */
+export function venueOf(
+  schedule: Pick<Schedule, 'vereine'> | null | undefined,
+  fixture: Pick<Fixture, 'ort'>
+): { name: string; adresse: string; verein: string } | null {
+  if (!fixture.ort) return null
+  const club = schedule?.vereine?.[fixture.ort.club]
+  if (!club) return null
+  const venue = club.spielstaetten.find((v) => v.nr === fixture.ort!.nr) ?? (club.spielstaetten.length === 1 ? club.spielstaetten[0] : undefined)
+  return venue ? { name: venue.name, adresse: venue.adresse, verein: club.name } : null
+}
+
+/** Routen zur Adresse in Apple Karten und Google Maps */
+export function mapsLinks(adresse: string): { apple: string; google: string } {
+  const q = encodeURIComponent(adresse.trim())
+  return { apple: `https://maps.apple.com/?daddr=${q}`, google: `https://www.google.com/maps/dir/?api=1&destination=${q}` }
+}
+
+/** Was der Partiendienst über die eigenen Ligen wissen muss (POST /api/games/context) */
+export function gamesContext(schedule: Schedule, settings: { zps: string; lv: string }): GamesContext {
+  const vereine = Object.values(schedule.vereine ?? {})
+    .filter((c) => c.zps)
+    .map((c) => ({ zps: c.zps, name: c.name }))
+  const ligen = schedule.ligen.map((l) => {
+    const teams = new Set<string>([...l.tabelle.map((t) => t.mannschaft), ...l.spiele.flatMap((f) => [f.heim, f.gast])])
+    const mannschaften = [...teams]
+      .filter((t) => t && !/spielfrei/i.test(t))
+      .map((name) => ({ name, zps: clubOfTeam(schedule, name)?.zps ?? '' }))
+    return { liga: l.liga, saison: l.saison, mannschaften }
+  })
+  return { lv: (settings.lv || settings.zps.slice(0, 1)).toUpperCase(), vereine, ligen }
 }
 
 /** Spielbericht für die Anzeige: Paarungen je Brett mit DWZ und Ergebnis. */
@@ -612,7 +703,20 @@ export async function loadSchedule(options: ScheduleOptions): Promise<Schedule> 
   } catch {
     // Meldung nicht erreichbar: Aufstellung wie bisher aus den Ergebnissen
   }
-  return { ...base, ok: true, verein: club.name, ligen }
+  // Spielstätten: jede Vereinsseite der Heimvereine und die eigene einmal; Fehler einzelner Seiten brechen nichts ab
+  const ids = new Set<string>([club.id])
+  for (const l of ligen) for (const f of l.spiele) if (f.ort) ids.add(f.ort.club)
+  const vereine: Record<string, ScheduleClub> = {}
+  for (const id of ids) {
+    try {
+      await wait()
+      const info = parseClubInfo(await options.fetchPage({ url: `${fed.origin}${APP}/clubInfoDisplay?club=${id}` }), id)
+      if (info) vereine[id] = id === club.id ? { ...info, name: info.name || club.name, zps: info.zps || zps } : info
+    } catch {
+      // Vereinsseite nicht erreichbar: ohne Spielstätte
+    }
+  }
+  return { ...base, ok: true, verein: club.name, ligen, vereine }
 }
 
 /** Partien beider Mannschaften aus einem Spielbericht; kampflose und offene Bretter entfallen. */

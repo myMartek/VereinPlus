@@ -27,6 +27,7 @@ export const CHANNEL_RIGHTS: Record<string, Right[]> = {
   pickLogo: ['einstellungen.bearbeiten'],
   removeLogo: ['einstellungen.bearbeiten'],
   syncAdminFunctions: ['sync.verwalten'],
+  gamesRefresh: ['sync.verwalten'],
   // Alle Geräte des Vereins übernehmen den Stand; Backups selbst sind lokal und frei
   restoreBackup: ['sync.verwalten']
 }
@@ -56,7 +57,15 @@ export const READ_ONLY_CHANNELS = new Set([
   'backupIfDue',
   'pickBackupDir',
   'revealBackupDir',
-  'previewBackup'
+  'previewBackup',
+  // Gerät und Partiendienst: nichts davon gehört zu den Vereinsdaten
+  'saveDevice',
+  'geocode',
+  'gamesStatus',
+  'gamesPlayers',
+  'gamesPlayer',
+  'gamesRefresh',
+  'gamesUpdate'
 ])
 
 export function guardChannel(channel: string, args: unknown[], store: Store, sync: SyncClient): string | null {

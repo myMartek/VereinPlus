@@ -84,8 +84,11 @@ export function cleanRights(list: unknown): Right[] {
   return Array.isArray(list) ? [...new Set(list.filter((r): r is Right => typeof r === 'string' && valid.has(r)))] : []
 }
 
-/** Datenbereiche, die abgeglichen werden. Einzelne Datensätze haben eine id, Einzelstücke die id "main". */
-export const COLLECTIONS = ['members', 'teamResults', 'events', 'plans', 'settings', 'logo', 'dwz', 'schedule', 'leagueGames'] as const
+/**
+ * Datenbereiche, die abgeglichen werden. Einzelne Datensätze haben eine id, Einzelstücke die id "main".
+ * `privat`: nur für die Geräte desselben Nutzers, ids `<userId>:<schlüssel>`; der Dienst liefert sie nur mit `privat=1`.
+ */
+export const COLLECTIONS = ['members', 'teamResults', 'events', 'plans', 'settings', 'logo', 'dwz', 'schedule', 'leagueGames', 'privat'] as const
 export type Collection = (typeof COLLECTIONS)[number]
 
 /** Einstellungen, die je Gerät gelten und nicht abgeglichen werden */
@@ -191,6 +194,9 @@ export function writeDenied(
     case 'settings':
     case 'logo':
       return has('einstellungen.bearbeiten') ? null : 'Einstellungen ändern ist nicht erlaubt'
+    case 'privat':
+      // Nur eigene Einträge (id `<userId>:<schlüssel>`); das prüft der Dienst anhand des Nutzers
+      return null
   }
 }
 

@@ -334,6 +334,16 @@ function Admin({ data, readOnly, act }: { data: SyncAdmin; readOnly: boolean; ac
   const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null)
   const [keyOf, setKeyOf] = useState<SyncUser | null>(null)
   const [clearing, setClearing] = useState(false)
+  // Umbenennen nur ohne verknüpftes Mitglied (Personen ohne Mitgliedschaft, weitere Geräte); sonst gilt der Name des Mitglieds
+  const [renaming, setRenaming] = useState<{ user: SyncUser; name: string } | null>(null)
+  const rename = () => {
+    if (!renaming) return
+    const name = renaming.name.trim()
+    const { user } = renaming
+    setRenaming(null)
+    if (!name || name === user.name) return
+    void act(() => window.api.syncAdminUser(user.id, { name }), `${user.name} heißt jetzt ${name}.`)
+  }
 
   const profileName = (id: string) => data.profiles.find((p) => p.id === id)?.name ?? id
   const byId = new Map(state.members.map((m) => [m.id, m]))
@@ -484,6 +494,17 @@ function Admin({ data, readOnly, act }: { data: SyncAdmin; readOnly: boolean; ac
                   </td>
                   {!readOnly && (
                     <td className="nowrap" style={{ textAlign: 'right' }}>
+                      {!u.memberId && (
+                        <>
+                          <button
+                            className="btn small"
+                            title="Namen ändern; mit einem Mitglied verknüpfte Nutzer heißen wie das Mitglied"
+                            onClick={() => setRenaming({ user: u, name: u.name })}
+                          >
+                            Umbenennen
+                          </button>{' '}
+                        </>
+                      )}
                       <button className="btn small" onClick={() => setKeyOf(u)}>
                         Schlüssel
                       </button>{' '}
@@ -569,6 +590,39 @@ function Admin({ data, readOnly, act }: { data: SyncAdmin; readOnly: boolean; ac
             Damit meldet sich {keyOf.name} auf einem neuen Gerät an, wenn kein anderes mehr da ist. Gib ihn nur an diese Person weiter.
           </p>
           <KeyBox value={keyOf.restoreKey} onCopy={() => void navigator.clipboard.writeText(formatRestoreKey(keyOf.restoreKey)).then(() => toast('Schlüssel kopiert.'))} />
+        </Modal>
+      )}
+      {renaming && (
+        <Modal
+          small
+          title={`${renaming.user.name} umbenennen`}
+          onClose={() => setRenaming(null)}
+          footer={
+            <>
+              <div className="spacer" />
+              <button className="btn" onClick={() => setRenaming(null)}>
+                Abbrechen
+              </button>
+              <button className="btn primary" disabled={!renaming.name.trim()} onClick={rename}>
+                Umbenennen
+              </button>
+            </>
+          }
+        >
+          <label className="field">
+            <span>Name</span>
+            <input
+              className="input"
+              autoFocus
+              value={renaming.name}
+              maxLength={80}
+              onChange={(e) => setRenaming({ ...renaming, name: e.target.value })}
+              onKeyDown={(e) => e.key === 'Enter' && rename()}
+            />
+          </label>
+          <p className="faint" style={{ margin: '8px 0 0', lineHeight: 1.45 }}>
+            So erscheint der Nutzer in dieser Liste, etwa „Laptop Vorstand“ oder der Name einer Person ohne Mitgliedschaft.
+          </p>
         </Modal>
       )}
       {clearing && (

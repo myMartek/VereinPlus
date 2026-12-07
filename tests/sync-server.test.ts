@@ -573,3 +573,100 @@ describe('Umstieg bestehender Vereine auf 2.2', () => {
     fs.rmSync(dir2, { recursive: true, force: true })
   })
 })
+
+describe('Privater Bereich (ab 2.3)', () => {
+  type Change = { col: string; id: string; data: unknown }
+  const privat = (r: { changes: Change[] }) => r.changes.filter((c) => c.col === 'privat')
+  let admin = ''
+  let adminId = ''
+  let admin2 = ''
+  let max = ''
+  let maxId = ''
+  // Eigener Dienst: die Versuchszähler je Adresse der übrigen Tests gelten hier nicht
+  let own: ReturnType<typeof createSyncServer>
+  let ownDir = ''
+  let ownBase = ''
+  beforeAll(async () => {
+    ownDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sync-privat-'))
+    own = createSyncServer({ dataDir: ownDir, flushDelay: 5, games: { auto: false } })
+    await new Promise<void>((r) => own.server.listen(0, '127.0.0.1', () => r()))
+    ownBase = `http://127.0.0.1:${(own.server.address() as { port: number }).port}`
+  })
+  afterAll(() => {
+    own.close()
+    fs.rmSync(ownDir, { recursive: true, force: true })
+  })
+  async function call(method: string, p: string, body?: unknown, token?: string) {
+    const res = await fetch(ownBase + p, {
+      method,
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body)
+    })
+    return { status: res.status, ...(await res.json()) }
+  }
+
+  it('richtet Nutzer und ein zweites Gerät ein', async () => {
+    const r = await call('POST', '/api/clubs', { verein: 'SV Privat', name: 'Pia Admin' })
+    admin = r.token
+    adminId = r.userId
+    const join = await call('POST', '/api/pair/start', {})
+    await call('POST', '/api/pair/approve', { code: join.code, ziel: { art: 'person', name: 'Max Muster', profileId: 'mitglied' } }, admin)
+    const done = await call('POST', '/api/pair/status', { code: join.code, secret: join.secret })
+    max = done.token
+    maxId = done.userId
+    const dev = await call('POST', '/api/pair/start', {})
+    await call('POST', '/api/pair/approve', { code: dev.code, ziel: { art: 'geraet', userId: adminId } }, admin)
+    admin2 = (await call('POST', '/api/pair/status', { code: dev.code, secret: dev.secret })).token
+    expect(admin2).toMatch(/^[0-9a-f]{64}$/)
+  })
+
+  it('nimmt private Einträge nur unter der eigenen Nutzer-id an', async () => {
+    const own = await call('POST', '/api/sync/push', { ops: [{ col: 'privat', id: `${maxId}:spiel:k1`, data: { brett: 3 } }] }, max)
+    expect(own.rejected).toEqual([])
+    const foreign = await call('POST', '/api/sync/push', { ops: [{ col: 'privat', id: `${adminId}:spiel:k1`, data: { brett: 1 } }] }, max)
+    expect(foreign.rejected).toHaveLength(1)
+    expect(foreign.rejected[0].data).toBeNull()
+    // auch der Admin nicht unter fremder id, und die Ablehnung verrät den fremden Eintrag nicht
+    const byAdmin = await call('POST', '/api/sync/push', { ops: [{ col: 'privat', id: `${maxId}:spiel:k1`, data: { brett: 8 } }] }, admin)
+    expect(byAdmin.rejected[0].data).toBeNull()
+    expect((await call('POST', '/api/sync/push', { ops: [{ col: 'privat', id: `${adminId}:spiel:k1`, data: { gegner: { name: 'Gegner, Gerd' } } }] }, admin)).rejected).toEqual([])
+  })
+
+  it('liefert Privates nur mit privat=1 und nur an die Geräte desselben Nutzers', async () => {
+    // Clients bis 2.2 schicken kein privat=1 und bekommen nichts davon
+    expect(privat(await call('GET', '/api/sync/changes?since=0', undefined, admin))).toEqual([])
+    const a = privat(await call('GET', '/api/sync/changes?since=0&privat=1', undefined, admin2))
+    expect(a.map((c) => c.id)).toEqual([`${adminId}:spiel:k1`])
+    const m = await call('GET', '/api/sync/changes?since=0&privat=1', undefined, max)
+    expect(privat(m).map((c) => c.id)).toEqual([`${maxId}:spiel:k1`])
+    expect(privat(m)[0].data).toEqual({ brett: 3 })
+    // einmal nachholen nach dem Update: privatSince unabhängig von since
+    const later = await call('GET', `/api/sync/changes?since=${m.seq}&privat=1&privatSince=0`, undefined, max)
+    expect(later.changes.map((c: Change) => c.id)).toEqual([`${maxId}:spiel:k1`])
+    expect((await call('GET', `/api/sync/changes?since=${m.seq}&privat=1`, undefined, max)).changes).toEqual([])
+  })
+
+  it('meldet rein private Änderungen nur an die eigenen Geräte', async () => {
+    const res = await fetch(`${ownBase}/api/sync/events`, { headers: { Authorization: `Bearer ${admin2}` } })
+    const reader = res.body!.getReader()
+    const read = async () => new TextDecoder().decode((await reader.read()).value)
+    expect(await read()).toContain('event: hello')
+    await call('POST', '/api/sync/push', { ops: [{ col: 'privat', id: `${maxId}:spiel:k2`, data: { brett: 2 } }] }, max)
+    await call('POST', '/api/sync/push', { ops: [{ col: 'privat', id: `${adminId}:spiel:k2`, data: { brett: 4 } }] }, admin)
+    const next = await read()
+    expect(next).toContain('event: change')
+    const seq = JSON.parse(next.split('data: ')[1]).seq
+    const latest = await call('GET', '/api/sync/changes?since=0&privat=1', undefined, admin2)
+    // die erste Meldung gehört schon zur eigenen Änderung, nicht zu der von Max
+    expect(seq).toBe(latest.seq)
+    await reader.cancel()
+  })
+
+  it('löscht die privaten Einträge eines entfernten Nutzers', async () => {
+    await call('DELETE', `/api/admin/users/${maxId}`, undefined, admin)
+    own.flush()
+    const club = (await call('GET', '/api/me', undefined, admin)).clubId
+    const records = JSON.parse(fs.readFileSync(path.join(ownDir, 'clubs', club, 'records.json'), 'utf8'))
+    expect(Object.keys(records.privat).sort()).toEqual([`${adminId}:spiel:k1`, `${adminId}:spiel:k2`])
+  })
+})

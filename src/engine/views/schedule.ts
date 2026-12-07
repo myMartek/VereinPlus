@@ -1,10 +1,9 @@
 /** Spielpläne, Tabellen und der Planer eines Spieltags, gerechnet wie auf der Desktop-Seite (pages/Schedule.tsx, Planner.tsx) */
 import { displayName } from '../../shared/fields'
-import { NULIGA_FEDERATIONS, OTHER_LEAGUE_SYSTEMS, seasonOf } from '../../shared/nuliga'
-import { candidates, expectedLineup, lineupText, opponentPreview, squad, suggestLineup } from '../../shared/planner'
+import { NULIGA_FEDERATIONS, OTHER_LEAGUE_SYSTEMS, mapsLinks, seasonOf, venueOf } from '../../shared/nuliga'
+import { candidates, expectedLineup, lineupText, mergePlan, opponentPreview, passNumbers, planKey, squad, suggestLineup } from '../../shared/planner'
 import { latestSeason, playerKey, seasonLabel } from '../../shared/teamstats'
 import type { AppState, Fixture, League, MatchPlan } from '../../shared/types'
-import { planKey } from '../../renderer/src/Planner'
 import { dwzText, fmt } from '../../renderer/src/ui'
 import type { View, ViewContext } from './context'
 
@@ -56,8 +55,14 @@ function answers(state: AppState, l: League, f: Fixture): { text: string; color:
   return plan && yes > 0 ? { text: `${yes}/${plan.bretter} zugesagt`, color: yes >= plan.bretter ? 'green' : 'orange' } : null
 }
 
+/** Spielstätte zur Anzeige mit Links für Apple Karten und Google Maps; null, wenn unbekannt */
+export function venue(state: AppState, f: Fixture) {
+  const v = venueOf(state.schedule, f)
+  return v ? { ...v, text: [v.name, v.adresse].filter(Boolean).join(', '), karten: mapsLinks(v.adresse || v.name) } : null
+}
+
 /** Begegnung für die Anzeige; `team` ist die eigene Mannschaft der Liga */
-function fixtureRow(f: Fixture, team: string) {
+function fixtureRow(state: AppState, f: Fixture, team: string) {
   const bye = isBye(f)
   return {
     id: f.id,
@@ -74,7 +79,8 @@ function fixtureRow(f: Fixture, team: string) {
     bericht: f.bericht,
     eigen: f.eigen,
     spielfrei: bye,
-    planbar: f.eigen && !bye && !f.ergebnis
+    planbar: f.eigen && !bye && !f.ergebnis,
+    spielstaette: bye ? null : venue(state, f)
   }
 }
 
@@ -82,7 +88,7 @@ function fixtureRow(f: Fixture, team: string) {
 function nextRow(state: AppState, l: League, f: Fixture, clash: string) {
   const heim = f.heim === l.mannschaft
   return {
-    ...fixtureRow(f, l.mannschaft),
+    ...fixtureRow(state, f, l.mannschaft),
     key: planKey(l, f),
     mannschaft: l.mannschaft,
     nummer: nr(l),
@@ -120,7 +126,7 @@ function allTeams(state: AppState, ligen: League[], today: string) {
   }
 }
 
-function leagueView(state: AppState, league: League, today: string) {
+export function leagueView(state: AppState, league: League, today: string) {
   // Die nächsten Spiele der gewählten Mannschaft
   const next = league.spiele
     .filter((f) => f.eigen && !f.ergebnis && !isBye(f) && f.datum >= today)
@@ -144,7 +150,7 @@ function leagueView(state: AppState, league: League, today: string) {
     runden: [...rounds].map(([runde, list]) => ({
       runde,
       titel: `Runde ${runde} · ${day(list[0].datum)}`,
-      spiele: list.map((f) => fixtureRow(f, league.mannschaft))
+      spiele: list.map((f) => fixtureRow(state, f, league.mannschaft))
     }))
   }
 }
@@ -159,8 +165,13 @@ function findFixture(state: AppState, mannschaft: string, fixture: string): { le
 
 const GROUP_LABEL = { stamm: 'Stammspieler', ersatz: 'Ersatz aus unteren Mannschaften', weitere: 'Weitere aktive Mitglieder' }
 
-/** Planer eines Spieltags; `plan` ist der Stand im offenen Blatt, ohne ihn gilt der gespeicherte */
-function planner(ctx: ViewContext, args: { mannschaft: string; fixture: string; plan?: MatchPlan | null }) {
+/**
+ * Planer eines Spieltags; `plan` ist der Stand im offenen Blatt, ohne ihn gilt der gespeicherte.
+ * Mit `basis` (gespeicherter Stand, auf dem das Blatt aufbaut) wird ein neuer Stand aus dem Abgleich übernommen:
+ * eigene Änderungen gegenüber `basis` gehen vor; `plan` im Ergebnis ist der zusammengeführte Stand, `gespeichert`
+ * die neue Basis, `aktualisiert` meldet eine Änderung von anderer Seite.
+ */
+function planner(ctx: ViewContext, args: { mannschaft: string; fixture: string; plan?: MatchPlan | null; basis?: MatchPlan | null }) {
   const { state } = ctx
   const { league, fixture } = findFixture(state, args.mannschaft, args.fixture)
   // Wer nur die eigene Zusage eintragen darf, bedient nur die Zeile des ihm zugeordneten Mitglieds
@@ -182,7 +193,11 @@ function planner(ctx: ViewContext, args: { mannschaft: string; fixture: string; 
     const own = state.teamResults.filter((r) => r.jahr === season && r.mannschaft === team && r.brett).map((r) => r.brett!)
     return own.length ? Math.max(...own) : 8
   })()
-  const plan: MatchPlan = args.plan ?? state.plans[key] ?? { antworten: {}, bretter: defaultBoards, notiz: '' }
+  const stored = state.plans[key] ?? null
+  const merged = args.plan && args.basis !== undefined ? mergePlan(args.basis, args.plan, stored) : null
+  const plan: MatchPlan = merged?.plan ?? args.plan ?? stored ?? { antworten: {}, bretter: defaultBoards, notiz: '' }
+  const pass = passNumbers(state.schedule?.ligen, state.dwz)
+  const ort = venue(state, fixture)
 
   // Festgelegte Aufstellung, sonst die aus den Ergebnissen abgeleitete
   const kader = squad(state.members, state.teamResults, state.schedule?.ligen)
@@ -219,6 +234,9 @@ function planner(ctx: ViewContext, args: { mannschaft: string; fixture: string; 
     titel: title,
     wann: when,
     heimspiel: home,
+    spielstaette: ort,
+    gespeichert: stored,
+    aktualisiert: merged?.fremd ?? false,
     gegner: opponent,
     nummer: team,
     plan,
@@ -267,7 +285,7 @@ function planner(ctx: ViewContext, args: { mannschaft: string; fixture: string; 
     stand: `${yes} zugesagt · ${no} abgesagt · ${pending} Stammspieler offen`,
     aufstellung: Array.from({ length: plan.bretter }, (_, i) => {
       const c = lineup[i]
-      return { brett: i + 1, name: c?.name ?? '', dwz: c ? dwzText(c.member) : '', zugesagt: c?.antwort === 'ja' }
+      return { brett: i + 1, pass: c ? pass(c.member) : '', name: c?.name ?? '', dwz: c ? dwzText(c.member) : '', zugesagt: c?.antwort === 'ja' }
     }),
     fehlen:
       missing > 0

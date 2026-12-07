@@ -5,6 +5,7 @@ import { ratingRanges, ratingRule } from '../../../shared/teamstats'
 import type { SyncAdmin, SyncFunctionsPatch } from '../../../shared/sync'
 import type { Club, DataDirCheck, DwzSchedule, Settings } from '../../../shared/types'
 import { ChangelogDialog } from '../Changelog'
+import { MeSelect } from '../Me'
 import { BackupSettings } from '../BackupSettings'
 import { SyncSettings } from '../SyncSettings'
 import { message } from '../syncAccess'
@@ -236,8 +237,8 @@ export function SettingsPage() {
         <div className="content-narrow grid">
           {locked && (
             <div className="note">
-              Die Vereinseinstellungen ändert in diesem Verein, wer die Berechtigung dazu hat. Updates, DWZ-Zeitplan und Speicherort
-              gelten nur für diesen Rechner und bleiben frei.
+              Die Vereinseinstellungen ändert in diesem Verein, wer die Berechtigung dazu hat. „Ich bin“, Updates, DWZ-Zeitplan und
+              Speicherort gelten nur für diesen Rechner und bleiben frei.
             </div>
           )}
           <div className="card">
@@ -283,6 +284,23 @@ export function SettingsPage() {
                       Zur Download-Seite
                     </button>
                   ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="card">
+            <h2>Dieses Gerät</h2>
+            <div className="setting">
+              <div className="setting-label">
+                Ich bin
+                <small>
+                  {state.sync?.memberId
+                    ? 'Das Mitglied, mit dem dein Nutzer in der Synchronisierung verknüpft ist. Ändern kann das ein Admin.'
+                    : 'Für „Nächstes Spiel“: deine Spiele, dein Brett und deine Farbe. Gilt nur auf diesem Gerät und wird nicht abgeglichen.'}
+                </small>
+              </div>
+              <div>
+                <MeSelect />
               </div>
             </div>
           </div>

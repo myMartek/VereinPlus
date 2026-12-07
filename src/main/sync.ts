@@ -29,6 +29,7 @@ import {
   type SyncUserPatch
 } from '../shared/sync'
 import { displayName } from '../shared/fields'
+import type { GamesContext, GamesPlayer, GamesPlayerData, GamesPlayers, GamesStatus, StoredGame } from '../shared/games'
 import { DEFAULT_SETTINGS, emptyMember, type ClubEvent, type MatchPlan, type Member, type Settings, type TeamResult } from '../shared/types'
 import { writeFileSafe } from './safeWrite'
 import type { Store } from './store'
@@ -49,6 +50,8 @@ interface SyncConfig {
   token: string
   restoreKey: string
   lastSeq: number
+  /** Private Angaben schon einmal vollständig geholt (ab 2.3; davor kannte die App sie nicht) */
+  privatGeholt?: boolean
   pending: SyncOp[]
 }
 
@@ -70,6 +73,45 @@ interface MeResponse {
 }
 
 type Shadow = Partial<Record<Collection, Record<string, string>>>
+
+
+const num = (v: unknown): number | null => (typeof v === 'number' && isFinite(v) ? v : typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : null)
+const str = (v: unknown): string => (v === null || v === undefined ? '' : String(v))
+
+/** Spieler aus einer Antwort des Partiendienstes, robust gegen fehlende Felder */
+export function cleanPlayer(raw: unknown): GamesPlayer {
+  const p = (raw ?? {}) as Record<string, unknown>
+  return {
+    name: str(p.name),
+    zps: str(p.zps),
+    verein: str(p.verein),
+    dwz: num(p.dwz),
+    elo: num(p.elo),
+    titel: str(p.titel),
+    fideId: str(p.fideId),
+    partien: num(p.partien) ?? 0
+  }
+}
+
+export function cleanGame(raw: unknown): StoredGame {
+  const g = (raw ?? {}) as Record<string, unknown>
+  return {
+    id: str(g.id),
+    datum: str(g.datum),
+    event: str(g.event),
+    site: str(g.site),
+    runde: str(g.runde),
+    weiss: str(g.weiss),
+    schwarz: str(g.schwarz),
+    weissElo: num(g.weissElo),
+    schwarzElo: num(g.schwarzElo),
+    weissFide: str(g.weissFide),
+    schwarzFide: str(g.schwarzFide),
+    ergebnis: str(g.ergebnis),
+    eco: str(g.eco),
+    zuege: str(g.zuege)
+  }
+}
 
 const hash = (data: unknown) => createHash('sha1').update(JSON.stringify(data)).digest('hex')
 
@@ -114,6 +156,8 @@ export class SyncClient {
   private events: AbortController | null = null
   private retry = 2000
   private pair: (PairPending & { secret: string; timer: NodeJS.Timeout }) | null = null
+  private connectedHooks: (() => void)[] = []
+  private leftHooks: (() => void)[] = []
   notice = ''
 
   constructor(
@@ -215,11 +259,31 @@ export class SyncClient {
     return this.config !== null
   }
 
+  /** Nach jedem erfolgreichen Verbinden (Start, nach Netzausfall, nach dem Anmelden) */
+  onConnected(fn: () => void): void {
+    this.connectedHooks.push(fn)
+  }
+
+  /** Wenn das Gerät nicht mehr mit dem Verein abgleicht (abgemeldet oder entfernt) */
+  onLeft(fn: () => void): void {
+    this.leftHooks.push(fn)
+  }
+
+  private left(): void {
+    for (const fn of this.leftHooks) fn()
+  }
+
   // ---------- Lokale Daten als Datensätze ----------
 
   private snapshot(col: Collection): Map<string, unknown> {
     const s = this.store
     const map = new Map<string, unknown>()
+    // Private Angaben: Record-id "<userId>:<schlüssel>", nur für die eigenen Geräte
+    if (col === 'privat') {
+      const user = this.config?.userId
+      if (user) for (const [k, v] of Object.entries(s.privat)) map.set(`${user}:${k}`, v)
+      return map
+    }
     switch (col) {
       case 'members':
         for (const m of s.members) map.set(m.id, m)
@@ -255,6 +319,20 @@ export class SyncClient {
   /** Übernimmt Datensätze des Dienstes in die lokalen Daten */
   private apply(col: Collection, list: { id: string; data: unknown }[]) {
     const s = this.store
+    if (col === 'privat') {
+      // Nur eigene Einträge; der Dienst schickt ohnehin keine fremden
+      const prefix = `${this.config?.userId ?? ''}:`
+      const privat = { ...s.privat }
+      for (const { id, data } of list) {
+        if (prefix === ':' || !id.startsWith(prefix)) continue
+        const k = id.slice(prefix.length)
+        if (data === null) delete privat[k]
+        else privat[k] = data
+      }
+      s.privat = privat
+      s.persistPrivate()
+      return
+    }
     const upsert = <T extends { id: string }>(arr: T[]): T[] => {
       const byId = new Map(arr.map((x, i) => [x.id, i]))
       const out = [...arr]
@@ -383,6 +461,12 @@ export class SyncClient {
         if (res.rejected.length) {
           const byCol = new Map<Collection, { id: string; data: unknown }[]>()
           for (const r of res.rejected) {
+            // Private Angaben bleiben auf dem Gerät, auch wenn der Dienst sie nicht nimmt (etwa zu groß)
+            if (r.col === 'privat') {
+              const local = this.snapshot('privat').get(r.id)
+              if (local !== undefined) (this.shadow.privat ??= {})[r.id] = hash(local)
+              continue
+            }
             r.data = complete(r.col, r.data)
             byCol.set(r.col, [...(byCol.get(r.col) ?? []), { id: r.id, data: r.data }])
             const known = (this.shadow[r.col] ??= {})
@@ -428,7 +512,10 @@ export class SyncClient {
     const c = this.config
     if (!c || c.quelle === 'beendet') return
     const since = full ? 0 : c.lastSeq
-    const res = await this.request<{ seq: number; changes: SyncChange[] }>('GET', `/api/sync/changes?since=${since}`)
+    // privat=1: dieses Gerät kennt die private Sammlung (ältere Clients bekommen sie nicht).
+    // Einmal nach dem Update alle privaten Angaben holen, auch die vor dem eigenen Stand
+    const first = !full && !c.privatGeholt ? '&privatSince=0' : ''
+    const res = await this.request<{ seq: number; changes: SyncChange[] }>('GET', `/api/sync/changes?since=${since}&privat=1${first}`)
     if (this.config !== c) return
     if (full) {
       // Alles neu: lokale Vereinsdaten durch den Stand des Vereins ersetzen
@@ -448,6 +535,7 @@ export class SyncClient {
     }
     for (const [col, list] of byCol) this.apply(col, list)
     c.lastSeq = res.seq
+    c.privatGeholt = true
     this.lastSync = new Date().toISOString()
     // Ein früherer Fehler beim Speichern ist erledigt, sobald ein Abgleich durchläuft; Ablehnungen bleiben stehen
     if (!this.error.includes('abgelehnt')) this.error = ''
@@ -497,7 +585,8 @@ export class SyncClient {
         await this.refreshMe()
         await this.push()
         await this.pull()
-        const res = await fetch(`${c.server}/api/sync/events`, { headers: { Authorization: `Bearer ${c.token}` }, signal: ctrl.signal })
+        if (this.config === c) for (const fn of this.connectedHooks) fn()
+        const res = await fetch(`${c.server}/api/sync/events?privat=1`, { headers: { Authorization: `Bearer ${c.token}` }, signal: ctrl.signal })
         if (res.status === 401) return this.removed('Dieses Gerät ist beim Verein nicht mehr angemeldet. Die Daten bleiben auf diesem Rechner.')
         if (!res.ok || !res.body) throw new Error(`Live-Kanal: Fehler ${res.status}`)
         this.online()
@@ -585,6 +674,7 @@ export class SyncClient {
     this.shadow = {}
     this.saveConfig()
     this.saveShadow()
+    this.left()
     this.notice = message
     this.changed()
   }
@@ -741,6 +831,7 @@ export class SyncClient {
     this.shadow = {}
     this.saveConfig()
     this.saveShadow()
+    this.left()
     this.notice = 'Von der Synchronisierung abgemeldet. Die Daten bleiben auf diesem Rechner.'
     this.changed()
   }
@@ -776,5 +867,71 @@ export class SyncClient {
 
   adminDeleteProfile(id: string): Promise<SyncAdmin> {
     return this.request('DELETE', `/api/admin/profiles/${encodeURIComponent(id)}`)
+  }
+
+  // ---------- Partiendienst ----------
+
+  private gamesRequest<T>(method: string, p: string, body?: unknown): Promise<T> {
+    if (!this.config) return Promise.reject(new Error('Gibt es nur mit Synchronisierung.'))
+    return this.request<T>(method, p, body)
+  }
+
+  async gamesStatus(): Promise<GamesStatus> {
+    const r = await this.gamesRequest<Partial<GamesStatus>>('GET', '/api/games/status')
+    return {
+      quelle: str(r.quelle),
+      lizenz: str(r.lizenz),
+      stand: str(r.stand),
+      partien: num(r.partien) ?? 0,
+      spieler: num(r.spieler) ?? 0,
+      letzterImport: str(r.letzterImport),
+      naechstePruefung: str(r.naechstePruefung),
+      laeuft: !!r.laeuft,
+      ...(r.fehler ? { fehler: str(r.fehler) } : {})
+    }
+  }
+
+  /** Spieler aller Vereine in den Ligen dieses Vereins; nimmt eine Liste oder { spieler, ligen } an */
+  async gamesPlayers(): Promise<GamesPlayers> {
+    const r = await this.gamesRequest<unknown>('GET', '/api/games/players')
+    const o = (Array.isArray(r) ? { spieler: r } : (r ?? {})) as { spieler?: unknown; players?: unknown; ligen?: unknown }
+    const list = Array.isArray(o.spieler) ? o.spieler : Array.isArray(o.players) ? o.players : []
+    return { spieler: list.map(cleanPlayer), ligen: Array.isArray(o.ligen) ? (o.ligen as GamesPlayers['ligen']) : [] }
+  }
+
+  async gamesPlayer(fideId: string): Promise<GamesPlayerData> {
+    const id = String(fideId).replace(/\D/g, '')
+    if (!id) throw new Error('Dieser Spieler hat keine FIDE-ID.')
+    const r = await this.gamesRequest<{ spieler?: unknown; partien?: unknown }>('GET', `/api/games/player/${id}`)
+    return { spieler: cleanPlayer(r.spieler), partien: Array.isArray(r.partien) ? r.partien.map(cleanGame) : [] }
+  }
+
+  /** Nach jedem Spielplan-Abruf: welche Vereine und Ligen zählen. Nur mit Recht zum Abrufen der Spielpläne. */
+  async gamesContext(context: GamesContext): Promise<void> {
+    if (!this.config || !this.can('spielplan.abrufen') || !context.vereine.length) return
+    await this.gamesRequest('POST', '/api/games/context', context)
+  }
+
+  /**
+   * Ausfuhr aller Partien des Vereins. Mit `etag` antwortet der Dienst bei unverändertem Stand mit 304.
+   * gzip: Node und Electron fragen danach und entpacken selbst; in der iOS-App erledigt das URLSession.
+   */
+  async gamesExport(etag: string): Promise<{ status: 304 } | { status: 200; etag: string; daten: unknown }> {
+    const c = this.config
+    if (!c) throw new Error('Gibt es nur mit Synchronisierung.')
+    const headers: Record<string, string> = { Authorization: `Bearer ${c.token}` }
+    if (etag) headers['If-None-Match'] = etag
+    if ((process.platform as string) !== 'ios') headers['Accept-Encoding'] = 'gzip'
+    const res = await fetch(`${c.server}/api/games/export`, { headers, signal: AbortSignal.timeout(300_000) })
+    if (res.status === 304) return { status: 304 }
+    if (!res.ok) {
+      const json = (await res.json().catch(() => ({}))) as { error?: string }
+      throw new Error(json.error || `Der Partiendienst antwortet mit Fehler ${res.status}.`)
+    }
+    return { status: 200, etag: res.headers.get('etag') ?? '', daten: await res.json() }
+  }
+
+  gamesRefresh(): Promise<GamesStatus> {
+    return this.gamesRequest<unknown>('POST', '/api/games/refresh').then(() => this.gamesStatus())
   }
 }

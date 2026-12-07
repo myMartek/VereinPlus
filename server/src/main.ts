@@ -1,19 +1,31 @@
 /** Startet den Sync-Dienst. Einstellungen über Umgebungsvariablen, siehe server/README.md. */
+import { fileURLToPath } from 'node:url'
+import { isMainThread, workerData } from 'node:worker_threads'
 import { createSyncServer } from './app'
+import { runScanWorker } from './games/worker'
 
-const port = Number(process.env.PORT) || 8787
-const host = process.env.HOST || '127.0.0.1'
-const dataDir = process.env.DATA_DIR || './sync-data'
-const allowNewClubs = process.env.ALLOW_NEW_CLUBS !== '0'
+if (!isMainThread && workerData?.gamesScan) {
+  // Dieselbe Datei als Thread zum Einlesen der Partien
+  runScanWorker(workerData.gamesScan)
+} else {
+  const port = Number(process.env.PORT) || 8787
+  const host = process.env.HOST || '127.0.0.1'
+  const dataDir = process.env.DATA_DIR || './sync-data'
+  const allowNewClubs = process.env.ALLOW_NEW_CLUBS !== '0'
 
-const sync = createSyncServer({ dataDir, allowNewClubs })
-sync.server.listen(port, host, () => {
-  console.log(`Sync-Dienst läuft auf http://${host}:${port}, Daten in ${dataDir}`)
-})
-
-for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-  process.on(signal, () => {
-    sync.close()
-    process.exit(0)
+  const sync = createSyncServer({
+    dataDir,
+    allowNewClubs,
+    games: { pcloudLink: process.env.GAMES_PCLOUD_LINK || undefined, workerFile: fileURLToPath(import.meta.url) }
   })
+  sync.server.listen(port, host, () => {
+    console.log(`Sync-Dienst läuft auf http://${host}:${port}, Daten in ${dataDir}`)
+  })
+
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    process.on(signal, () => {
+      sync.close()
+      process.exit(0)
+    })
+  }
 }

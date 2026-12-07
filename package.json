@@ -1,7 +1,7 @@
 {
   "name": "schachverein-mitgliederverwaltung",
   "productName": "Schachverein Mitgliederverwaltung",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "Schachverein Mitgliederverwaltung – lokale Mitgliederverwaltung für Schachvereine mit DWZ-Abgleich (schachbund.de)",
   "main": "./out/main/index.js",
   "author": "myMartek",
@@ -21,6 +21,7 @@
     "ios:project": "npm run build:engine && cd ios && xcodegen generate"
   },
   "dependencies": {
+    "chess.js": "^1.4.0",
     "fflate": "^0.8.3",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },

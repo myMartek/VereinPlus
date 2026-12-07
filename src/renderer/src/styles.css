@@ -3046,3 +3046,621 @@ tr.off td {
 .table.sfn-table td {
   vertical-align: middle;
 }
+
+/* ───────── Spielstätten ───────── */
+
+.venue-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  margin-top: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  font-size: calc(var(--fs) - 2px);
+  font-weight: 400;
+  text-align: left;
+  cursor: pointer;
+}
+
+.venue-line span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.venue-line:hover {
+  color: var(--accent);
+}
+
+.venue-line svg {
+  flex: none;
+}
+
+.row .venue-line {
+  display: inline-flex;
+  margin: 0 0 0 10px;
+  vertical-align: baseline;
+}
+
+.planner-venue {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  border-radius: var(--radius-s);
+  background: var(--bg-soft);
+}
+
+.planner-venue .grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.plan-updated {
+  margin-left: 8px;
+  animation: fade-in 0.25s ease-out;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.table tr.highlight td {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.table tr.highlight td:first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.table tr.selected td {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.osm-map {
+  display: block;
+  width: 100%;
+  height: 230px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--bg-soft);
+}
+
+.osm-map.placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 120px;
+  color: var(--text-2);
+}
+
+.osm-credit {
+  margin-top: 4px;
+  font-size: calc(var(--fs) - 2px);
+}
+
+/* ───────── Schachbrett ───────── */
+
+.board {
+  display: block;
+  width: 100%;
+  max-width: 440px;
+  aspect-ratio: 1;
+  border-radius: 4px;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+
+.board .sq-light {
+  fill: #f0d9b5;
+}
+
+.board .sq-dark {
+  fill: #b58863;
+}
+
+.board .sq-last {
+  fill: rgba(205, 210, 106, 0.75);
+}
+
+.board .coord {
+  font-family: var(--font);
+  font-size: 0.19px;
+  font-weight: 650;
+}
+
+.board .coord.on-light {
+  fill: #b58863;
+}
+
+.board .coord.on-dark {
+  fill: #f0d9b5;
+}
+
+.piece {
+  font-family: 'Apple Symbols', 'Segoe UI Symbol', 'Noto Sans Symbols 2', 'DejaVu Sans', serif;
+  font-size: 0.84px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+
+.piece.w {
+  fill: #ffffff;
+  stroke: #1b1b1b;
+  stroke-width: 0.045px;
+}
+
+.piece.b {
+  fill: #141414;
+  stroke: #141414;
+  stroke-width: 0.02px;
+}
+
+.piece-icon {
+  flex: none;
+  overflow: visible;
+  vertical-align: middle;
+}
+
+@media (prefers-color-scheme: dark) {
+  /* Schwarze Figuren auf dunklem Grund brauchen einen hellen Rand */
+  .piece-icon .piece.b {
+    stroke: #8e8e93;
+    stroke-width: 0.04px;
+  }
+}
+
+.game-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin-bottom: 12px;
+}
+
+.game-view {
+  display: grid;
+  grid-template-columns: minmax(260px, 440px) minmax(200px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.game-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 440px;
+  margin-top: 10px;
+}
+
+.game-ply {
+  flex: 1;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.move-list {
+  max-height: 470px;
+  overflow: auto;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  font-variant-numeric: tabular-nums;
+}
+
+.move-row {
+  display: grid;
+  grid-template-columns: 34px 1fr 1fr;
+  align-items: center;
+}
+
+.mv {
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mv:hover {
+  background: var(--bg-hover);
+}
+
+.mv.active {
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.move-result {
+  padding: 6px;
+  font-weight: 650;
+  text-align: center;
+}
+
+/* ───────── Gegnerprofil ───────── */
+
+.profile-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-bottom: 14px;
+}
+
+.profile-name {
+  font-size: calc(var(--fs) + 4px);
+  font-weight: 650;
+}
+
+.profile-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+}
+
+.profile-stats > div {
+  display: flex;
+  flex-direction: column;
+}
+
+.profile-stats b {
+  font-size: calc(var(--fs) + 3px);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.profile-stats span {
+  color: var(--text-2);
+  font-size: calc(var(--fs) - 1px);
+}
+
+.profile-stats small {
+  color: var(--text-3);
+}
+
+.profile-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.profile-games,
+.tree {
+  max-height: 540px;
+  overflow: auto;
+}
+
+.tree {
+  font-variant-numeric: tabular-nums;
+}
+
+.tree-row {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) 56px 56px;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 16px 4px 10px;
+  border-top: 1px solid var(--border);
+}
+
+.tree-row.clickable {
+  cursor: pointer;
+}
+
+.tree-row.clickable:hover {
+  background: var(--bg-hover);
+}
+
+.tree-headrow {
+  border-top: 0;
+  font-size: calc(var(--fs) - 1px);
+}
+
+.tree-toggle {
+  color: var(--text-3);
+  font-size: 10px;
+}
+
+.tree-moves span + span {
+  margin-left: 6px;
+  color: var(--text-2);
+}
+
+.tree-first {
+  font-weight: 600;
+}
+
+.tree-count,
+.tree-score {
+  text-align: right;
+}
+
+.tree-score {
+  color: var(--text-2);
+}
+
+.result.rwin {
+  color: var(--green);
+  font-weight: 650;
+}
+
+.result.rloss {
+  color: var(--red);
+  font-weight: 650;
+}
+
+.sub-line {
+  font-size: calc(var(--fs) - 2px);
+}
+
+.credit {
+  margin-top: 14px;
+  font-size: calc(var(--fs) - 1px);
+}
+
+.games-filter {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+/* ───────── Nächstes Spiel ───────── */
+
+.ng-pager {
+  gap: 6px;
+}
+
+.ng-who {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.ng-strip {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding-bottom: 4px;
+  overflow-x: auto;
+}
+
+.ng-chip {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 128px;
+  max-width: 210px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-s);
+  background: var(--bg);
+  text-align: left;
+}
+
+.ng-chip:hover {
+  background: var(--bg-hover);
+}
+
+.ng-chip.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.ng-chip-day {
+  font-weight: 600;
+}
+
+.ng-chip-team {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: calc(var(--fs) - 1px);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ng-chip-kind {
+  font-size: calc(var(--fs) - 2px);
+  font-weight: 600;
+}
+
+.ng-chip-kind.home,
+.ng-kind.home {
+  color: var(--green);
+}
+
+.ng-chip-kind.away,
+.ng-kind.away {
+  color: var(--blue);
+}
+
+.ng-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.ng-head-main {
+  min-width: 0;
+}
+
+.ng-when {
+  font-size: calc(var(--fs) + 7px);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.ng-title {
+  margin: 8px 0 2px;
+  font-size: calc(var(--fs) + 2px);
+  font-weight: 600;
+}
+
+.ng-kind {
+  flex: none;
+  padding: 10px 18px;
+  border-radius: var(--radius);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.ng-kind.home {
+  background: var(--green-bg);
+}
+
+.ng-kind.away {
+  background: var(--blue-bg);
+}
+
+.ng-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+  margin-top: 14px;
+  align-items: start;
+}
+
+.ng-board {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.ng-board-nr {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-size: 30px;
+  font-weight: 700;
+}
+
+.ng-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+  margin-top: 14px;
+}
+
+.ng-color {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ng-color-name {
+  font-size: calc(var(--fs) + 7px);
+  font-weight: 650;
+}
+
+.ng-answer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.ng-answer .spacer,
+.ng-picked .spacer {
+  flex: 1;
+}
+
+.ng-picked {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0 0 4px;
+  padding: 8px 16px;
+  background: var(--bg-soft);
+}
+
+.picker-list {
+  max-height: 360px;
+  margin-top: 10px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+}
+
+.picker-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  text-align: left;
+}
+
+.picker-row:last-child {
+  border-bottom: 0;
+}
+
+.picker-row:hover {
+  background: var(--bg-hover);
+}
+
+.picker-row .grow {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Schmale Fenster: Spalten untereinander */
+@media (max-width: 1240px) {
+  .ng-grid,
+  .profile-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .games-filter {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1100px) {
+  .grid.league {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .game-view {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ng-me {
+    display: none;
+  }
+}

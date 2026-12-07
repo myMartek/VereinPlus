@@ -286,6 +286,9 @@ private struct ScheduleNextRow: View {
                             Text("Runde \(game.fixture.runde)").font(.footnote).foregroundStyle(.secondary)
                         }
                     }
+                    if let venue = game.fixture.spielstaette {
+                        ScheduleVenueLine(venue: venue)
+                    }
                 }
                 Spacer(minLength: 4)
                 VStack(alignment: .trailing, spacing: 4) {
@@ -305,7 +308,7 @@ private struct ScheduleNextRow: View {
     }
 }
 
-private struct ScheduleTableHeader: View {
+struct ScheduleTableHeader: View {
     var body: some View {
         HStack(spacing: 8) {
             Text("Rang").frame(width: 34, alignment: .trailing)
@@ -320,7 +323,7 @@ private struct ScheduleTableHeader: View {
     }
 }
 
-private struct ScheduleTableLine: View {
+struct ScheduleTableLine: View {
     let row: ScheduleTableRow
 
     var body: some View {
@@ -338,12 +341,14 @@ private struct ScheduleTableLine: View {
 }
 
 /// Begegnung: tippen öffnet den Spielbericht oder, wenn noch nicht gespielt, den Planer
-private struct ScheduleFixtureRow: View {
+struct ScheduleFixtureRow: View {
     let fixture: ScheduleFixture
     /// Runde und Datum oder Uhrzeit
     let label: String
     /// Eigene Begegnung unter allen Spielen der Liga
     let highlight: Bool
+    /// Die Begegnung, um die es gerade geht (in „Nächstes Spiel“)
+    var current = false
     let action: () -> Void
 
     private var tappable: Bool { !fixture.bericht.isEmpty || fixture.planbar }
@@ -364,6 +369,10 @@ private struct ScheduleFixtureRow: View {
                 }
                 Text(fixture.heim).fontWeight(fixture.heimEigen ? .semibold : .regular)
                 Text(fixture.gast).fontWeight(fixture.gastEigen ? .semibold : .regular)
+                // Spielstätte nur bei Spielen, die noch anstehen
+                if fixture.ergebnis.isEmpty, let venue = fixture.spielstaette {
+                    ScheduleVenueLine(venue: venue)
+                }
             }
             .foregroundStyle(fixture.spielfrei ? .tertiary : .primary)
             Spacer(minLength: 4)
@@ -388,6 +397,33 @@ private struct ScheduleFixtureRow: View {
                 row
             }
         }
-        .listRowBackground(highlight ? Color.accentColor.opacity(0.08) : nil)
+        .listRowBackground(current ? Color.accentColor.opacity(0.2) : highlight ? Color.accentColor.opacity(0.08) : nil)
+    }
+}
+
+/// Kleine Zeile mit der Spielstätte unter einer Begegnung
+struct ScheduleVenueLine: View {
+    let venue: ScheduleVenue
+
+    var body: some View {
+        Label {
+            Text(venue.text).lineLimit(2)
+        } icon: {
+            Image(systemName: "mappin.and.ellipse")
+        }
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+        .labelStyle(VenueLabelStyle())
+        .accessibilityLabel("Spielstätte: \(venue.text)")
+    }
+}
+
+/// Symbol und Text eng nebeneinander, oben bündig
+private struct VenueLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            configuration.icon
+            configuration.title
+        }
     }
 }

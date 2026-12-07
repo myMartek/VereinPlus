@@ -54,5 +54,18 @@ describe.skipIf(!existsSync(file))('Engine der iOS-App', () => {
     const printed = replies.get(1)
     expect(printed?.ok).toBe(true)
     expect(JSON.parse(printed!.payload).html).toContain('<style>')
+
+    // chess.js läuft auch ohne Browser- und Node-Bausteine
+    engine.view(2, 'games.replay', JSON.stringify({ zuege: 'e4 e5 Nf3 Nc6 Bb5 a6 O-O' }))
+    await settle()
+    const game = JSON.parse(replies.get(2)!.payload)
+    expect(game.zuege.map((z: { zug: string }) => z.zug)).toEqual(['e4', 'e5', 'Sf3', 'Sc6', 'Lb5', 'a6', '0-0'])
+    expect(game.zuege[6]).toMatchObject({ von: 'e1', nach: 'g1' })
+
+    engine.view(3, 'nextgame.list', 'null')
+    engine.view(4, 'games.players', 'null')
+    await settle()
+    expect(JSON.parse(replies.get(3)!.payload).spiele).toEqual([])
+    expect(JSON.parse(replies.get(4)!.payload).verfuegbar).toBe(false)
   })
 })

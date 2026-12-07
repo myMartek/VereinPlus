@@ -30,6 +30,7 @@ import {
   type SyncOp
 } from '../../src/shared/sync'
 import type { Member } from '../../src/shared/types'
+import { cleanContext, createGamesService, type GamesContext, type GamesOptions } from './games/service'
 
 interface User {
   id: string
@@ -68,6 +69,8 @@ interface ClubMeta {
   functionProfiles: Record<string, string>
   /** Profil für verknüpfte Mitglieder ohne zugeordnete Funktion */
   defaultProfile: string
+  /** Vereine und Mannschaften in den Ligen des Vereins, für den Partiendienst */
+  games?: GamesContext
 }
 
 interface Rec {
@@ -117,6 +120,8 @@ export interface SyncServerOptions {
   allowNewClubs?: boolean
   /** Verzögerung beim Schreiben auf die Platte in ms */
   flushDelay?: number
+  /** Partiendienst; Daten in DATA_DIR/games */
+  games?: Omit<GamesOptions, 'dir'>
 }
 
 export function createSyncServer(options: SyncServerOptions) {
@@ -136,6 +141,25 @@ export function createSyncServer(options: SyncServerOptions) {
 
   function accessOf(club: Club, user: User): Access {
     return effectiveAccess(accessMeta(club), user, memberOf(club, user.memberId))
+  }
+
+  /** Private Einträge gehören dem Nutzer, dessen id vorne steht */
+  const ownPrivat = (user: User, id: string) => id.startsWith(`${user.id}:`)
+
+  /** Entfernt die privaten Einträge eines Nutzers; ohne id die aller Nutzer, die es nicht mehr gibt */
+  function dropPrivat(club: Club, userId?: string) {
+    const recs = club.records.privat
+    if (!recs) return
+    const users = new Set(club.meta.users.map((u) => u.id))
+    let n = 0
+    for (const id of Object.keys(recs)) {
+      const owner = id.slice(0, id.indexOf(':'))
+      if (userId ? owner === userId : !users.has(owner)) {
+        delete recs[id]
+        n++
+      }
+    }
+    if (n) save(club)
   }
 
   /**
@@ -171,12 +195,17 @@ export function createSyncServer(options: SyncServerOptions) {
       }
       const club = { meta, records }
       migrate(club)
+      if (records.privat) dropPrivat(club)
       clubs.set(meta.id, club)
       for (const d of meta.devices) byToken.set(d.tokenHash, { clubId: meta.id, deviceId: d.id })
     } catch {
       // unvollständiger Ordner: überspringen
     }
   }
+
+  const games = createGamesService({ ...options.games, dir: path.join(options.dataDir, 'games') }, () =>
+    [...clubs.values()].flatMap((c) => (c.meta.games ? [c.meta.games] : []))
+  )
 
   function writeAtomic(file: string, data: unknown) {
     const tmp = `${file}.tmp`
@@ -388,6 +417,7 @@ export function createSyncServer(options: SyncServerOptions) {
   function push(club: Club, user: User, rechte: Right[], ops: SyncOp[]) {
     const rejected: { col: Collection; id: string; data: unknown; grund: string }[] = []
     let changed = false
+    let shared = false
     const accessBefore = snapshotAccess(club)
     for (const op of ops) {
       if (!COLLECTIONS.includes(op.col) || typeof op.id !== 'string' || !op.id || op.id.length > 200) continue
@@ -399,6 +429,15 @@ export function createSyncServer(options: SyncServerOptions) {
         after = { ...(before as object), ...(after as object) }
       }
       if (JSON.stringify(before) === JSON.stringify(after)) continue
+      // Privates nur unter der eigenen Nutzer-id; fremde Einträge bleiben verborgen, auch in der Ablehnung
+      if (op.col === 'privat' && !ownPrivat(user, op.id)) {
+        rejected.push({ col: op.col, id: op.id, data: null, grund: 'Private Einträge anderer sind nicht erlaubt' })
+        continue
+      }
+      if (op.col === 'privat' && JSON.stringify(after).length > 20000) {
+        rejected.push({ col: op.col, id: op.id, data: before, grund: 'Privater Eintrag zu groß' })
+        continue
+      }
       let denied = writeDenied(rechte, op.col, before, after, user.memberId)
       // Funktion oder Status eines verknüpften Mitglieds: mehr Rechte vergibt nur, wer Nutzer verwaltet
       if (!denied && op.col === 'members' && !rechte.includes('sync.verwalten')) {
@@ -421,25 +460,34 @@ export function createSyncServer(options: SyncServerOptions) {
       club.meta.seq++
       if (!prev) club.meta.ord++
       changed = true
+      if (op.col !== 'privat') shared = true
     }
     if (changed) {
       save(club)
       // Erst geänderte Rechte melden: endet ein Zugang, holt das Gerät sonst Änderungen ab, wird abgewiesen und
       // verliert dabei den Live-Kanal samt dieser Meldung
       announce(club, accessBefore)
-      notify(club.meta.id, 'change', { seq: club.meta.seq })
+      // Nur Privates geändert: nur die eigenen Geräte holen ab
+      notify(club.meta.id, 'change', { seq: club.meta.seq }, shared ? undefined : user.id)
     }
     return { seq: club.meta.seq, rejected }
   }
 
-  function changes(club: Club, rechte: Right[], since: number) {
+  /**
+   * Änderungen seit `since`. Private Einträge nur mit `privat` (Clients ab 2.3) und nur die des Nutzers;
+   * `privatSince` holt sie einmalig ab einem früheren Stand nach (etwa nach dem Update auf 2.3).
+   */
+  function changes(club: Club, user: User, rechte: Right[], since: number, privat: { since: number } | null) {
     const list: { col: string; id: string; ord: number; seq: number; data: unknown }[] = []
     for (const [col, recs] of Object.entries(club.records)) {
+      if (col === 'privat' && !privat) continue
+      const from = col === 'privat' ? privat!.since : since
       for (const [id, r] of Object.entries(recs)) {
-        if (r.seq <= since) continue
+        if (r.seq <= from) continue
+        if (col === 'privat' && !ownPrivat(user, id)) continue
         const data = visibleRecord(rechte, col as Collection, r.data)
         // Beim ersten Abgleich braucht es keine Löschungen
-        if (since === 0 && data === null) continue
+        if (from === 0 && data === null) continue
         list.push({ col, id, ord: r.ord, seq: r.seq, data })
       }
     }
@@ -637,9 +685,11 @@ export function createSyncServer(options: SyncServerOptions) {
     }
 
     if (m === 'GET' && p === '/api/sync/changes') {
-      const { club, rechte } = auth(req)
+      const { club, user, rechte } = auth(req)
       const since = Math.max(0, Number(url.searchParams.get('since')) || 0)
-      return changes(club, rechte, since)
+      const ps = url.searchParams.get('privatSince')
+      const privat = url.searchParams.get('privat') === '1' ? { since: ps === null ? since : Math.max(0, Number(ps) || 0) } : null
+      return changes(club, user, rechte, since, privat)
     }
 
     if (m === 'POST' && p === '/api/sync/push') {
@@ -663,6 +713,57 @@ export function createSyncServer(options: SyncServerOptions) {
         set.delete(entry)
       })
       return undefined
+    }
+
+    // Partiendienst: lesen dürfen alle verbundenen Nutzer des Vereins
+    if (p.startsWith('/api/games/')) {
+      const { club, rechte } = auth(req)
+      const ctx = club.meta.games
+      if (m === 'GET' && p === '/api/games/status') return games.status()
+      if (m === 'GET' && p === '/api/games/players') return games.players(ctx)
+      if (m === 'GET' && p === '/api/games/export') {
+        const ex = games.exportFor(club.meta.id, ctx)
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'private, no-cache',
+          ETag: ex.etag,
+          Vary: 'Accept-Encoding'
+        }
+        const match = (req.headers['if-none-match'] ?? '').split(',').map((t) => t.trim().replace(/^W\//, ''))
+        if (match.includes(ex.etag) || match.includes('*')) {
+          res.writeHead(304, headers)
+          res.end()
+          return undefined
+        }
+        const zip = /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''))
+        const data = zip ? await ex.gzip() : ex.json
+        res.writeHead(200, { ...headers, ...(zip ? { 'Content-Encoding': 'gzip' } : {}), 'Content-Length': String(data.length) })
+        res.end(data)
+        return undefined
+      }
+      const fide = /^\/api\/games\/player\/(\d{1,12})$/.exec(p)
+      if (m === 'GET' && fide) {
+        const r = games.player(ctx, fide[1])
+        if (!r) throw new HttpError(404, 'Diesen Spieler gibt es in euren Ligen nicht.')
+        return r
+      }
+      if (m === 'POST' && p === '/api/games/context') {
+        requireRight(rechte, 'spielplan.abrufen')
+        const b = await body(req)
+        try {
+          club.meta.games = cleanContext(b)
+        } catch (e) {
+          throw new HttpError(400, e instanceof Error ? e.message : 'Ungültiger Kontext.')
+        }
+        save(club)
+        games.contextChanged()
+        return games.status()
+      }
+      if (m === 'POST' && p === '/api/games/refresh') {
+        requireRight(rechte, 'sync.verwalten')
+        games.refresh()
+        return games.status()
+      }
     }
 
     // Verwaltung
@@ -710,6 +811,7 @@ export function createSyncServer(options: SyncServerOptions) {
           if (wasAdmin && admins(club).length <= 1) throw new HttpError(400, 'Der letzte Admin lässt sich nicht entfernen.')
           const before = snapshotAccess(club)
           club.meta.users = club.meta.users.filter((u) => u.id !== target.id)
+          dropPrivat(club, target.id)
           dropDevices(club, new Set(club.meta.devices.filter((d) => d.userId === target.id).map((d) => d.id)), 'entfernt')
           announce(club, before, !!target.memberId)
           return adminView(club)
@@ -813,7 +915,9 @@ export function createSyncServer(options: SyncServerOptions) {
   return {
     server,
     flush,
+    games,
     close() {
+      games.close()
       flush()
       for (const set of streams.values()) for (const s of set) s.res.end()
       server.close()

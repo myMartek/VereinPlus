@@ -1014,6 +1014,9 @@ private struct SettingsAdminSections: View {
     let readOnly: Bool
 
     @State private var confirmClear = false
+    /// Nutzer ohne Mitglied, der gerade umbenannt wird, und der neue Name
+    @State private var renaming: SettingsSyncData.User?
+    @State private var newName = ""
 
     var body: some View {
         if let data = store.data, store.raw != nil {
@@ -1049,6 +1052,20 @@ private struct SettingsAdminSections: View {
                         Button("Aus Funktion") { store.change(model, user, .override("")) }
                             .tint(.blue)
                     }
+                    if !readOnly, user.memberId.isEmpty {
+                        Button("Umbenennen") { rename(user) }
+                            .tint(.indigo)
+                    }
+                }
+                .contextMenu {
+                    // Bei Mitgliedern kommt der Name aus dem Mitgliedseintrag
+                    if !readOnly, user.memberId.isEmpty {
+                        Button {
+                            rename(user)
+                        } label: {
+                            Label("Umbenennen …", systemImage: "pencil")
+                        }
+                    }
                 }
             }
             if !readOnly, data.unnoetig.count > 1 {
@@ -1068,6 +1085,22 @@ private struct SettingsAdminSections: View {
         } message: {
             Text("Bei \(names(data.unnoetig, in: data)) ergibt die Funktion genau die Gruppe, die von Hand gesetzt ist. Die Rechte bleiben gleich; künftig folgen sie der Funktion.")
         }
+        .alert("Umbenennen", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { user in
+            TextField("Name", text: $newName)
+                .textInputAutocapitalization(.words)
+            Button("Abbrechen", role: .cancel) {}
+            Button("Sichern") {
+                let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !name.isEmpty, name != user.name { store.change(model, user, .name(name)) }
+            }
+        } message: { user in
+            Text("Neuer Name für \(user.name). Er erscheint in der Nutzerliste und bei den Geräten.")
+        }
+    }
+
+    private func rename(_ user: SettingsSyncData.User) {
+        newName = user.name
+        renaming = user
     }
 
     private func detail(_ user: SettingsSyncData.User) -> String {

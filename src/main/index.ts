@@ -4,9 +4,11 @@ import path from 'node:path'
 import type { BackupSettings } from '../shared/backup'
 import { mergeFunktionen } from '../shared/fields'
 import { applyLineup, newResults, normalizeTeam } from '../shared/teamstats'
+import { gamesContext } from '../shared/nuliga'
 import type {
   AppState,
   ClubEvent,
+  DeviceSettings,
   ExportSheet,
   ImportApply,
   MatchPlan,
@@ -26,6 +28,8 @@ import {
   resultsFileInfo,
   writeTable
 } from './files'
+import { GamesOffline } from './gamesOffline'
+import { geocode } from './geocode'
 import { fetchLeagueGames, fetchMatchReport, fetchOnlineResults, fetchSchedule } from './nuligaService'
 import { Store } from './store'
 import type { PairTarget, Right, SyncFunctionsPatch, SyncUserPatch } from '../shared/sync'
@@ -37,6 +41,7 @@ const isMac = process.platform === 'darwin'
 let store: Store
 let sync: SyncClient
 let backups: Backups
+let offline: GamesOffline
 let win: BrowserWindow | null = null
 
 function accentColor(): string {
@@ -68,7 +73,10 @@ function state(): AppState {
     accentColor: accentColor(),
     sync: sync.info(),
     syncPair: sync.pending(),
-    syncNotice: sync.notice
+    syncNotice: sync.notice,
+    device: store.device,
+    privat: store.privat,
+    gamesCache: offline?.info() ?? null
   }
 }
 
@@ -249,6 +257,7 @@ function registerIpc(): void {
     // Ein fehlgeschlagener Abruf überschreibt den letzten guten Stand nicht
     if (!schedule.ok) throw new Error(schedule.error ?? 'Die Spielpläne konnten nicht abgerufen werden.')
     store.saveSchedule(schedule)
+    void sync.gamesContext(gamesContext(schedule, store.settings)).then(() => offline.update()).catch(() => {})
     // Schon geladene Ligadaten (Ligavergleich, Gegner-Vorschau) bleiben so auf dem Stand des Spielplans
     if (store.leagueGames) {
       try {
@@ -269,6 +278,7 @@ function registerIpc(): void {
     const schedule = await fetchSchedule(store)
     if (!schedule.ok) throw new Error(schedule.error ?? 'Die Spielpläne konnten nicht abgerufen werden.')
     store.saveSchedule(schedule)
+    void sync.gamesContext(gamesContext(schedule, store.settings)).then(() => offline.update()).catch(() => {})
     store.saveLeagueGames(
       await fetchLeagueGames(schedule, store.leagueGames, (done, total) =>
         win?.webContents.send('online-progress', done, total)
@@ -431,6 +441,24 @@ function registerIpc(): void {
     if (/^https:\/\//.test(url)) void shell.openExternal(url)
   })
 
+  // Gerät und private Angaben
+  handle('saveDevice', (patch: Partial<DeviceSettings>) => {
+    store.saveDevice(patch ?? {})
+    return state()
+  })
+  handle('savePrivate', (key: string, data: unknown) => {
+    store.savePrivate(String(key), data)
+    return state()
+  })
+  handle('geocode', (adresse: string) => geocode(String(adresse ?? '')).catch(() => null))
+
+  // Partiendienst (nur mit Synchronisierung)
+  handle('gamesStatus', () => sync.gamesStatus())
+  handle('gamesPlayers', () => offline.players())
+  handle('gamesPlayer', (fideId: string) => offline.player(String(fideId)))
+  handle('gamesUpdate', () => offline.update())
+  handle('gamesRefresh', () => sync.gamesRefresh())
+
   // Synchronisierung
   const syncState = async <T>(fn: () => Promise<T>) => {
     await fn()
@@ -506,6 +534,7 @@ if (!gotLock) {
   void app.whenReady().then(() => {
     store = new Store()
     sync = new SyncClient(store, () => pushState())
+    offline = new GamesOffline(sync, () => pushState())
     backups = new Backups(store, {
       defaultDir: path.join(app.getPath('documents'), 'Mitgliederverwaltung Backups'),
       folder: diskFolder,

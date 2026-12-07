@@ -5,10 +5,12 @@ import { views as backup } from './backup'
 import { views as calendar } from './calendar'
 import { views as dashboard } from './dashboard'
 import { views as dwz } from './dwz'
+import { views as gamesViews } from './games'
 import { views as honors } from './honors'
 import { views as importer } from './importer'
 import { views as lists } from './lists'
 import { views as members } from './members'
+import { views as nextgame } from './nextgame'
 import { views as player } from './player'
 import { views as schedule } from './schedule'
 import { views as search } from './search'
@@ -22,10 +24,12 @@ const groups: Record<string, Record<string, View>> = {
   calendar,
   dashboard,
   dwz,
+  games: gamesViews,
   honors,
   importer,
   lists,
   members,
+  nextgame,
   player,
   schedule,
   search,

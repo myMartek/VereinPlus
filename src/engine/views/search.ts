@@ -7,6 +7,7 @@ import { PAGES, pageAllowed, type Page, type View } from './context'
 /** Bezeichnungen der Seiten wie in der Seitenleiste der Desktop-App */
 const PAGE_LABEL: Record<Page, string> = {
   uebersicht: 'Übersicht',
+  naechstes: 'Nächstes Spiel',
   mitglieder: 'Mitglieder',
   dwz: 'DWZ',
   mannschaft: 'Mannschaftskämpfe',
@@ -16,6 +17,7 @@ const PAGE_LABEL: Record<Page, string> = {
   ehrungen: 'Ehrungen',
   listen: 'Listen & Druck',
   import: 'Import',
+  partien: 'FIDE-Partien',
   einstellungen: 'Einstellungen'
 }
 

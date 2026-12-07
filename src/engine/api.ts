@@ -5,11 +5,13 @@
  */
 import type { BackupSettings } from '../shared/backup'
 import { mergeFunktionen } from '../shared/fields'
+import { gamesContext } from '../shared/nuliga'
 import { applyLineup, newResults, normalizeTeam } from '../shared/teamstats'
 import type {
   Api,
   AppState,
   ClubEvent,
+  DeviceSettings,
   ExportSheet,
   ImportApply,
   MatchPlan,
@@ -23,11 +25,14 @@ import { Backups } from '../main/backup'
 import { findClubs, isDwzDue, updateDwz } from '../main/dwzService'
 import { importedLineup, importedTeamResults, openImportFile, readImportSheet, resultsFileInfo, writeTable } from '../main/files'
 import { READ_ONLY_CHANNELS, guardChannel } from '../main/guard'
+import { GamesOffline } from '../main/gamesOffline'
+import { geocode } from '../main/geocode'
 import { fetchLeagueGames, fetchMatchReport, fetchOnlineResults, fetchSchedule } from '../main/nuligaService'
 import { Store } from '../main/store'
 import { SyncClient } from '../main/sync'
 import type { PairTarget, SyncFunctionsPatch, SyncUserPatch } from '../shared/sync'
 import { documentsFolder } from './documents'
+import { games } from './games'
 import { openExternal, openMail, pickFile, Printer, shareFile } from './native'
 import fs from './shims/fs'
 
@@ -40,6 +45,7 @@ export function createMobileApi(platform: 'ios' | 'android'): Api {
   const stateListeners = new Set<Listener<[AppState]>>()
   const progressListeners = new Set<Listener<[number, number]>>()
   let sync: SyncClient
+  let offline: GamesOffline | undefined
   const accent = '#0a84ff'
 
   const state = (): AppState => ({
@@ -58,7 +64,10 @@ export function createMobileApi(platform: 'ios' | 'android'): Api {
     accentColor: accent,
     sync: sync?.info() ?? null,
     syncPair: sync?.pending() ?? null,
-    syncNotice: sync?.notice ?? ''
+    syncNotice: sync?.notice ?? '',
+    device: store.device,
+    privat: store.privat,
+    gamesCache: offline?.info() ?? null
   })
   // Neue Objekte, damit React jede Änderung sieht
   const push = () => {
@@ -66,6 +75,8 @@ export function createMobileApi(platform: 'ios' | 'android'): Api {
     for (const l of stateListeners) l(s)
   }
   sync = new SyncClient(store, push)
+  offline = new GamesOffline(sync, push)
+  games.offline = offline
   const progress = (done: number, total: number) => {
     for (const l of progressListeners) l(done, total)
   }
@@ -190,6 +201,7 @@ export function createMobileApi(platform: 'ios' | 'android'): Api {
       const schedule = await fetchSchedule(store)
       if (!schedule.ok) throw new Error(schedule.error ?? 'Die Spielpläne konnten nicht abgerufen werden.')
       store.saveSchedule(schedule)
+      void sync.gamesContext(gamesContext(schedule, store.settings)).then(() => offline?.update()).catch(() => {})
       if (store.leagueGames) {
         try {
           store.saveLeagueGames(await fetchLeagueGames(schedule, store.leagueGames, progress))
@@ -203,6 +215,7 @@ export function createMobileApi(platform: 'ios' | 'android'): Api {
       const schedule = await fetchSchedule(store)
       if (!schedule.ok) throw new Error(schedule.error ?? 'Die Spielpläne konnten nicht abgerufen werden.')
       store.saveSchedule(schedule)
+      void sync.gamesContext(gamesContext(schedule, store.settings)).then(() => offline?.update()).catch(() => {})
       store.saveLeagueGames(await fetchLeagueGames(schedule, store.leagueGames, progress))
       return state()
     }),
@@ -320,6 +333,21 @@ export function createMobileApi(platform: 'ios' | 'android'): Api {
     openExternal: async (url: string) => {
       if (/^https:\/\//.test(url)) await openExternal(url)
     },
+    saveDevice: handle('saveDevice', (patch: Partial<DeviceSettings>) => {
+      store.saveDevice(patch ?? {})
+      return state()
+    }),
+    savePrivate: handle('savePrivate', (key: string, data: unknown) => {
+      store.savePrivate(String(key), data)
+      return state()
+    }),
+    // Die App nimmt für die Karte MapKit; hier nur der Vollständigkeit halber
+    geocode: handle('geocode', (adresse: string) => geocode(String(adresse ?? '')).catch(() => null)),
+    gamesStatus: handle('gamesStatus', () => sync.gamesStatus()),
+    gamesPlayers: handle('gamesPlayers', () => games.players()),
+    gamesPlayer: handle('gamesPlayer', (fideId: string) => games.player(String(fideId))),
+    gamesUpdate: handle('gamesUpdate', () => offline!.update()),
+    gamesRefresh: handle('gamesRefresh', () => sync.gamesRefresh()),
     onStateChanged: (cb) => {
       stateListeners.add(cb)
       return () => stateListeners.delete(cb)

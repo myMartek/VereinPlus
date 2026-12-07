@@ -5,6 +5,7 @@ import type { AppState, Member, Status, UpdateInfo } from '../../shared/types'
 
 export type Page =
   | 'uebersicht'
+  | 'naechstes'
   | 'mitglieder'
   | 'dwz'
   | 'mannschaft'
@@ -14,6 +15,7 @@ export type Page =
   | 'ehrungen'
   | 'listen'
   | 'import'
+  | 'partien'
   | 'einstellungen'
 
 export interface AppContext {
@@ -72,7 +74,15 @@ const ICONS: Record<string, string> = {
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM20 20l-4-4',
   mail: 'M4 6h16v12H4zM4 7l8 6 8-6',
   days: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2',
-  award: 'M12 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12ZM8.5 14l-1.5 7 5-3 5 3-1.5-7'
+  award: 'M12 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12ZM8.5 14l-1.5 7 5-3 5 3-1.5-7',
+  board: 'M4 4h16v16H4zM4 12h16M12 4v16M4 4h8v8H4zM12 12h8v8h-8z',
+  pawn: 'M12 4a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5ZM10 9.5h4M10.5 9.5 9.5 16h5l-1-6.5M7.5 20h9l-1-4h-7z',
+  pin: 'M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11ZM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5',
+  left: 'M15 5l-7 7 7 7',
+  right: 'M9 5l7 7-7 7',
+  first: 'M17 5l-7 7 7 7M7 5v14',
+  last: 'M7 5l7 7-7 7M17 5v14',
+  flip: 'M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3'
 }
 
 export function Icon({ name, size = 16 }: { name: keyof typeof ICONS; size?: number }) {

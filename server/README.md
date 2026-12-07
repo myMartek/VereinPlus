@@ -1,7 +1,7 @@
 # Sync-Dienst der Mitgliederverwaltung
 
 Der Sync-Dienst hält die Vereinsdaten für alle angemeldeten Geräte und meldet jede Änderung sofort an die anderen.
-Er ist eine einzelne Datei ohne Fremdpakete und braucht nur **Node.js 20 oder neuer**.
+Er ist eine einzelne Datei ohne Fremdpakete und braucht nur **Node.js 20 oder neuer**, für den Partiendienst zusätzlich 7-Zip.
 
 Die App arbeitet auch ohne den Dienst vollständig. Er wird erst gebraucht, wenn mehrere Rechner dieselben Daten nutzen sollen.
 
@@ -11,6 +11,7 @@ Die App arbeitet auch ohne den Dienst vollständig. Er wird erst gebraucht, wenn
 - Er prüft jede Änderung gegen die Rechte des Nutzers. Wer etwas nicht darf, bekommt es nicht gespeichert, auch nicht über eine veränderte App.
 - Er gibt jedem Gerät nur die Daten, die das Profil sehen darf. Ohne „Alle Mitgliederdaten sehen“ kommen nur aktive und passive Mitglieder mit den Angaben der Mitgliederliste an.
 - Neue Stände meldet er über einen offenen Kanal (Server-Sent Events) sofort an alle verbundenen Geräte.
+- Private Einträge (etwa „Ich spiele an Brett …“) bekommen nur die Geräte desselben Nutzers, auch Admins sehen sie nicht. Wird ein Nutzer entfernt, löscht der Dienst sie.
 
 ## Einrichten auf einem Server (z. B. NetCup, Debian oder Ubuntu)
 
@@ -74,6 +75,29 @@ Die App arbeitet auch ohne den Dienst vollständig. Er wird erst gebraucht, wenn
 | `HOST` | `127.0.0.1` | Nur lokal lauschen; nach außen geht es über den HTTPS-Proxy |
 | `DATA_DIR` | `./sync-data` | Ordner für die Vereinsdaten |
 | `ALLOW_NEW_CLUBS` | `1` | `0` verbietet das Anlegen weiterer Vereine, sobald eurer steht |
+| `GAMES_PCLOUD_LINK` | leer | Öffentlicher pCloud-Ordner mit der Partiendatei für den Partiendienst, etwa `https://e.pcloud.link/publink/show?code=…`; leer: kein Partiendienst |
+
+## Partiendienst (ab 2.3)
+
+Der Dienst hält die Turnierpartien der Spieler aller Vereine in euren Ligen bereit („FIDE-Partien“ und Gegnerprofil in der App).
+Quelle ist die LumbrasGigabase (lumbrasgigabase.com, Lizenz CC BY-NC 4.0).
+
+- Die aktuelle Datei (`.7z`, `.zip` oder `.pgn`) kommt von Hand in den öffentlichen pCloud-Ordner aus `GAMES_PCLOUD_LINK`. Der Dienst nimmt die neueste nach Änderungszeit.
+- Beim Start (nach zwei Minuten), danach wöchentlich und über `POST /api/games/refresh` (Recht „Nutzer verwalten“) prüft er, ob es eine neue Datei gibt, lädt sie nach `DATA_DIR/games/` (die alte fliegt raus) und durchsucht sie in einem eigenen Thread. Die Datei bleibt liegen; kommen Vereine dazu, durchsucht er sie erneut.
+- Welche Spieler zählen, schickt die App nach jedem Spielplan-Abruf (`POST /api/games/context`). Die Spielerlisten holt der Dienst wöchentlich beim Schachbund (DWZ-Export je Landesverband).
+- Behalten werden nur Partien dieser Spieler (über die FIDE-ID, ohne sie nur bei gleichem Namen und Elo höchstens 200 daneben), in `DATA_DIR/games/partien.jsonl`.
+- Die App holt alles für ihren Verein (Spieler, Ligen, Partien) in einem Stück über `GET /api/games/export` (mit ETag, gepackt mit gzip) und hat es damit auch offline.
+- Zum Entpacken von `.7z` braucht der Server **7-Zip** (`7zz` oder `7z`, Debian: `apt-get install 7zip`). Die Partiendatei braucht Platz (gepackt etwa 3 GB); entpackt wird nur als Strom.
+
+### Als Container
+
+`server/Dockerfile` baut ein Bild mit Node 22 und 7-Zip, das als Nutzer 1000 mit `DATA_DIR=/data` läuft:
+
+```bash
+npm run build:server && docker build -f server/Dockerfile -t mitglieder-sync server/dist
+```
+
+In `compose.yaml` dann `image: mitglieder-sync` statt `node:22-alpine`, `/data` als Volume (Eigentümer uid 1000) und `GAMES_PCLOUD_LINK` unter `environment`.
 
 ## Sicherheit und Datenschutz
 

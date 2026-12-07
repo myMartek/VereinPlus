@@ -1,6 +1,61 @@
 import { displayName } from './fields'
 import { derivedLineup, latestSeason, playerKey, reportedLineup } from './teamstats'
-import type { League, LeagueGame, MatchPlan, Member, TeamResult } from './types'
+import type { DwzData, Fixture, League, LeagueGame, MatchPlan, Member, TeamResult } from './types'
+
+/** Schlüssel einer Planung: eigene Mannschaft und Begegnung */
+export const planKey = (league: Pick<League, 'mannschaft'>, fixture: Pick<Fixture, 'id'>) => `${league.mannschaft}|${fixture.id}`
+
+/** Brettzahl ohne gespeicherte Planung: höchstes Brett der Liga laut Spielberichten, sonst aus den Ergebnissen, sonst 8 */
+export function defaultBoards(state: { leagueGames: { spiele: LeagueGame[] } | null; teamResults: TeamResult[] }, league: Pick<League, 'mannschaft'>): number {
+  const fromLeague = (state.leagueGames?.spiele ?? []).filter((g) => g.liga === league.mannschaft).map((g) => g.brett)
+  if (fromLeague.length) return Math.max(...fromLeague)
+  const team = league.mannschaft.split(' ').pop() ?? '1'
+  const season = latestSeason(state.teamResults)
+  const own = state.teamResults.filter((r) => r.jahr === season && r.mannschaft === team && r.brett).map((r) => r.brett!)
+  return own.length ? Math.max(...own) : 8
+}
+
+/**
+ * Passnummer eines Mitglieds: die Mitgliedsnummer beim Verband aus einer der eigenen Mannschaftsmeldungen,
+ * sonst die Mitgliedsnummer aus der DWZ-Liste, sonst leer.
+ */
+export function passNumbers(ligen: Pick<League, 'meldung'>[] | undefined, dwz: DwzData | null | undefined): (m: Member) => string {
+  const meldung = new Map<string, string>()
+  for (const l of ligen ?? []) for (const p of l.meldung ?? []) if (p.nr && !meldung.has(playerKey(p.name))) meldung.set(playerKey(p.name), p.nr)
+  const byId = new Map<string, string>()
+  const byName = new Map<string, string>()
+  for (const p of dwz?.spieler ?? []) {
+    if (!p.mitgliedsnummer) continue
+    if (p.dsbId) byId.set(p.dsbId, p.mitgliedsnummer)
+    byName.set(playerKey(displayName(p)), p.mitgliedsnummer)
+  }
+  return (m) => {
+    const key = playerKey(displayName(m))
+    return meldung.get(key) ?? (m.dsbId ? byId.get(m.dsbId) : undefined) ?? byName.get(key) ?? ''
+  }
+}
+
+/**
+ * Führt eine offene Planung mit einem neuen Stand aus dem Abgleich zusammen. `basis` ist der gespeicherte Stand,
+ * auf dem die eigenen Eingaben (`mine`) aufbauen; was sich dort gegenüber `basis` geändert hat, geht vor,
+ * alles andere kommt aus `theirs`. `fremd`: der neue Stand bringt eine Änderung von anderer Seite.
+ */
+export function mergePlan(basis: MatchPlan | null | undefined, mine: MatchPlan, theirs: MatchPlan | null | undefined): { plan: MatchPlan; fremd: boolean } {
+  if (!theirs) return { plan: mine, fremd: false }
+  const base = basis ?? { antworten: {}, bretter: theirs.bretter, notiz: '' }
+  let fremd = false
+  const pick = <T>(b: T, m: T, t: T): T => {
+    if (m !== b) return m
+    if (t !== b && t !== m) fremd = true
+    return t
+  }
+  const antworten: MatchPlan['antworten'] = {}
+  for (const id of new Set([...Object.keys(base.antworten), ...Object.keys(mine.antworten), ...Object.keys(theirs.antworten)])) {
+    const v = pick(base.antworten[id], mine.antworten[id], theirs.antworten[id])
+    if (v) antworten[id] = v
+  }
+  return { plan: { antworten, bretter: pick(base.bretter, mine.bretter, theirs.bretter), notiz: pick(base.notiz, mine.notiz, theirs.notiz) }, fremd }
+}
 
 export interface Candidate {
   member: Member

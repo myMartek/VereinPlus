@@ -1,0 +1,252 @@
+import SwiftUI
+
+/// FIDE-Partien: Spieler der Vereine in den eigenen Ligen mit ihren Partien. Die Daten kommen vom Partiendienst des
+/// Sync-Servers und liegen auf dem Gerät, die Seite geht also auch ohne Netz.
+struct GamesPlayersPage: View {
+    @Environment(AppModel.self) private var model
+    @State private var liga = ""
+    @State private var verein = ""
+    @State private var mannschaft = ""
+    @State private var query = ""
+    @State private var updating = false
+    @State private var checking = false
+    @State private var width: CGFloat = 0
+
+    private struct Args: Encodable, Hashable {
+        var liga: String
+        var verein: String
+        var mannschaft: String
+        var name: String
+        /// Nur damit nach einem neuen Stand neu gerechnet wird; die Engine ignoriert es
+        var stand: String
+        var partien: Int
+    }
+
+    private var cache: GamesCacheInfo? { model.state?.gamesCache }
+    private var busy: Bool { updating || cache?.laedt == true }
+
+    var body: some View {
+        Group {
+            if model.state?.sync == nil {
+                ContentUnavailableView {
+                    Label("Nur mit Synchronisierung", systemImage: "arrow.triangle.2.circlepath")
+                } description: {
+                    Text("FIDE-Partien gibt es nur mit Synchronisierung: Der Sync-Server des Vereins sucht die Partien der Spieler aus euren Ligen heraus.")
+                } actions: {
+                    Button("Zu den Einstellungen") { model.page = .einstellungen }
+                        .buttonStyle(.borderedProminent)
+                }
+            } else {
+                EngineView("games.players", args: Args(liga: liga, verein: verein, mannschaft: mannschaft, name: query,
+                                                       stand: cache?.stand ?? "", partien: cache?.partien ?? 0)) {
+                    (data: GamesPlayersData) in
+                    content(data)
+                }
+                .searchable(text: $query, prompt: "Name")
+            }
+        }
+        .navigationTitle("FIDE-Partien")
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .toolbar {
+            if model.state?.sync != nil {
+                ToolbarItem(placement: .primaryAction) {
+                    if busy {
+                        ProgressView()
+                    } else {
+                        Button {
+                            Task { await update() }
+                        } label: {
+                            Label("Aktualisieren", systemImage: "arrow.clockwise")
+                        }
+                        .help("Neuen Stand der Partien vom Sync-Server holen")
+                    }
+                }
+                if model.can("sync.verwalten") {
+                    ToolbarItem(placement: .secondaryAction) {
+                        Button {
+                            check()
+                        } label: {
+                            Label("Partiendienst jetzt prüfen", systemImage: "server.rack")
+                        }
+                        .disabled(checking)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func content(_ data: GamesPlayersData) -> some View {
+        if !data.verfuegbar {
+            ContentUnavailableView("Nur mit Synchronisierung", systemImage: "arrow.triangle.2.circlepath", description: Text(data.hinweis))
+        } else if data.spieler.isEmpty, data.filter.ligen.isEmpty, cache?.hasData != true {
+            // Noch nichts auf dem Gerät
+            if busy {
+                ProgressView("Partien werden geladen …")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ContentUnavailableView {
+                    Label("Noch keine Partien geladen", systemImage: "tray")
+                } description: {
+                    Text([cache?.fehler ?? "", data.fehler].first { !$0.isEmpty }
+                        ?? "Die Partien kommen vom Sync-Server des Vereins und liegen danach auf diesem Gerät.")
+                } actions: {
+                    Button("Aktualisieren") { Task { await update() } }
+                        .buttonStyle(.borderedProminent)
+                }
+            }
+        } else {
+            List {
+                filters(data)
+                if !data.hinweis.isEmpty {
+                    Section {
+                        Label(data.hinweis, systemImage: "info.circle").font(.subheadline)
+                    }
+                }
+                players(data)
+                Section {
+                } footer: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if let cache {
+                            Text(cache.summary)
+                            if !cache.fehler.isEmpty {
+                                Label("Letzte Aktualisierung fehlgeschlagen: \(cache.fehler)", systemImage: "exclamationmark.triangle")
+                                    .foregroundStyle(.orange)
+                            }
+                        }
+                        Text(data.quelle.isEmpty ? gamesCredit : data.quelle)
+                    }
+                }
+            }
+            .refreshable { await update() }
+        }
+    }
+
+    // MARK: Filter
+
+    private func filters(_ data: GamesPlayersData) -> some View {
+        Section {
+            Picker("Liga", selection: Binding(get: { liga }, set: { value in
+                liga = value
+                mannschaft = ""
+            })) {
+                Text("Alle Ligen").tag("")
+                ForEach(data.filter.ligen, id: \.self) { Text($0).tag($0) }
+            }
+            Picker("Verein", selection: $verein) {
+                Text("Alle Vereine").tag("")
+                ForEach(data.filter.vereine, id: \.zps) { Text($0.name).tag($0.zps) }
+            }
+            Picker("Mannschaft", selection: $mannschaft) {
+                Text("Alle Mannschaften").tag("")
+                ForEach(data.filter.mannschaften, id: \.self) { Text($0).tag($0) }
+            }
+        }
+        .pickerStyle(.menu)
+    }
+
+    // MARK: Spieler
+
+    private func players(_ data: GamesPlayersData) -> some View {
+        Section {
+            if data.spieler.isEmpty {
+                Text(query.isEmpty ? "Keine Spieler für diese Auswahl." : "Niemand mit „\(query)“.")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(data.spieler) { player in
+                if player.fideId.isEmpty {
+                    GamesPlayerRow(player: player, wide: width >= 700)
+                } else {
+                    NavigationLink {
+                        GamesProfilePage(fideId: player.fideId, name: player.name)
+                    } label: {
+                        GamesPlayerRow(player: player, wide: width >= 700)
+                    }
+                }
+            }
+        } header: {
+            if width >= 700 {
+                HStack {
+                    Text("Spieler · \(data.anzahl)")
+                    Spacer()
+                    Text("DWZ").frame(width: 56, alignment: .trailing)
+                    Text("Elo").frame(width: 56, alignment: .trailing)
+                    Text("Partien").frame(width: 64, alignment: .trailing)
+                }
+            } else {
+                Text(data.anzahl > data.spieler.count ? "Spieler · \(data.spieler.count) von \(data.anzahl)" : "Spieler · \(data.anzahl)")
+            }
+        } footer: {
+            if data.anzahl > data.spieler.count {
+                Text("Es erscheinen die ersten \(data.spieler.count). Filter oder Name grenzen die Liste ein.")
+            }
+        }
+    }
+
+    // MARK: Abruf
+
+    private func update() async {
+        guard !updating else { return }
+        updating = true
+        defer { updating = false }
+        await gamesUpdate(model)
+    }
+
+    /// Nur Admins: der Sync-Server sieht sofort nach einer neuen Partiendatei und liest neu ein
+    private func check() {
+        checking = true
+        Task {
+            defer { checking = false }
+            do {
+                let result: GamesStatus = try await model.call("gamesRefresh")
+                if result.laeuft == true {
+                    model.showToast("Der Partiendienst liest gerade neu ein. Danach bringt „Aktualisieren“ den neuen Stand.")
+                } else if let f = result.fehler, !f.isEmpty {
+                    model.alert = "Der Partiendienst meldet: \(f)"
+                } else {
+                    await gamesUpdate(model, quiet: true)
+                    model.showToast("Partiendienst geprüft.")
+                }
+            } catch {
+                model.alert = error.localizedDescription
+            }
+        }
+    }
+}
+
+/// Spieler mit Verein, DWZ, Elo und Zahl der Partien
+private struct GamesPlayerRow: View {
+    let player: GamesPlayer
+    let wide: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    if !player.titel.isEmpty { Badge(text: player.titel, color: .orange) }
+                    Text(player.name).fontWeight(.medium).lineLimit(1)
+                }
+                if wide {
+                    Text(player.verein).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                } else {
+                    let detail = [player.verein, player.dwz.map { "DWZ \($0)" }, player.elo.map { "Elo \($0)" }].compactMap { $0 }.filter { !$0.isEmpty }
+                    Text(detail.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary).monospacedDigit().lineLimit(2)
+                }
+            }
+            Spacer(minLength: 4)
+            if wide {
+                Text(player.dwz.map(String.init) ?? "–").frame(width: 56, alignment: .trailing)
+                Text(player.elo.map(String.init) ?? "–").frame(width: 56, alignment: .trailing)
+                Text(player.fideId.isEmpty ? "–" : "\(player.partien)").frame(width: 64, alignment: .trailing)
+            } else if player.fideId.isEmpty {
+                Text("ohne FIDE-ID").font(.footnote).foregroundStyle(.tertiary)
+            } else {
+                Text(player.partien == 1 ? "1 Partie" : "\(player.partien) Partien")
+                    .font(.subheadline)
+                    .foregroundStyle(player.partien > 0 ? .primary : .secondary)
+            }
+        }
+        .monospacedDigit()
+        .accessibilityElement(children: .combine)
+    }
+}

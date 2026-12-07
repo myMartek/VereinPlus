@@ -4,13 +4,14 @@ import SwiftUI
 
 /// Seiten der App, wie in der Seitenleiste der Desktop-App
 enum Page: String, CaseIterable, Identifiable, Hashable, Sendable {
-    case uebersicht, mitglieder, mannschaft, spielplan, dwz, statistik, kalender, ehrungen, listen, `import`, einstellungen
+    case uebersicht, naechstes, mitglieder, mannschaft, spielplan, dwz, statistik, kalender, ehrungen, listen, `import`, partien, einstellungen
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .uebersicht: "Übersicht"
+        case .naechstes: "Nächstes Spiel"
         case .mitglieder: "Mitglieder"
         case .dwz: "DWZ"
         case .mannschaft: "Mannschaftskämpfe"
@@ -20,6 +21,7 @@ enum Page: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .ehrungen: "Ehrungen"
         case .listen: "Listen & Druck"
         case .import: "Import"
+        case .partien: "FIDE-Partien"
         case .einstellungen: "Einstellungen"
         }
     }
@@ -35,6 +37,7 @@ enum Page: String, CaseIterable, Identifiable, Hashable, Sendable {
     var systemImage: String {
         switch self {
         case .uebersicht: "house"
+        case .naechstes: "checkerboard.rectangle"
         case .mitglieder: "person.2"
         case .dwz: "chart.bar"
         case .mannschaft: "trophy"
@@ -44,17 +47,21 @@ enum Page: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .ehrungen: "rosette"
         case .listen: "printer"
         case .import: "square.and.arrow.down"
+        case .partien: "person.text.rectangle"
         case .einstellungen: "gear"
         }
     }
 
-    /// Recht, das die Seite sichtbar macht (TAB_RIGHTS); die Einstellungen sind immer erreichbar
+    /// Recht, das die Seite sichtbar macht (TAB_RIGHTS); Einstellungen, Nächstes Spiel und FIDE-Partien sind immer erreichbar
     var right: String? {
-        self == .einstellungen ? nil : "tab.\(rawValue)"
+        switch self {
+        case .einstellungen, .naechstes, .partien: nil
+        default: "tab.\(rawValue)"
+        }
     }
 
     /// Diese Seiten stehen auf dem iPhone direkt in der Tab-Leiste, der Rest unter „Mehr“
-    static let tabs: [Page] = [.uebersicht, .mitglieder, .mannschaft, .spielplan]
+    static let tabs: [Page] = [.uebersicht, .naechstes, .mitglieder, .spielplan]
 }
 
 /// Anfrage der Engine, die die Oberfläche erledigt (Datei wählen, Teilen, Mail, Link)

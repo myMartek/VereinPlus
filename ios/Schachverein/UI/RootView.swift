@@ -17,7 +17,7 @@ struct SchachvereinApp: App {
     }
 }
 
-/// iPhone und zugeklapptes iPhone Duo: Tab-Leiste. iPad und aufgeklapptes iPhone Duo: Seitenleiste.
+/// iPhone und zugeklapptes iPhone Duo: Tab-Leiste (Übersicht, Nächstes Spiel, Mitglieder, Spielpläne, Mehr). iPad und aufgeklapptes iPhone Duo: Seitenleiste.
 /// Entscheidend ist allein die Breite des Fensters (Größenklasse), nicht das Gerät.
 struct RootView: View {
     @Environment(AppModel.self) private var model
@@ -241,6 +241,7 @@ struct PageView: View {
     var body: some View {
         switch page {
         case .uebersicht: DashboardPage()
+        case .naechstes: NextGamePage()
         case .mitglieder: MembersPage()
         case .dwz: DwzPage()
         case .mannschaft: TeamsPage()
@@ -250,6 +251,7 @@ struct PageView: View {
         case .ehrungen: HonorsPage()
         case .listen: ListsPage()
         case .import: ImportPage()
+        case .partien: GamesPlayersPage()
         case .einstellungen: SettingsPage()
         }
     }

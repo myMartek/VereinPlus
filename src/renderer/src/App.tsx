@@ -9,10 +9,12 @@ import { SearchPalette } from './Search'
 import { Dashboard } from './pages/Dashboard'
 import { CalendarPage } from './pages/Calendar'
 import { DwzPage } from './pages/Dwz'
+import { GamesPage } from './pages/Games'
 import { Honors } from './pages/Honors'
 import { ImportPage } from './pages/Import'
 import { Lists } from './pages/Lists'
 import { Members } from './pages/Members'
+import { NextGamePage } from './pages/NextGame'
 import { SchedulePage } from './pages/Schedule'
 import { SettingsPage } from './pages/SettingsPage'
 import { Statistics } from './pages/Statistics'
@@ -28,11 +30,13 @@ interface Toast {
 
 const NAV: { page: Page; label: string; icon: Parameters<typeof Icon>[0]['name'] }[] = [
   { page: 'uebersicht', label: 'Übersicht', icon: 'home' },
+  { page: 'naechstes', label: 'Nächstes Spiel', icon: 'board' },
   { page: 'mitglieder', label: 'Mitglieder', icon: 'users' },
   { page: 'dwz', label: 'DWZ', icon: 'chart' },
   { page: 'mannschaft', label: 'Mannschaftskämpfe', icon: 'trophy' },
   { page: 'statistik', label: 'Statistiken', icon: 'trend' },
   { page: 'spielplan', label: 'Spielpläne', icon: 'calendar' },
+  { page: 'partien', label: 'FIDE-Partien', icon: 'pawn' },
   { page: 'kalender', label: 'Kalender', icon: 'days' },
   { page: 'ehrungen', label: 'Ehrungen', icon: 'award' },
   { page: 'listen', label: 'Listen & Druck', icon: 'list' },
@@ -220,11 +224,13 @@ export function App() {
         <main className="main">
           <PageBoundary key={page} onHome={() => setPage(nav[0]?.page ?? 'einstellungen')}>
           {page === 'uebersicht' && <Dashboard />}
+          {page === 'naechstes' && <NextGamePage />}
           {page === 'mitglieder' && <Members />}
           {page === 'dwz' && <DwzPage />}
           {page === 'mannschaft' && <Teams />}
           {page === 'statistik' && <Statistics />}
           {page === 'spielplan' && <SchedulePage />}
+          {page === 'partien' && <GamesPage />}
           {page === 'kalender' && <CalendarPage />}
           {page === 'ehrungen' && <Honors />}
           {page === 'listen' && <Lists />}

@@ -5,8 +5,10 @@ import path from 'node:path'
 import { normalizeTeam } from '../shared/teamstats'
 import { writeFileSafe } from './safeWrite'
 import {
+  DEFAULT_DEVICE,
   DEFAULT_SETTINGS,
   emptyMember,
+  type DeviceSettings,
   type DwzData,
   type ClubEvent,
   type LeagueGames,
@@ -36,6 +38,13 @@ interface Config {
   dataDir: string
   /** Einstellungen des automatischen Backups (src/main/backup.ts) */
   backup?: unknown
+  /** Einstellungen dieses Geräts, etwa „Ich bin“ */
+  geraet?: Partial<DeviceSettings>
+}
+
+/** Private Angaben des Nutzers; liegen nur auf dem Gerät (userData), nie im Datenordner */
+function privatPath(): string {
+  return path.join(app.getPath('userData'), 'privat.json')
 }
 
 function configPath(): string {
@@ -69,11 +78,39 @@ export class Store {
   leagueGames: LeagueGames | null = null
   events: ClubEvent[] = []
   plans: Record<string, MatchPlan> = {}
+  /** Gilt nur auf diesem Gerät */
+  device: DeviceSettings = { ...DEFAULT_DEVICE }
+  /** Private Angaben nach Schlüssel (z. B. "spiel:<planKey>"); mit Synchronisierung nur auf eigenen Geräten */
+  privat: Record<string, unknown> = {}
+  private privatFile = privatPath()
 
   constructor() {
     const config = readJson<Partial<Config>>(configPath(), {})
     this.dataDir = config.dataDir && fs.existsSync(config.dataDir) ? config.dataDir : defaultDataDir()
+    this.device = { ...DEFAULT_DEVICE, ...(config.geraet ?? {}) }
+    this.privat = readJson<{ privat?: Record<string, unknown> }>(this.privatFile, {}).privat ?? {}
     this.load()
+  }
+
+  saveDevice(patch: Partial<DeviceSettings>): void {
+    const clean: Partial<DeviceSettings> = {}
+    if (patch.ichBin !== undefined) clean.ichBin = String(patch.ichBin ?? '')
+    this.device = { ...this.device, ...clean }
+    // Andere Einträge der Konfiguration (Speicherort, Backup) bleiben stehen
+    writeJson(configPath(), { ...readJson<Partial<Config>>(configPath(), {}), geraet: this.device })
+  }
+
+  /** Setzt eine private Angabe; null oder undefined löscht sie */
+  savePrivate(key: string, data: unknown): void {
+    const next = { ...this.privat }
+    if (data === null || data === undefined) delete next[key]
+    else next[key] = data
+    this.privat = next
+    this.persistPrivate()
+  }
+
+  persistPrivate(): void {
+    writeFileSafe(this.privatFile, JSON.stringify({ version: 1, privat: this.privat }), 0o600)
   }
 
   private file(name: keyof typeof FILES): string {

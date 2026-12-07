@@ -120,6 +120,16 @@ struct SettingsPage: View {
                 }
             }
 
+            Section {
+                MeSettingRow()
+            } header: {
+                Text("Dieses Gerät")
+            } footer: {
+                Text(MeInfo.current(state).fromSync
+                    ? "Kommt aus der Synchronisierung: das Mitglied, mit dem dein Zugang verknüpft ist."
+                    : "Für „Nächstes Spiel“: deine Spiele, dein Brett und deine Farbe. Gilt nur für dieses Gerät.")
+            }
+
             SettingsBackupSection()
 
             Section {

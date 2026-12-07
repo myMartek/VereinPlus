@@ -9,6 +9,12 @@ struct SchedulePlannerSheet: View {
 
     /// Das Blatt führt die Planung selbst und speichert jede Änderung; so gehen schnelle Antworten nicht verloren
     @State private var plan: MatchPlan?
+    /// Gespeicherter Stand, auf dem `plan` aufbaut; neue Stände aus dem Abgleich werden damit zusammengeführt
+    @State private var basis: MatchPlan?
+    @State private var data: SchedulePlannerData?
+    @State private var loadError: String?
+    /// Kurzer Hinweis, dass eine Änderung von anderer Seite übernommen wurde
+    @State private var updated = false
     @State private var tab = Tab.aufstellung
     @State private var showMore: Bool?
     @State private var note = ""
@@ -19,51 +25,90 @@ struct SchedulePlannerSheet: View {
         case aufstellung, gegner
     }
 
+    private struct LoadKey: Hashable {
+        let revision: Int
+        let plan: MatchPlan?
+    }
+
     var body: some View {
-        EngineView("schedule.planner", args: SchedulePlannerArgs(mannschaft: target.mannschaft, fixture: target.fixture, plan: plan)) {
-            (data: SchedulePlannerData) in
-            content(data)
-                .onAppear {
-                    if plan == nil {
-                        plan = data.plan
-                        note = data.plan.notiz
+        Group {
+            if let data {
+                content(data)
+                    .onChange(of: noteFocused) { _, focused in
+                        if !focused { saveNote(data) }
                     }
-                }
-                .onChange(of: noteFocused) { _, focused in
-                    if !focused { saveNote(data) }
-                }
-                .navigationTitle(data.titel)
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Menu {
-                            Button {
-                                UIPasteboard.general.string = data.text
-                                model.showToast("Aufstellung kopiert.")
+                    .navigationTitle(data.titel)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Menu {
+                                Button {
+                                    UIPasteboard.general.string = data.text
+                                    model.showToast("Aufstellung kopiert.")
+                                } label: {
+                                    Label("Aufstellung kopieren", systemImage: "doc.on.doc")
+                                }
+                                ShareLink(item: data.text) {
+                                    Label("Aufstellung teilen …", systemImage: "square.and.arrow.up")
+                                }
                             } label: {
-                                Label("Aufstellung kopieren", systemImage: "doc.on.doc")
+                                Label("Aufstellung", systemImage: "doc.on.doc")
                             }
-                            ShareLink(item: data.text) {
-                                Label("Aufstellung teilen …", systemImage: "square.and.arrow.up")
+                        }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Fertig") {
+                                saveNote(data)
+                                dismiss()
                             }
-                        } label: {
-                            Label("Aufstellung", systemImage: "doc.on.doc")
                         }
                     }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Fertig") {
-                            saveNote(data)
-                            dismiss()
-                        }
-                    }
-                }
+            } else if let loadError {
+                ContentUnavailableView("Fehler", systemImage: "exclamationmark.triangle", description: Text(loadError))
+            } else {
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if plan == nil {
+            if data == nil {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Schließen") { dismiss() }
                 }
             }
+        }
+        // Bei jedem neuen Stand (auch aus dem Abgleich) und jeder eigenen Eingabe neu rechnen
+        .task(id: LoadKey(revision: model.revision, plan: plan)) { await load() }
+    }
+
+    /// Holt den Planer; ab dem zweiten Laden mit eigenem Stand und Basis, damit Änderungen anderer live ankommen,
+    /// ohne eigene, noch nicht gespeicherte Eingaben zu überschreiben
+    private func load() async {
+        let args = SchedulePlannerArgs(mannschaft: target.mannschaft, fixture: target.fixture, plan: plan, basis: basis)
+        do {
+            let result: SchedulePlannerData = try await model.view("schedule.planner", args)
+            guard !Task.isCancelled else { return }
+            let first = plan == nil
+            data = result
+            loadError = nil
+            basis = result.gespeichert
+            if first {
+                note = result.plan.notiz
+            } else if result.aktualisiert == true {
+                showUpdated()
+            }
+            // Notiz im Fokus bleibt, wie sie ist; sonst gilt der zusammengeführte Stand
+            if !noteFocused, result.plan.notiz != plan?.notiz { note = result.plan.notiz }
+            if plan != result.plan { plan = result.plan }
+        } catch {
+            if data == nil { loadError = error.localizedDescription }
+        }
+    }
+
+    private func showUpdated() {
+        withAnimation(.easeInOut(duration: 0.25)) { updated = true }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2.5))
+            withAnimation(.easeInOut(duration: 0.4)) { updated = false }
         }
     }
 
@@ -83,7 +128,21 @@ struct SchedulePlannerSheet: View {
             .pickerStyle(.segmented)
             .padding(.horizontal)
             .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
             .background(.bar)
+            .overlay(alignment: .bottom) {
+                if updated {
+                    Label("Aktualisiert", systemImage: "arrow.triangle.2.circlepath")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(.regularMaterial, in: Capsule())
+                        .offset(y: 30)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                        .accessibilityLabel("Aktualisiert: Änderungen von anderer Seite übernommen")
+                }
+            }
         }
     }
 
@@ -93,6 +152,9 @@ struct SchedulePlannerSheet: View {
         List {
             Section {
                 Text(data.wann).font(.subheadline)
+                if let venue = data.spielstaette {
+                    VenueRow(venue: venue)
+                }
                 Text(data.stand).font(.subheadline).foregroundStyle(.secondary)
                 if !data.hinweisKader.isEmpty {
                     Label(data.hinweisKader, systemImage: "exclamationmark.triangle")
@@ -308,6 +370,14 @@ private struct SchedulePlannerBoardRow: View {
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
                 .frame(width: 22, alignment: .trailing)
+            // Feste Breite, damit die Namen untereinander bündig stehen
+            Text(board.name.isEmpty ? "" : (board.pass ?? ""))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+                .frame(width: 34, alignment: .leading)
+                .accessibilityLabel((board.pass ?? "").isEmpty ? "" : "Passnummer \(board.pass ?? "")")
+                .accessibilityHidden((board.pass ?? "").isEmpty || board.name.isEmpty)
             if board.name.isEmpty {
                 Text("offen").foregroundStyle(.tertiary)
             } else {

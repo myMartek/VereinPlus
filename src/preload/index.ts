@@ -64,7 +64,15 @@ const channels = [
   'previewBackup',
   'restoreBackup',
   'openMail',
-  'openExternal'
+  'openExternal',
+  'saveDevice',
+  'savePrivate',
+  'geocode',
+  'gamesStatus',
+  'gamesPlayers',
+  'gamesPlayer',
+  'gamesRefresh',
+  'gamesUpdate'
 ] as const
 
 const api = Object.fromEntries(channels.map((c) => [c, call(c)])) as unknown as Api

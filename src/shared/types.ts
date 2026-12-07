@@ -1,5 +1,6 @@
 import type { PairApproveResult, PairPending, PairTarget, Profile, SyncAdmin, SyncFunctionsPatch, SyncInfo, SyncUserPatch } from './sync'
 import type { BackupPreview, BackupSettings, BackupStatus } from './backup'
+import type { GamesCacheInfo, GamesPlayerData, GamesPlayers, GamesStatus } from './games'
 export const STATUS = ['aktiv', 'passiv', 'anmelden', 'abmelden', 'abgemeldet'] as const
 export type Status = (typeof STATUS)[number]
 
@@ -267,6 +268,12 @@ export interface AppState {
   syncPair: PairPending | null
   /** Hinweis zum Abgleich, etwa nach dem Entfernen durch einen Admin */
   syncNotice: string
+  /** Einstellungen dieses Geräts („Ich bin“) */
+  device: DeviceSettings
+  /** Private Angaben des Nutzers nach Schlüssel (z. B. "spiel:<planKey>"); mit Synchronisierung nur auf eigenen Geräten */
+  privat: Record<string, unknown>
+  /** Partien des Partiendienstes auf diesem Gerät (offline); null ohne Synchronisierung */
+  gamesCache: GamesCacheInfo | null
 }
 
 export interface ImportSheetInfo {
@@ -390,6 +397,26 @@ export interface Fixture {
   bericht: string
   /** Eine Mannschaft des eigenen Vereins spielt mit */
   eigen: boolean
+  /** Spielstätte laut Spielplan: nuLiga-Vereins-id des Heimvereins und Nummer seiner Sportstätte */
+  ort?: { club: string; nr: number }
+}
+
+/** Sportstätte eines Vereins laut seiner Vereinsseite beim Verband */
+export interface Venue {
+  nr: number
+  name: string
+  /** "Straße Nr, PLZ Ort" */
+  adresse: string
+}
+
+/** Verein aus den eigenen Ligen mit seinen Spielstätten */
+export interface ScheduleClub {
+  /** nuLiga-Vereins-id */
+  id: string
+  name: string
+  /** Vereinsnummer (VNr.), entspricht der ZPS */
+  zps: string
+  spielstaetten: Venue[]
 }
 
 /** Ein Spieler der Mannschaftsmeldung beim Verband, in gemeldeter Rangfolge */
@@ -423,6 +450,8 @@ export interface Schedule {
   verein: string
   abgerufen: string
   ligen: League[]
+  /** Vereine der eigenen Ligen (Heimvereine und der eigene) nach nuLiga-Vereins-id; fehlt bei älteren Abrufen */
+  vereine?: Record<string, ScheduleClub>
 }
 
 /** Eine Partie aus einem Spielbericht der Liga, aus Sicht eines der beiden Spieler */
@@ -463,6 +492,22 @@ export interface ClubEvent {
   wiederholung: 'keine' | 'woechentlich'
   /** Letzter Tag einer Wiederholung, leer für ein Jahr ab dem ersten Termin */
   bis: string
+}
+
+/** Einstellungen, die nur auf diesem Gerät gelten und nie abgeglichen werden */
+export interface DeviceSettings {
+  /** Mitglieds-id „Ich bin“; gilt nur ohne verknüpftes Mitglied der Synchronisierung */
+  ichBin: string
+}
+
+export const DEFAULT_DEVICE: DeviceSettings = { ichBin: '' }
+
+/** Private Angaben zu einem Spieltag (Schlüssel "spiel:<planKey>"); sieht nur der Nutzer selbst */
+export interface PrivateGame {
+  /** „Ich spiele an Brett …“ */
+  brett?: number
+  /** Selbst gewählter Gegner */
+  gegner?: { name: string; fideId?: string; zps?: string }
 }
 
 /** Planung eines Spieltags: wer zugesagt oder abgesagt hat */
@@ -571,5 +616,20 @@ export interface Api {
   /** Öffnet das Mail-Programm mit den Adressen als Blindkopie; false, wenn es zu viele sind */
   openMail(addresses: string[]): Promise<boolean>
   openExternal(url: string): Promise<void>
+  /** Einstellungen dieses Geräts, etwa „Ich bin“ */
+  saveDevice(patch: Partial<DeviceSettings>): Promise<AppState>
+  /** Private Angabe setzen; null löscht sie */
+  savePrivate(key: string, data: unknown): Promise<AppState>
+  /** Koordinaten einer Adresse (OpenStreetMap Nominatim, lokal gespeichert); null, wenn unbekannt */
+  geocode(adresse: string): Promise<{ lat: number; lon: number } | null>
+  /** Partiendienst, nur mit Synchronisierung */
+  gamesStatus(): Promise<GamesStatus>
+  /** Aus dem Stand auf dem Gerät; nur ohne ihn übers Netz */
+  gamesPlayers(): Promise<GamesPlayers>
+  gamesPlayer(fideId: string): Promise<GamesPlayerData>
+  /** Partien auf dem Gerät jetzt aktualisieren (nur geänderter Stand wird geladen) */
+  gamesUpdate(): Promise<GamesCacheInfo>
+  /** Sofort prüfen und neu einlesen; nur mit sync.verwalten */
+  gamesRefresh(): Promise<GamesStatus>
   onStateChanged(cb: (s: AppState) => void): () => void
 }

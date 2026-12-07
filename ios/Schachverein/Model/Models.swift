@@ -239,6 +239,62 @@ struct MatchPlan: Codable, Hashable, Sendable {
     var notiz = ""
 }
 
+/// Einstellungen nur dieses Geräts (nicht synchronisiert)
+struct DeviceSettings: Codable, Hashable, Sendable {
+    /// „Ich bin“: Mitglieds-id, leer wenn nicht gewählt
+    var ichBin = ""
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        ichBin = c.value(.ichBin, "")
+    }
+}
+
+/// Private Angaben zu einem Spieltag (nur eigene Geräte): selbst gewähltes Brett und Gegner
+struct PrivateGame: Codable, Hashable, Sendable {
+    struct Gegner: Codable, Hashable, Sendable {
+        var name: String
+        var fideId: String?
+        var zps: String?
+    }
+
+    var brett: Int?
+    var gegner: Gegner?
+
+    var isEmpty: Bool { brett == nil && gegner == nil }
+}
+
+/// Partien des Partiendienstes auf diesem Gerät (gamesCache); nil ohne Synchronisierung
+struct GamesCacheInfo: Codable, Hashable, Sendable {
+    /// Stand der Partiendatei beim Dienst (ISO), leer solange nichts geholt ist
+    var stand = ""
+    /// Letzter erfolgreicher Abruf (ISO)
+    var abgerufen = ""
+    var partien = 0
+    var spieler = 0
+    /// Abruf läuft
+    var laedt = false
+    /// Fehler des letzten Abrufs, sonst leer
+    var fehler = ""
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        stand = c.value(.stand, "")
+        abgerufen = c.value(.abgerufen, "")
+        partien = c.value(.partien, 0)
+        spieler = c.value(.spieler, 0)
+        laedt = c.value(.laedt, false)
+        fehler = c.value(.fehler, "")
+    }
+
+    /// Es liegt schon ein Stand auf dem Gerät
+    var hasData: Bool { !stand.isEmpty || !abgerufen.isEmpty || partien > 0 }
+}
+
 /// Der Stand, den die Engine bei jeder Änderung schickt (ohne die großen Datenmengen)
 struct AppState: Decodable, Sendable {
     var revision = 0
@@ -257,12 +313,18 @@ struct AppState: Decodable, Sendable {
     var dwzAbgerufen = ""
     var scheduleAbgerufen = ""
     var hasLeagueGames = false
+    /// „Ich bin“ dieses Geräts
+    var device = DeviceSettings()
+    /// Private Angaben nach Schlüssel, etwa "spiel:<planKey>"
+    var privat: [String: PrivateGame] = [:]
+    /// Partien auf dem Gerät; nil ohne Synchronisierung
+    var gamesCache: GamesCacheInfo?
 
     init() {}
 
     enum CodingKeys: String, CodingKey {
         case revision, members, settings, events, plans, logo, version, sync, syncPair, syncNotice
-        case teamResultCount, dwzStand, dwzAbgerufen, scheduleAbgerufen, hasLeagueGames
+        case teamResultCount, dwzStand, dwzAbgerufen, scheduleAbgerufen, hasLeagueGames, device, privat, gamesCache
     }
 
     init(from decoder: Decoder) throws {
@@ -282,6 +344,9 @@ struct AppState: Decodable, Sendable {
         dwzAbgerufen = c.value(.dwzAbgerufen, "")
         scheduleAbgerufen = c.value(.scheduleAbgerufen, "")
         hasLeagueGames = c.value(.hasLeagueGames, false)
+        device = c.value(.device, DeviceSettings())
+        privat = c.value(.privat, [:])
+        gamesCache = c.optional(.gamesCache)
     }
 
     /// Darf dieses Gerät das? Ohne Synchronisierung immer (wie can() am Desktop)

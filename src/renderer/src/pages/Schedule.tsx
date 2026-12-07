@@ -13,15 +13,17 @@ function otherSystem(lv: string): string {
 }
 import type { Fixture, League, MatchReport, OnlineResults } from '../../../shared/types'
 import { OnlineResultsDialog, onlineSource, pendingResults } from '../OnlineResults'
-import { PlannerDialog, planKey } from '../Planner'
+import { planKey } from '../../../shared/planner'
+import { PlannerDialog } from '../Planner'
 import { Icon, Modal, Segmented, Toolbar, useApp, useCan } from '../ui'
+import { VenueLine } from '../Venue'
 
-const day = (iso: string) =>
+export const day = (iso: string) =>
   iso
     ? new Date(`${iso}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })
     : 'Termin offen'
 
-const isBye = (f: Fixture) => /spielfrei/i.test(f.heim) || /spielfrei/i.test(f.gast)
+export const isBye = (f: Fixture) => /spielfrei/i.test(f.heim) || /spielfrei/i.test(f.gast)
 
 /** Ausgang aus Sicht der eigenen Mannschaft: 1 Sieg, 0 Unentschieden, -1 Niederlage */
 function outcome(f: Fixture, own: string): number | null {
@@ -103,7 +105,10 @@ function AllTeams({ ligen, today, onPlan }: { ligen: League[]; today: string; on
                 <td>
                   <span className={'badge ' + (heim ? 'green' : 'blue')}>{heim ? 'Heim' : 'Auswärts'}</span>
                 </td>
-                <td>{heim ? f.gast : f.heim}</td>
+                <td>
+                  {heim ? f.gast : f.heim}
+                  <VenueLine fixture={f} />
+                </td>
                 <td className="muted">{l.liga}</td>
                 <td className="nowrap" style={{ textAlign: 'right' }}>
                   {plan && yes > 0 && (
@@ -129,7 +134,7 @@ function AllTeams({ ligen, today, onPlan }: { ligen: League[]; today: string; on
   )
 }
 
-function ReportDialog({ fixture, onClose }: { fixture: Fixture; onClose: () => void }) {
+export function ReportDialog({ fixture, onClose }: { fixture: Fixture; onClose: () => void }) {
   const [report, setReport] = useState<MatchReport | null>(null)
   const [error, setError] = useState('')
 
@@ -219,16 +224,19 @@ function ReportDialog({ fixture, onClose }: { fixture: Fixture; onClose: () => v
   )
 }
 
-function Fixtures({
+/** Spielplan einer Liga nach Runden; `own` nur die eigenen Spiele, `highlight` hebt eine Begegnung hervor */
+export function Fixtures({
   league,
   own,
   onOpen,
-  onPlan
+  onPlan,
+  highlight
 }: {
   league: League
   own: boolean
   onOpen: (f: Fixture) => void
   onPlan: (f: Fixture) => void
+  highlight?: string
 }) {
   const rounds = useMemo(() => {
     const map = new Map<string, Fixture[]>()
@@ -245,7 +253,16 @@ function Fixtures({
     <table className="table compact">
       <tbody>
         {rounds.map(([runde, list]) => (
-          <FixtureRound key={runde} runde={runde} list={list} team={league.mannschaft} onOpen={onOpen} onPlan={onPlan} compact={own} />
+          <FixtureRound
+            key={runde}
+            runde={runde}
+            list={list}
+            team={league.mannschaft}
+            onOpen={onOpen}
+            onPlan={onPlan}
+            compact={own}
+            highlight={highlight}
+          />
         ))}
       </tbody>
     </table>
@@ -258,7 +275,8 @@ function FixtureRound({
   team,
   onOpen,
   onPlan,
-  compact
+  compact,
+  highlight
 }: {
   runde: string
   list: Fixture[]
@@ -266,6 +284,7 @@ function FixtureRound({
   onOpen: (f: Fixture) => void
   onPlan: (f: Fixture) => void
   compact: boolean
+  highlight?: string
 }) {
   return (
     <>
@@ -282,13 +301,14 @@ function FixtureRound({
         return (
           <tr
             key={f.id}
-            className={(f.bericht ? 'clickable' : '') + (f.eigen && !compact ? ' own' : '')}
+            className={(f.bericht ? 'clickable' : '') + (f.eigen && !compact ? ' own' : '') + (f.id === highlight ? ' highlight' : '')}
             onClick={() => f.bericht && onOpen(f)}
             title={f.bericht ? 'Spielbericht ansehen' : undefined}
           >
             <td className="muted nowrap">{compact ? `${runde}. ${day(f.datum)}` : f.zeit}</td>
             <td className={bye ? 'faint' : ''} style={{ fontWeight: f.heim === team ? 650 : undefined }}>
               {f.heim}
+              {!bye && <VenueLine fixture={f} />}
             </td>
             <td className={bye ? 'faint' : ''} style={{ fontWeight: f.gast === team ? 650 : undefined }}>
               {f.gast}
@@ -316,6 +336,52 @@ function FixtureRound({
         )
       })}
     </>
+  )
+}
+
+/** Tabelle einer Liga; `highlight` hebt eine Mannschaft hervor (etwa den nächsten Gegner) */
+export function LeagueTable({ league, highlight }: { league: League; highlight?: string }) {
+  return (
+    <div className="card flush">
+      <h2>
+        Tabelle {league.liga} <span className="muted">· {league.saison}</span>
+      </h2>
+      <table className="table compact">
+        <thead>
+          <tr>
+            <th className="num">Rang</th>
+            <th>Mannschaft</th>
+            <th className="num" title="Spiele">
+              Sp
+            </th>
+            <th className="num" title="Mannschaftspunkte">
+              MP
+            </th>
+            <th className="num" title="Brettpunkte">
+              BP
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {league.tabelle.map((t) => (
+            <tr key={t.mannschaft} className={(t.eigen ? 'own' : '') + (t.mannschaft === highlight ? ' highlight' : '')}>
+              <td className="num muted">{t.rang ?? ''}</td>
+              <td style={{ fontWeight: t.eigen ? 650 : undefined }}>{t.mannschaft}</td>
+              <td className="num">{t.spiele ?? ''}</td>
+              <td className="num" style={{ fontWeight: 550 }}>
+                {t.mp}
+              </td>
+              <td className="num">{t.bp}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div style={{ padding: '8px 16px' }}>
+        <button className="link" onClick={() => window.api.openExternal(league.url)}>
+          Liga im Ergebnisdienst öffnen
+        </button>
+      </div>
+    </div>
   )
 }
 
@@ -461,6 +527,7 @@ export function SchedulePage() {
                         <span style={{ fontWeight: f.heim === l.mannschaft ? 650 : undefined }}>{f.heim}</span>
                         <span className="muted"> – </span>
                         <span style={{ fontWeight: f.gast === l.mannschaft ? 650 : undefined }}>{f.gast}</span>
+                        <VenueLine fixture={f} />
                       </span>
                       {(() => {
                         const plan = state.plans[planKey(l, f)]
@@ -483,46 +550,7 @@ export function SchedulePage() {
               </div>
             )}
             <div className="grid league">
-              <div className="card flush">
-                <h2>
-                  Tabelle {league.liga} <span className="muted">· {league.saison}</span>
-                </h2>
-                <table className="table compact">
-                  <thead>
-                    <tr>
-                      <th className="num">Rang</th>
-                      <th>Mannschaft</th>
-                      <th className="num" title="Spiele">
-                        Sp
-                      </th>
-                      <th className="num" title="Mannschaftspunkte">
-                        MP
-                      </th>
-                      <th className="num" title="Brettpunkte">
-                        BP
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {league.tabelle.map((t) => (
-                      <tr key={t.mannschaft} className={t.eigen ? 'own' : ''}>
-                        <td className="num muted">{t.rang ?? ''}</td>
-                        <td style={{ fontWeight: t.eigen ? 650 : undefined }}>{t.mannschaft}</td>
-                        <td className="num">{t.spiele ?? ''}</td>
-                        <td className="num" style={{ fontWeight: 550 }}>
-                          {t.mp}
-                        </td>
-                        <td className="num">{t.bp}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                <div style={{ padding: '8px 16px' }}>
-                  <button className="link" onClick={() => window.api.openExternal(league.url)}>
-                    Liga im Ergebnisdienst öffnen
-                  </button>
-                </div>
-              </div>
+              <LeagueTable league={league} />
               <div className="card flush">
                 <h2 className="inline" style={{ justifyContent: 'space-between' }}>
                   <span>

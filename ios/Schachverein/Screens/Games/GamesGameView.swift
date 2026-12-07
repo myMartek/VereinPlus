@@ -1,0 +1,323 @@
+import SwiftUI
+
+/// Eine Partie zum Durchspielen: Brett, Anfang/Zurück/Vor/Ende, Wischen oder Tippen, antippbare Zugliste, Brett drehen
+struct GamesGameView: View {
+    @Environment(AppModel.self) private var model
+    let fideId: String
+    let gameId: String
+    /// Eigene Farbe gegen ihn, wenn bekannt (dann diese Seite unten)
+    var meineFarbe: String?
+
+    @State private var data: GamesGameData?
+    @State private var loadError: String?
+    /// 0 = Ausgangsstellung, i = nach Halbzug i
+    @State private var index = 0
+    /// Gedreht gegenüber der Standardansicht
+    @State private var turned = false
+    @State private var width: CGFloat = 0
+
+    var body: some View {
+        Group {
+            if let data {
+                content(data)
+            } else if let loadError {
+                ContentUnavailableView("Partie nicht verfügbar", systemImage: "exclamationmark.triangle", description: Text(loadError))
+            } else {
+                ProgressView("Partie wird geladen …")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .navigationTitle("Partie")
+        .navigationBarTitleDisplayMode(.inline)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .task(id: gameId) { await load() }
+    }
+
+    private func load() async {
+        do {
+            let result: GamesGameData = try await model.view("games.game", GamesGameArgs(fideId: fideId, id: gameId, meineFarbe: meineFarbe))
+            data = result
+            loadError = nil
+        } catch {
+            loadError = error.localizedDescription
+        }
+    }
+
+    @ViewBuilder
+    private func content(_ data: GamesGameData) -> some View {
+        if !data.verfuegbar || data.kopf == nil {
+            ContentUnavailableView {
+                Label("Partie nicht verfügbar", systemImage: "checkerboard.rectangle")
+            } description: {
+                Text([data.hinweis, data.fehler].first { !$0.isEmpty } ?? "Diese Partie ist nicht mehr da.")
+            }
+        } else {
+            let plies = data.zuege ?? []
+            let wide = width >= 700
+            if wide {
+                HStack(alignment: .top, spacing: 20) {
+                    VStack(spacing: 12) {
+                        board(data, plies)
+                        controls(plies)
+                    }
+                    .frame(maxWidth: 560)
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 16) {
+                            header(data)
+                            moves(data, plies)
+                            credit
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .padding()
+            } else {
+                VStack(spacing: 10) {
+                    board(data, plies)
+                        .padding(.horizontal, 8)
+                    controls(plies)
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 14) {
+                            header(data)
+                            moves(data, plies)
+                            credit
+                        }
+                        .padding(.horizontal)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .padding(.top, 8)
+            }
+        }
+    }
+
+    // MARK: Brett
+
+    private func flipped(_ data: GamesGameData) -> Bool {
+        let blackBelow = data.ansicht == "schwarz"
+        return turned ? !blackBelow : blackBelow
+    }
+
+    private func board(_ data: GamesGameData, _ plies: [GamesPly]) -> some View {
+        let ply = index > 0 && index <= plies.count ? plies[index - 1] : nil
+        let fen = ply?.fen ?? data.start ?? "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+        return ChessBoardView(fen: fen, flipped: flipped(data), lastMove: ply.map { ($0.von, $0.nach) })
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 24)
+                    .onEnded { value in
+                        guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                        step(value.translation.width < 0 ? 1 : -1, plies)
+                    }
+            )
+            .simultaneousGesture(
+                SpatialTapGesture()
+                    .onEnded { value in
+                        // Rechte Hälfte vor, linke zurück
+                        step(value.location.x >= boardHalf ? 1 : -1, plies)
+                    }
+            )
+            .onGeometryChange(for: CGFloat.self) { $0.size.width / 2 } action: { boardHalf = $0 }
+            .accessibilityElement()
+            .accessibilityLabel(ply.map { "Brett nach \($0.nr). \($0.weiss ? "" : "… ")\($0.zug)" } ?? "Brett in der Ausgangsstellung")
+            .accessibilityHint("Wischen oder rechts tippen für den nächsten Zug, links für den vorigen")
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: step(1, plies)
+                case .decrement: step(-1, plies)
+                @unknown default: break
+                }
+            }
+    }
+
+    @State private var boardHalf: CGFloat = 150
+
+    private func step(_ delta: Int, _ plies: [GamesPly]) {
+        let next = max(0, min(plies.count, index + delta))
+        if next != index { index = next }
+    }
+
+    private func controls(_ plies: [GamesPly]) -> some View {
+        HStack(spacing: 10) {
+            Button {
+                index = 0
+            } label: {
+                Label("Anfang", systemImage: "backward.end.fill")
+            }
+            .disabled(index == 0)
+            Button {
+                step(-1, plies)
+            } label: {
+                Label("Zurück", systemImage: "chevron.backward")
+            }
+            .disabled(index == 0)
+            .keyboardShortcut(.leftArrow, modifiers: [])
+            Button {
+                step(1, plies)
+            } label: {
+                Label("Vor", systemImage: "chevron.forward")
+            }
+            .disabled(index >= plies.count)
+            .keyboardShortcut(.rightArrow, modifiers: [])
+            Button {
+                index = plies.count
+            } label: {
+                Label("Ende", systemImage: "forward.end.fill")
+            }
+            .disabled(index >= plies.count)
+            Button {
+                turned.toggle()
+            } label: {
+                Label("Brett drehen", systemImage: "arrow.up.arrow.down")
+            }
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.bordered)
+        .controlSize(.large)
+    }
+
+    // MARK: Kopf und Züge
+
+    private func header(_ data: GamesGameData) -> some View {
+        let k = data.kopf!
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 4) {
+                    playerLine(piece: "K", name: k.weiss, elo: k.weissElo)
+                    playerLine(piece: "k", name: k.schwarz, elo: k.schwarzElo)
+                }
+                Spacer(minLength: 8)
+                Text(k.ergebnis)
+                    .font(.title3.weight(.semibold))
+                    .monospacedDigit()
+            }
+            let event = [k.turnier, k.runde.isEmpty ? "" : "Runde \(k.runde)", dateText(k.datum)].filter { !$0.isEmpty }
+            if !event.isEmpty {
+                Text(event.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
+            }
+            if !k.eco.isEmpty {
+                Text([k.eco, k.eroeffnung].filter { !$0.isEmpty }.joined(separator: " ")).font(.subheadline).foregroundStyle(.secondary)
+            }
+            if !data.fehler.isEmpty {
+                Label(data.fehler, systemImage: "exclamationmark.triangle")
+                    .font(.footnote)
+                    .foregroundStyle(.orange)
+            }
+        }
+    }
+
+    private func playerLine(piece: Character, name: String, elo: Int?) -> some View {
+        HStack(spacing: 6) {
+            ChessPieceGlyph(piece: piece, size: 18)
+                .frame(width: 20)
+            Text(name).fontWeight(.medium)
+            if let elo {
+                Text(verbatim: String(elo)).foregroundStyle(.secondary).monospacedDigit()
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(piece.isUppercase ? "Weiß" : "Schwarz"): \(name)\(elo.map { ", Elo \($0)" } ?? "")")
+    }
+
+    private func dateText(_ iso: String) -> String {
+        let parts = iso.split(separator: "-")
+        switch parts.count {
+        case 3: return "\(parts[2]).\(parts[1]).\(parts[0])"
+        case 2: return "\(parts[1])/\(parts[0])"
+        default: return iso
+        }
+    }
+
+    private func moves(_ data: GamesGameData, _ plies: [GamesPly]) -> some View {
+        ScrollViewReader { proxy in
+            FlowLayout(spacing: 4, lineSpacing: 6) {
+                ForEach(plies) { ply in
+                    // Zugnummer und Zug bleiben beim Umbruch zusammen
+                    if ply.weiss || ply.ply == 1 {
+                        HStack(spacing: 2) {
+                            Text(verbatim: ply.weiss ? "\(ply.nr)." : "\(ply.nr)…")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                            moveButton(ply)
+                        }
+                    } else {
+                        moveButton(ply)
+                    }
+                }
+                if let k = data.kopf {
+                    Text(k.ergebnis).font(.subheadline.weight(.semibold))
+                }
+            }
+            .onChange(of: index) { _, value in
+                if value > 0 { withAnimation { proxy.scrollTo(value, anchor: .center) } }
+            }
+        }
+    }
+
+    private func moveButton(_ ply: GamesPly) -> some View {
+        Button {
+            index = ply.ply
+        } label: {
+            Text(ply.zug)
+                .font(.subheadline.weight(index == ply.ply ? .semibold : .regular))
+                .padding(.horizontal, 5)
+                .padding(.vertical, 2)
+                .background(index == ply.ply ? Color.accentColor.opacity(0.2) : Color.clear, in: RoundedRectangle(cornerRadius: 5))
+        }
+        .buttonStyle(.plain)
+        .id(ply.ply)
+        .accessibilityLabel("\(ply.nr). \(ply.weiss ? "Weiß" : "Schwarz") \(ply.zug)")
+        .accessibilityAddTraits(index == ply.ply ? .isSelected : [])
+    }
+
+    private var credit: some View {
+        Text(gamesCredit)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .padding(.vertical, 8)
+    }
+}
+
+/// Fließende Anordnung (Züge nebeneinander, umbrechend)
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 4
+    var lineSpacing: CGFloat = 4
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxWidth = proposal.width ?? .infinity
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var lineHeight: CGFloat = 0
+        var widest: CGFloat = 0
+        for view in subviews {
+            let size = view.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > maxWidth {
+                y += lineHeight + lineSpacing
+                x = 0
+                lineHeight = 0
+            }
+            x += size.width + spacing
+            lineHeight = max(lineHeight, size.height)
+            widest = max(widest, x - spacing)
+        }
+        return CGSize(width: proposal.width ?? widest, height: y + lineHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        var y = bounds.minY
+        var lineHeight: CGFloat = 0
+        for view in subviews {
+            let size = view.sizeThatFits(.unspecified)
+            if x > bounds.minX, x + size.width > bounds.maxX {
+                y += lineHeight + lineSpacing
+                x = bounds.minX
+                lineHeight = 0
+            }
+            view.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+            x += size.width + spacing
+            lineHeight = max(lineHeight, size.height)
+        }
+    }
+}

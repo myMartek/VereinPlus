@@ -60,6 +60,25 @@ struct ScheduleFixture: Decodable, Sendable, Hashable, Identifiable {
     let eigen: Bool
     let spielfrei: Bool
     let planbar: Bool
+    /// Spielstätte des Heimvereins; nil ohne Angabe (erst nach einem neuen Abruf der Spielpläne da)
+    let spielstaette: ScheduleVenue?
+    /// Nur in „Nächstes Spiel“: die gezeigte Begegnung
+    let hervorgehoben: Bool?
+}
+
+/// Spielstätte mit Links für Apple Karten und Google Maps
+struct ScheduleVenue: Decodable, Sendable, Hashable {
+    struct Links: Decodable, Sendable, Hashable {
+        let apple: String
+        let google: String
+    }
+
+    let name: String
+    let adresse: String
+    let verein: String
+    /// "Name, Adresse"
+    let text: String
+    let karten: Links
 }
 
 /// Anstehendes Spiel einer eigenen Mannschaft
@@ -191,6 +210,22 @@ struct SchedulePlannerArgs: Encodable, Hashable {
     let fixture: String
     /// Stand im offenen Blatt; nil beim ersten Laden
     let plan: MatchPlan?
+    /// Gespeicherter Stand, auf dem das Blatt aufbaut (nil: es gab noch keinen). Nur mit `plan` geschickt;
+    /// dann führt die Engine einen neuen Stand aus dem Abgleich mit den eigenen Eingaben zusammen.
+    let basis: MatchPlan?
+
+    private enum CodingKeys: String, CodingKey { case mannschaft, fixture, plan, basis }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(mannschaft, forKey: .mannschaft)
+        try c.encode(fixture, forKey: .fixture)
+        if let plan {
+            try c.encode(plan, forKey: .plan)
+            // basis muss auch als null ankommen: „es gab noch keinen gespeicherten Stand“
+            if let basis { try c.encode(basis, forKey: .basis) } else { try c.encodeNil(forKey: .basis) }
+        }
+    }
 }
 
 struct SchedulePlannerData: Decodable, Sendable {
@@ -201,6 +236,11 @@ struct SchedulePlannerData: Decodable, Sendable {
     let gegner: String
     let nummer: String
     let plan: MatchPlan
+    /// Gespeicherter Stand (neue Basis des Blatts), nil solange nichts gespeichert ist
+    let gespeichert: MatchPlan?
+    /// Eine Änderung von anderer Seite kam an
+    let aktualisiert: Bool?
+    let spielstaette: ScheduleVenue?
     let darfPlanen: Bool
     let darfLigadaten: Bool
     let hinweisKader: String
@@ -244,6 +284,8 @@ struct SchedulePlannerPlayer: Decodable, Sendable, Identifiable {
 
 struct SchedulePlannerBoard: Decodable, Sendable, Identifiable {
     let brett: Int
+    /// Passnummer (Meldung, sonst DSB-Mitgliedsnummer), leer wenn unbekannt
+    let pass: String?
     /// Leer, wenn das Brett offen ist
     let name: String
     let dwz: String

@@ -1,11 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { candidates, expectedLineup, lineupText, opponentPreview, squad, suggestLineup, type Candidate } from '../../shared/planner'
+import { venueOf } from '../../shared/nuliga'
+import {
+  candidates,
+  defaultBoards as boardsWithoutPlan,
+  expectedLineup,
+  lineupText,
+  mergePlan,
+  opponentPreview,
+  passNumbers,
+  planKey,
+  squad,
+  suggestLineup,
+  type Candidate
+} from '../../shared/planner'
 import { displayName } from '../../shared/fields'
 import { latestSeason, playerKey, seasonLabel } from '../../shared/teamstats'
 import type { Fixture, League, MatchPlan } from '../../shared/types'
-import { Modal, Segmented, dwzText, fmt, useApp, useCan } from './ui'
+import { Icon, Modal, Segmented, dwzText, fmt, useApp, useCan } from './ui'
+import { MapsButtons } from './Venue'
 
-export const planKey = (league: League, fixture: Fixture) => `${league.mannschaft}|${fixture.id}`
+const samePlan = (a: MatchPlan | null | undefined, b: MatchPlan | null | undefined) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 
 const day = (iso: string) =>
   iso
@@ -34,13 +48,10 @@ export function PlannerDialog({ league, fixture, onClose }: { league: League; fi
   useEffect(() => window.api.onOnlineProgress((done, total) => setLoading((l) => (l ? { done, total } : l))), [])
 
   const leagueGames = state.leagueGames?.spiele ?? []
-  const defaultBoards = useMemo(() => {
-    const fromLeague = leagueGames.filter((g) => g.liga === league.mannschaft).map((g) => g.brett)
-    if (fromLeague.length) return Math.max(...fromLeague)
-    const season = latestSeason(state.teamResults)
-    const own = state.teamResults.filter((r) => r.jahr === season && r.mannschaft === team && r.brett).map((r) => r.brett!)
-    return own.length ? Math.max(...own) : 8
-  }, [leagueGames, state.teamResults, league.mannschaft, team])
+  const defaultBoards = useMemo(
+    () => boardsWithoutPlan({ leagueGames: state.leagueGames, teamResults: state.teamResults }, league),
+    [state.leagueGames, state.teamResults, league]
+  )
 
   // Der Dialog führt die Planung selbst und speichert jede Änderung; so gehen schnelle Klicks nicht verloren
   const [plan, setPlan] = useState<MatchPlan>(() => state.plans[key] ?? { antworten: {}, bretter: defaultBoards, notiz: '' })
@@ -50,6 +61,36 @@ export function PlannerDialog({ league, fixture, onClose }: { league: League; fi
     setPlan(latest.current)
     void window.api.savePlan(key, latest.current).then(setState)
   }
+
+  // Neue Stände aus dem Abgleich laufend übernehmen; eigene, noch nicht angekommene Eingaben gehen vor
+  const basis = useRef<MatchPlan | null>(state.plans[key] ?? null)
+  const stored = state.plans[key]
+  const [updated, setUpdated] = useState(0)
+  useEffect(() => {
+    if (!stored || samePlan(stored, basis.current)) return
+    const { plan: merged, fremd } = mergePlan(basis.current, latest.current, stored)
+    basis.current = stored
+    if (!samePlan(merged, latest.current)) {
+      latest.current = merged
+      setPlan(merged)
+    }
+    if (fremd) setUpdated(Date.now())
+  }, [stored])
+  useEffect(() => {
+    if (!updated) return
+    const timer = setTimeout(() => setUpdated(0), 4000)
+    return () => clearTimeout(timer)
+  }, [updated])
+
+  // Notiz: beim Tippen bleibt der eigene Text stehen, sonst zeigt das Feld den neuesten Stand
+  const [notiz, setNotiz] = useState(plan.notiz)
+  const [notizFocus, setNotizFocus] = useState(false)
+  useEffect(() => {
+    if (!notizFocus) setNotiz(plan.notiz)
+  }, [plan.notiz, notizFocus])
+
+  const pass = useMemo(() => passNumbers(state.schedule?.ligen, state.dwz), [state.schedule, state.dwz])
+  const venue = venueOf(state.schedule, fixture)
 
   // Festgelegte Aufstellung, sonst die aus den Ergebnissen abgeleitete
   const kader = useMemo(
@@ -137,7 +178,14 @@ export function PlannerDialog({ league, fixture, onClose }: { league: League; fi
       }
     >
       <div className="inline" style={{ marginBottom: 12, justifyContent: 'space-between' }}>
-        <span className="muted">{when}</span>
+        <span className="muted">
+          {when}
+          {updated > 0 && (
+            <span className="badge blue plan-updated" title="Jemand anderes hat gerade Antworten oder Bretter geändert">
+              Aktualisiert
+            </span>
+          )}
+        </span>
         <Segmented
           value={tab}
           onChange={setTab}
@@ -147,6 +195,16 @@ export function PlannerDialog({ league, fixture, onClose }: { league: League; fi
           ]}
         />
       </div>
+      {venue && (
+        <div className="planner-venue">
+          <Icon name="pin" size={14} />
+          <span className="grow">
+            <b>{venue.name || venue.verein}</b>
+            {venue.adresse && <span className="muted"> · {venue.adresse}</span>}
+          </span>
+          <MapsButtons adresse={venue.adresse || venue.name} small />
+        </div>
+      )}
 
       {tab === 'aufstellung' ? (
         <div className="planner">
@@ -250,6 +308,9 @@ export function PlannerDialog({ league, fixture, onClose }: { league: League; fi
                       <td className="num muted" style={{ width: 40 }}>
                         {i + 1}
                       </td>
+                      <td className="muted nowrap pass-nr" title="Passnummer (Mitgliedsnummer beim Verband)">
+                        {lineup[i] ? pass(lineup[i].member) : ''}
+                      </td>
                       <td
                         style={{ fontWeight: lineup[i]?.antwort === 'ja' ? 550 : 400 }}
                         className={lineup[i] ? (lineup[i].antwort === 'ja' ? '' : 'muted') : 'faint'}
@@ -286,10 +347,13 @@ export function PlannerDialog({ league, fixture, onClose }: { league: League; fi
                 className="input"
                 rows={3}
                 disabled={!may('planung.bearbeiten')}
-                defaultValue={plan.notiz}
+                value={notiz}
+                onChange={(e) => setNotiz(e.target.value)}
+                onFocus={() => setNotizFocus(true)}
                 onBlur={(e) => {
-                  const notiz = e.target.value
-                  if (notiz !== plan.notiz) change((current) => ({ ...current, notiz }))
+                  setNotizFocus(false)
+                  const text = e.target.value
+                  if (text !== latest.current.notiz) change((current) => ({ ...current, notiz: text }))
                 }}
               />
             </label>
