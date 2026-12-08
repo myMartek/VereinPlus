@@ -812,8 +812,9 @@ export function createSyncServer(options: SyncServerOptions) {
       const owner = calendarOwner(feed[1])
       const text = owner ? calendarFeed(owner.club, owner.user) : null
       if (!text) {
-        // Falsche Schlüssel bremsen, damit niemand Adressen durchprobiert
-        limited(ip, 30)
+        // Falsche Schlüssel bremsen, damit niemand Adressen durchprobiert; eigener Zähler, damit alte, noch abonnierte
+        // Links nicht die Kopplung mit Codes sperren (hinter dem Proxy teilen sich alle dieselbe Adresse)
+        limited(`kalender:${ip}`, 60)
         throw new HttpError(404, 'Diesen Kalender gibt es nicht (mehr).')
       }
       const bytes = Buffer.from(text, 'utf8')
