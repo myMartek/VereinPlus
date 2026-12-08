@@ -11,6 +11,8 @@ import { answer } from '../engine/native'
 import { onChange, preload } from '../engine/shims/fs'
 import { makeContext, PAGES, pageAllowed } from '../engine/views/context'
 import { VIEWS } from '../engine/views'
+import { pdfReader } from '../engine/views/eventimport'
+import { readPdfText } from '../renderer/src/pdf'
 import { todayIso } from '../shared/dates'
 import type { Api, AppState } from '../shared/types'
 
@@ -18,6 +20,8 @@ import type { Api, AppState } from '../shared/types'
 const KEEP = '/userData/'
 
 hooks.fireTimer = fireTimer
+// Terminimport: Die WebView liest die PDF mit pdf.js, wie die Desktop-App (lädt erst beim ersten Import)
+pdfReader.read = readPdfText
 
 preload(Object.entries(storedFiles()).map(([p, b]) => [p, base64ToBytes(b)] as [string, Uint8Array]))
 onChange((file, data) => {

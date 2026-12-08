@@ -108,6 +108,32 @@ describe('Tabelle aus Textstücken', () => {
     expect(itemsToTable(more)[2]).toEqual(['Do, 14.01.2027', 'Offenes Turnier'])
   })
 
+  it('kommt mit Lesern zurecht, die Wörter einzeln, die Schrift zu niedrig und Umlaute zerlegt melden', () => {
+    // So liefert PDFKit unter iOS 17: ein Stück je Wort, Höhe 4 statt 10, „ä“ als „a“ + Punkte
+    const words = (cells: string[], row: number): PdfTextItem[] =>
+      cells.flatMap((cell, c) => {
+        let x = [100, 280, 430][c]
+        return cell.split(' ').filter(Boolean).map((text) => {
+          const item = { text: text.normalize('NFD'), x, y: 500 - row * 13, width: text.length * 5, height: 4, page: 1 }
+          x += text.length * 5 + 3
+          return item
+        })
+      })
+    const rows = itemsToTable([
+      ...words(['SC Musterstadt Termine 1. Halbjahr 2027 für alle Mitglieder', '', ''], 0),
+      ...words(['Datum', 'Ort', 'Veranstaltung'], 1),
+      ...words(['Donnerstag, 14. Januar 2027', 'Vereinsheim', 'Monatsblitz Beginn: 19.00 Uhr'], 2),
+      ...words(['Samstag, 6. März 2027', 'Stadthalle', 'Jugendturnier 10-16 Uhr'], 3),
+      ...words(['Sonntag, 14. März 2027', '1.(A) + 2.(H) Mannschaft', 'Mannschaftskämpfe'], 4)
+    ])
+    expect(rows[1]).toEqual(['Datum', 'Ort', 'Veranstaltung'])
+    expect(parseEvents(analyzeEventTable(rows), TODAY).map((e) => [e.datum, e.zeit, e.titel, e.ort, e.notiz])).toEqual([
+      ['2027-01-14', '19:00', 'Monatsblitz', 'Vereinsheim', ''],
+      ['2027-03-06', '10:00', 'Jugendturnier', 'Stadthalle', 'bis 16:00 Uhr'],
+      ['2027-03-14', '', 'Mannschaftskämpfe', '', '1.(A) + 2.(H) Mannschaft']
+    ])
+  })
+
   it('erkennt die Bedeutung der Spalten aus Überschrift und Inhalt', () => {
     const table = analyzeEventTable(itemsToTable(items(lines)))
     expect(table.headerRow).toBe(1)

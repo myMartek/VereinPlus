@@ -13,6 +13,8 @@ struct CalendarPage: View {
     @State private var deleting: ClubEvent?
     /// Blatt für den Abgleich mit dem Kalender des Geräts
     @State private var syncing = false
+    /// Monatsraster oder Liste der eigenen Termine
+    @State private var mode = CalendarMode.monat
     /// Breite der Seite; großes Raster mit Liste daneben erst ab genug Platz
     @State private var width: CGFloat = 0
 
@@ -26,11 +28,33 @@ struct CalendarPage: View {
         CalendarArgs(year: year, month: month, kinds: CalendarKind.allCases.map(\.rawValue).filter { kinds.contains($0) })
     }
 
-    var body: some View {
-        EngineView("calendar.month", args: args) { (data: CalendarMonthData) in
-            layout(data)
-                .toolbar { toolbar(data) }
+    @ViewBuilder
+    private var content: some View {
+        switch mode {
+        case .monat:
+            EngineView("calendar.month", args: args) { (data: CalendarMonthData) in
+                layout(data)
+                    .toolbar { toolbar(data) }
+            }
+        case .liste:
+            CalendarListView { editing = CalendarEditing(event: $0) }
         }
+    }
+
+    private var modePicker: some View {
+        Picker("Ansicht", selection: $mode) {
+            ForEach(CalendarMode.allCases) { Text($0.label).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+        .background(.bar)
+        .accessibilityIdentifier("calendar.mode")
+    }
+
+    var body: some View {
+        content
+        .safeAreaInset(edge: .top, spacing: 0) { modePicker }
         .navigationTitle("Kalender")
         .sheet(item: $editing) { item in
             NavigationStack { CalendarEventSheet(event: item.event) }

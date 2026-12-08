@@ -1,6 +1,7 @@
 /** Kalender: Monat mit Spielen, Terminen, Geburtstagen und Jubiläen, gerechnet wie auf der Desktop-Seite (pages/Calendar.tsx) */
-import { calendarEntries, entryHours, toIcs, type CalKind } from '../../shared/calendar'
+import { calendarEntries, entryHours, eventLastDay, sortEvents, toIcs, type CalKind } from '../../shared/calendar'
 import { formatDate } from '../../shared/dates'
+import { normalize } from '../../shared/fields'
 import type { View, ViewContext } from './context'
 
 const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember']
@@ -44,7 +45,64 @@ function shiftMonths(iso: string, months: number): string {
   return isoOf(year, month, Math.min(d, new Date(year, month + 1, 0).getDate()))
 }
 
+type ListRange = 'kommend' | 'vergangen' | 'alle'
+
+interface ListArgs {
+  /** Gezeigter Bereich; ohne Angabe die kommenden */
+  bereich?: ListRange
+  suche?: string
+}
+
+const WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa']
+
 export const views: Record<string, View> = {
+  /** Alle eigenen Termine als Liste, wie „Liste“ auf der Desktop-Seite (EventList.tsx) */
+  list: (ctx, args: ListArgs | null) => {
+    const { state, today } = ctx
+    const all = sortEvents(state.events)
+    // Eine wöchentliche Reihe gilt als kommend, solange ihr letzter Tag nicht vorbei ist
+    const upcoming = all.filter((e) => eventLastDay(e) >= today)
+    const past = all.filter((e) => eventLastDay(e) < today)
+    const bereich: ListRange = args?.bereich === 'vergangen' || args?.bereich === 'alle' ? args.bereich : 'kommend'
+    // Vergangenes: das Jüngste zuerst
+    const base = bereich === 'alle' ? all : bereich === 'kommend' ? upcoming : [...past].reverse()
+    const q = normalize(args?.suche ?? '')
+    const visible = q ? base.filter((e) => normalize(`${e.titel} ${e.ort} ${e.notiz} ${formatDate(e.datum)}`).includes(q)) : base
+    return {
+      darfBearbeiten: ctx.can('kalender.bearbeiten'),
+      heute: today,
+      bereich,
+      gesamt: all.length,
+      filter: [
+        { value: 'kommend', label: 'Kommende', count: upcoming.length },
+        { value: 'vergangen', label: 'Vergangene', count: past.length },
+        { value: 'alle', label: 'Alle', count: all.length }
+      ],
+      leer:
+        all.length === 0
+          ? 'Noch keine eigenen Termine. Mit „Termin“ legst du einen an; ein Terminplan als PDF lässt sich unter „Import“ einlesen.'
+          : 'Keine Termine in dieser Ansicht.',
+      termine: visible.map((e) => {
+        const weekly = e.wiederholung === 'woechentlich'
+        return {
+          id: e.id,
+          datum: e.datum,
+          wochentag: WEEKDAYS[new Date(`${e.datum}T12:00:00`).getDay()],
+          datumText: (weekly ? 'ab ' : '') + formatDate(e.datum),
+          zeit: e.zeit,
+          zeitText: e.zeit || 'ganztägig',
+          titel: e.titel,
+          ort: e.ort,
+          notiz: e.notiz,
+          wiederholung: e.wiederholung,
+          bis: e.bis,
+          reihe: weekly ? `jede Woche bis ${formatDate(eventLastDay(e))}` : '',
+          /** Kurze Zeile für die Rückfrage vor dem Löschen */
+          kurz: `${formatDate(e.datum)} ${e.titel}`
+        }
+      })
+    }
+  },
   /** Ein Monat: Raster ab Montag und alle Einträge der gewählten Arten */
   month: (ctx, args: MonthArgs | null) => {
     const { state, today } = ctx

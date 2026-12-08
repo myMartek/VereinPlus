@@ -43,6 +43,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
@@ -68,11 +71,22 @@ import kotlinx.serialization.json.JsonPrimitive
 import java.time.LocalDate
 import kotlin.math.abs
 
-/** Kalender des Vereins: Spieltage aus den Spielplänen, eigene Termine, Geburtstage und Jubiläen */
+/** Ansichten des Kalenders: Monatsraster oder Liste der eigenen Termine */
+private val CALENDAR_VIEWS = listOf("monat" to "Monat", "liste" to "Liste")
+
+/**
+ * Kalender des Vereins: Spieltage aus den Spielplänen, eigene Termine, Geburtstage und Jubiläen.
+ * „Liste“ zeigt alle eigenen Termine zum Suchen, Bearbeiten und Löschen (CalendarList).
+ */
 @Composable
 fun CalendarScreen() {
     val app = LocalApp.current
     val now = remember { LocalDate.now() }
+    /** monat oder liste */
+    var view by rememberSaveable { mutableStateOf("monat") }
+    val list = view == "liste"
+    /** Liste: Auswahl zum Löschen mehrerer Termine */
+    var selecting by rememberSaveable { mutableStateOf(false) }
     var year by rememberSaveable { mutableStateOf(now.year) }
     var month by rememberSaveable { mutableStateOf(now.monthValue - 1) }
     var kindsText by rememberSaveable { mutableStateOf(CalendarKind.keys.joinToString(",")) }
@@ -145,7 +159,8 @@ fun CalendarScreen() {
 
     Column(Modifier.fillMaxSize()) {
         PageBar("Kalender") {
-            Box {
+            // Die Arten gelten für das Monatsraster; die Liste zeigt nur eigene Termine
+            if (!list) Box {
                 IconButton(onClick = { filterMenu = true }) {
                     Icon(
                         Icons.Outlined.FilterList,
@@ -184,22 +199,44 @@ fun CalendarScreen() {
                 }
             }
             if (data?.darfBearbeiten == true) {
-                IconButton(onClick = { edit(CalendarClubEvent(datum = selected ?: data.neu)) }) {
-                    Icon(Icons.Outlined.Add, contentDescription = "Termin")
+                if (!selecting) {
+                    // In der Liste beginnt ein neuer Termin heute, im Monat am gewählten Tag
+                    IconButton(onClick = { edit(CalendarClubEvent(datum = if (list) data.heute else selected ?: data.neu)) }) {
+                        Icon(Icons.Outlined.Add, contentDescription = "Termin")
+                    }
+                }
+                if (list) {
+                    TextButton(onClick = { selecting = !selecting }) { Text(if (selecting) "Fertig" else "Auswählen") }
                 }
             }
         }
-        LoadedContent(state) { shownMonth ->
-            CalendarLayout(
-                data = shownMonth,
-                kinds = kinds,
-                selected = selected,
-                onSelect = { selected = it },
-                step = { step(it) },
-                today = { goToday() },
-                actions = actions,
-                new = if (shownMonth.darfBearbeiten) ({ day -> edit(CalendarClubEvent(datum = day)) }) else null,
-            )
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+            CALENDAR_VIEWS.forEachIndexed { i, (key, label) ->
+                SegmentedButton(
+                    selected = view == key,
+                    onClick = {
+                        view = key
+                        selecting = false
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(i, CALENDAR_VIEWS.size),
+                ) { Text(label) }
+            }
+        }
+        if (list) {
+            CalendarList(selecting = selecting, onSelecting = { selecting = it }, onEdit = { edit(it) })
+        } else {
+            LoadedContent(state) { shownMonth ->
+                CalendarLayout(
+                    data = shownMonth,
+                    kinds = kinds,
+                    selected = selected,
+                    onSelect = { selected = it },
+                    step = { step(it) },
+                    today = { goToday() },
+                    actions = actions,
+                    new = if (shownMonth.darfBearbeiten) ({ day -> edit(CalendarClubEvent(datum = day)) }) else null,
+                )
+            }
         }
     }
 

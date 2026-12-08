@@ -279,8 +279,14 @@ function median(values: number[]): number {
 
 /** Zeilen von oben nach unten; nebeneinander stehende Wörter werden zu einem Stück */
 function toLines(items: PdfTextItem[]): Line[] {
-  const real = items.filter((i) => i.text.trim())
-  const size = median(real.map((i) => i.height).filter((h) => h > 0)) || 10
+  // Umlaute als ein Zeichen: manche Leser liefern „a“ und die Punkte getrennt, dann wäre „März“ kein Monat
+  const real = items.filter((i) => i.text.trim()).map((i) => ({ ...i, text: i.text.normalize('NFC') }))
+  // Schriftgröße als Maß für Wort- und Zeilenabstand. Die gemeldete Höhe allein trägt nicht: manche Leser
+  // (PDFKit unter iOS 17) melden nur die Höhe der Kleinbuchstaben. Ein Zeichen ist im Mittel etwa halb so breit
+  // wie die Schrift hoch, daraus kommt eine zweite Schätzung; es gilt die größere.
+  const byHeight = median(real.map((i) => i.height).filter((h) => h > 0))
+  const byWidth = median(real.filter((i) => i.text.trim().length >= 2 && i.width > 0).map((i) => (2 * i.width) / i.text.length))
+  const size = Math.max(byHeight, byWidth) || 10
   const sorted = [...real].sort((a, b) => a.page - b.page || b.y - a.y || a.x - b.x)
   const lines: { page: number; y: number; items: PdfTextItem[] }[] = []
   for (const item of sorted) {
