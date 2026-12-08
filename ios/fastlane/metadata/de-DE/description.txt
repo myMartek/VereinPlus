@@ -1,0 +1,27 @@
+Verein+ verwaltet die Mitglieder eines Schachvereins und hilft im Mannschaftsspielbetrieb – vom Spielplan bis zur Vorbereitung auf den nächsten Gegner.
+
+MITGLIEDER
+• Mitgliederliste mit Status, Funktionen, Kontakt und Suche
+• Import aus Excel oder CSV, etwa aus der Mitgliederverwaltung des Verbands
+• DWZ-Abgleich mit dem Deutschen Schachbund: neue Zahlen, Anmeldungen und Abmeldungen auf einen Blick
+• Geburtstage, Vereinsjubiläen und Ehrungen mit druckfertigen Urkunden
+• Listen und Auswertungen als PDF
+
+SPIELBETRIEB
+• Spielpläne und Tabellen aller Ligen, in denen der Verein spielt
+• Planer für jeden Spieltag: Zu- und Absagen, Aufstellung und Vorschau gegen den Gegner
+• „Nächstes Spiel“: Datum, Spielstätte, eigenes Brett und Farbe auf einen Blick
+• Ergebnisse der Mannschaftskämpfe, Statistiken, ewige Rangliste und Rekorde
+
+GEGNER VORBEREITEN
+• FIDE-Partien der Gegner mit Eröffnungs-Explorer
+• Partien Zug für Zug durchspielen
+• Stellungen mit der Schach-Engine Stockfish analysieren
+
+GEMEINSAM ARBEITEN
+• Jedes Gerät kann für sich allein arbeiten – ganz ohne Konto
+• Auf Wunsch gleichen mehrere Geräte und Personen eines Vereins ihre Daten über einen eigenen Sync-Dienst ab, mit Rechten je Person
+• Mitteilungen zum Spieltag: wenn alle Ergebnisse da sind und wenn euer Endstand gemeldet ist
+• Abgleich mit dem iPhone-Kalender
+
+Verein+ gibt es auch für Mac, Windows und Android. Der Quellcode ist frei (MIT-Lizenz).

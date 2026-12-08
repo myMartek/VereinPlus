@@ -270,8 +270,8 @@ def ensure_review_detail
   UI.success("App-Review-Informationen aus #{source_name} übernommen")
 end
 
-# Version im App Store anlegen bzw. den Build daran hängen und zur Prüfung einreichen. Texte und Bilder pflegt der
-# Inhaber in App Store Connect; sie bleiben unverändert. Freigegeben wird nach der Prüfung von Hand.
+# Version im App Store anlegen bzw. den Build daran hängen und zur Prüfung einreichen. Texte und Bilder kommen aus
+# fastlane/metadata und fastlane/screenshots. Freigegeben wird nach der Prüfung von Hand.
 def submit_review
   wait_for_processing
   ensure_review_detail
@@ -282,7 +282,10 @@ def submit_review
     app_version: marketing_version,
     build_number: build_number,
     skip_binary_upload: true,
-    skip_metadata: true,
+    # Texte, Kategorien und Links aus fastlane/metadata, Altersfreigabe aus rating_config.json
+    skip_metadata: false,
+    metadata_path: File.expand_path("metadata", __dir__),
+    app_rating_config_path: File.expand_path("rating_config.json", __dir__),
     # Bilder aus fastlane/screenshots/<Sprache> (erfundene Beispieldaten), ersetzen die vorhandenen
     skip_screenshots: !Dir.exist?(SCREENSHOTS_PATH),
     screenshots_path: SCREENSHOTS_PATH,
@@ -292,7 +295,12 @@ def submit_review
     automatic_release: false,
     force: true,
     run_precheck_before_submit: false,
-    submission_information: { add_id_info_uses_idfa: false }
+    # Partien-Datenbank (Lumbras Gigabase, CC BY-NC) und Ligadaten der Verbände: Inhalte Dritter mit Nutzungsrecht
+    submission_information: {
+      add_id_info_uses_idfa: false,
+      content_rights_contains_third_party_content: true,
+      content_rights_has_rights: true
+    }
   )
   UI.success("Version #{marketing_version} (#{build_number}) ist zur Prüfung eingereicht.")
 end
