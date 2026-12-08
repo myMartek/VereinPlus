@@ -122,6 +122,8 @@ struct SchedulePage: View {
                     leagueSections(league)
                 }
             }
+            // Gleicher Listen- und Kopfstil auf iPhone und iPad
+            .listStyle(.insetGrouped)
         }
     }
 
@@ -139,11 +141,11 @@ struct SchedulePage: View {
                     ScheduleNextRow(game: game, showTeam: true) { open(game) }
                 }
             } header: {
-                Text("Nächste Spiele · alle Mannschaften · \(all.spiele.count)")
+                ScheduleSectionHeader(title: "Nächste Spiele", detail: "Alle Mannschaften · \(all.spiele.count) \(all.spiele.count == 1 ? "Spiel" : "Spiele")")
             } footer: {
                 if all.clash {
                     HStack(spacing: 6) {
-                        Circle().fill(.red).frame(width: 8, height: 8)
+                        Circle().fill(.red).frame(width: 8, height: 8).accessibilityHidden(true)
                         Text("Mehrere eigene Mannschaften spielen am selben Tag zu Hause.")
                     }
                 }
@@ -156,10 +158,12 @@ struct SchedulePage: View {
     @ViewBuilder
     private func leagueSections(_ league: ScheduleLeague) -> some View {
         if !league.naechste.isEmpty {
-            Section("Nächste Spiele · \(league.mannschaft)") {
+            Section {
                 ForEach(league.naechste) { game in
                     ScheduleNextRow(game: game, showTeam: false) { open(game) }
                 }
+            } header: {
+                ScheduleSectionHeader(title: "Nächste Spiele")
             }
         }
         Section {
@@ -169,7 +173,7 @@ struct SchedulePage: View {
                     .listRowBackground(row.eigen ? Color.accentColor.opacity(0.12) : nil)
             }
         } header: {
-            Text("Tabelle \(league.liga) · \(league.saison)")
+            ScheduleSectionHeader(title: "Tabelle", detail: [league.liga, league.saison].filter { !$0.isEmpty }.joined(separator: " · "))
         } footer: {
             if let url = URL(string: league.url) {
                 Link("Liga im Ergebnisdienst öffnen", destination: url)
@@ -185,7 +189,7 @@ struct SchedulePage: View {
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets())
         } header: {
-            Text("Spielplan · \(league.mannschaft)")
+            ScheduleSectionHeader(title: "Spielplan")
         }
         if ownOnly {
             Section {
@@ -197,10 +201,12 @@ struct SchedulePage: View {
             }
         } else {
             ForEach(league.runden) { round in
-                Section(round.titel) {
+                Section {
                     ForEach(round.spiele) { fixture in
                         fixtureRow(fixture, label: fixture.zeit, league: league)
                     }
+                } header: {
+                    ScheduleSectionHeader(title: round.titel)
                 }
             }
         }
@@ -318,7 +324,7 @@ private struct ScheduleNextRow: View {
                 }
                 Spacer(minLength: 4)
                 VStack(alignment: .trailing, spacing: 4) {
-                    Badge(text: game.heimspiel ? "Heim" : "Auswärts", color: game.heimspiel ? .green : .blue)
+                    Badge(text: game.heimspiel ? "Heim" : "Auswärts", color: game.heimspiel ? .green : .blue, systemImage: game.heimspiel ? "house.fill" : "car.fill")
                     if let zusage = game.zusage {
                         Badge(text: zusage.text, color: Color(named: zusage.color))
                     }
@@ -334,35 +340,90 @@ private struct ScheduleNextRow: View {
     }
 }
 
-struct ScheduleTableHeader: View {
+/// Einheitlicher Abschnittskopf auf iPhone und iPad: kurzer Titel, Zusatz (Liga, Saison) in einer zweiten Zeile
+struct ScheduleSectionHeader: View {
+    let title: String
+    var detail = ""
+
     var body: some View {
-        HStack(spacing: 8) {
-            Text("Rang").frame(width: 34, alignment: .trailing)
-            Text("Mannschaft")
-            Spacer()
-            Text("Sp").frame(width: 26, alignment: .trailing).accessibilityLabel("Spiele")
-            Text("MP").frame(width: 34, alignment: .trailing).accessibilityLabel("Mannschaftspunkte")
-            Text("BP").frame(width: 42, alignment: .trailing).accessibilityLabel("Brettpunkte")
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+            if !detail.isEmpty {
+                Text(detail).font(.footnote).fontWeight(.regular).lineLimit(2)
+            }
         }
-        .font(.caption.weight(.semibold))
-        .foregroundStyle(.secondary)
+        .textCase(nil)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 }
 
-struct ScheduleTableLine: View {
-    let row: ScheduleTableRow
+/// Spaltenbreiten der Tabelle, wachsen mit der Schriftgröße
+private struct ScheduleTableColumns: DynamicProperty {
+    @ScaledMetric(relativeTo: .subheadline) var rang: CGFloat = 34
+    @ScaledMetric(relativeTo: .subheadline) var spiele: CGFloat = 26
+    @ScaledMetric(relativeTo: .subheadline) var mp: CGFloat = 34
+    @ScaledMetric(relativeTo: .subheadline) var bp: CGFloat = 42
+}
+
+struct ScheduleTableHeader: View {
+    private var w = ScheduleTableColumns()
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(row.rang.map(String.init) ?? "").foregroundStyle(.secondary).frame(width: 34, alignment: .trailing)
-            Text(row.mannschaft).fontWeight(row.eigen ? .semibold : .regular).lineLimit(2)
+            Text("Rang").frame(width: w.rang, alignment: .trailing)
+            Text("Mannschaft")
+            Spacer()
+            Text("Sp").frame(width: w.spiele, alignment: .trailing).accessibilityLabel("Spiele")
+            Text("MP").frame(width: w.mp, alignment: .trailing).accessibilityLabel("Mannschaftspunkte")
+            Text("BP").frame(width: w.bp, alignment: .trailing).accessibilityLabel("Brettpunkte")
+        }
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Tabelle: Rang, Mannschaft, Spiele, Mannschaftspunkte, Brettpunkte")
+    }
+}
+
+/// Tabellenzeile; die eigene Mannschaft fett und mit Stern, nicht nur farbig hinterlegt
+struct ScheduleTableLine: View {
+    let row: ScheduleTableRow
+    private var w = ScheduleTableColumns()
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(row.rang.map(String.init) ?? "").foregroundStyle(.secondary).frame(width: w.rang, alignment: .trailing)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                if row.eigen {
+                    Image(systemName: "star.fill").font(.caption2).foregroundStyle(.tint)
+                }
+                Text(row.mannschaft)
+                    .fontWeight(row.eigen ? .semibold : .regular)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.85)
+                    .allowsTightening(true)
+            }
+            .layoutPriority(1)
             Spacer(minLength: 4)
-            Text(row.spiele.map(String.init) ?? "").frame(width: 26, alignment: .trailing)
-            Text(row.mp).fontWeight(.medium).frame(width: 34, alignment: .trailing)
-            Text(row.bp).frame(width: 42, alignment: .trailing)
+            Text(row.spiele.map(String.init) ?? "").frame(width: w.spiele, alignment: .trailing)
+            Text(row.mp).fontWeight(.medium).frame(width: w.mp, alignment: .trailing)
+            Text(row.bp).frame(width: w.bp, alignment: .trailing)
         }
         .monospacedDigit()
         .font(.subheadline)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityText)
+    }
+
+    private var accessibilityText: String {
+        var parts: [String] = []
+        if let r = row.rang { parts.append("Rang \(r)") }
+        parts.append(row.eigen ? "\(row.mannschaft), eigene Mannschaft" : row.mannschaft)
+        if let s = row.spiele { parts.append("\(s) \(s == 1 ? "Spiel" : "Spiele")") }
+        if !row.mp.isEmpty { parts.append("\(row.mp) Mannschaftspunkte") }
+        if !row.bp.isEmpty { parts.append("\(row.bp) Brettpunkte") }
+        return parts.joined(separator: ", ")
     }
 }
 

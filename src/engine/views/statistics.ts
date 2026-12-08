@@ -283,7 +283,7 @@ export const views: Record<string, View> = {
             title: a.query ? 'Nichts gefunden' : 'Noch keine Ligadaten',
             text: a.query
               ? ''
-              : `Für den Vergleich liest die App die Spielberichte aller Mannschaften eurer Ligen beim ${verband?.name ?? 'Verband'}. Das dauert beim ersten Mal etwa eine halbe Minute, danach werden nur neue Berichte geholt.`,
+              : `Für den Vergleich liest die App die Spielberichte aller Mannschaften eurer Ligen vom Verband${verband ? ` (${verband.name})` : ''}. Das dauert beim ersten Mal etwa eine halbe Minute, danach werden nur neue Berichte geholt.`,
             loadLeague: !a.query
           }
         }

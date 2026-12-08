@@ -5,6 +5,7 @@ import UIKit
 struct SchedulePlannerSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let target: SchedulePlanTarget
 
     /// Das Blatt führt die Planung selbst und speichert jede Änderung; so gehen schnelle Antworten nicht verloren
@@ -139,7 +140,7 @@ struct SchedulePlannerSheet: View {
                         .padding(.vertical, 4)
                         .background(.regularMaterial, in: Capsule())
                         .offset(y: 30)
-                        .transition(.opacity.combined(with: .move(edge: .top)))
+                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
                         .accessibilityLabel("Aktualisiert: Änderungen von anderer Seite übernommen")
                 }
             }
@@ -184,7 +185,7 @@ struct SchedulePlannerSheet: View {
                         if group.gruppe == "weitere" {
                             Spacer()
                             Button(open ? "ausblenden" : "anzeigen") {
-                                withAnimation { showMore = !open }
+                                withAnimation(reduceMotion ? nil : .default) { showMore = !open }
                             }
                             .font(.footnote)
                             .textCase(nil)

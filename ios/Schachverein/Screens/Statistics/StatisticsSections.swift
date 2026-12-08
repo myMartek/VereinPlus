@@ -112,7 +112,7 @@ struct StatisticsRankingSection: View {
             num(r.quote, W.quote)
             num(r.gegner, W.gegner).foregroundStyle(.secondary)
             StatisticsRatingText(rating: r.leistung).frame(width: W.leistung, alignment: .trailing)
-            num(r.delta.text, W.delta).foregroundStyle(StatisticsRankingRow.deltaColor(r.delta))
+            StatisticsRankingRow.deltaText(r.delta).frame(width: W.delta, alignment: .trailing)
             if ranking.career { num(r.spielzeiten, W.spielzeiten).foregroundStyle(.secondary) }
         }
         .monospacedDigit()
@@ -134,6 +134,13 @@ struct StatisticsRankingRow: View {
     static func deltaColor(_ d: StatisticsRanking.Delta) -> Color {
         let base: Color = d.sign > 0 ? .green : d.sign < 0 ? .red : .primary
         return d.dim ? base.opacity(0.45) : base
+    }
+
+    /// Differenz mit Pfeil und Farbe
+    static func deltaText(_ d: StatisticsRanking.Delta) -> Text {
+        guard !d.text.isEmpty else { return Text("–").foregroundStyle(.tertiary) }
+        guard let symbol = d.symbol else { return Text(d.text).foregroundStyle(deltaColor(d)) }
+        return (Text(Image(systemName: symbol)) + Text(" \(d.text)")).foregroundStyle(deltaColor(d))
     }
 
     var body: some View {
@@ -179,7 +186,7 @@ struct StatisticsRankingRow: View {
         case "leistung":
             return Text(row.leistung.text.isEmpty ? "–" : row.leistung.text)
                 .foregroundStyle(row.leistung.state == "normal" ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
-        case "tendenz": return Text(row.delta.text.isEmpty ? "–" : row.delta.text).foregroundStyle(Self.deltaColor(row.delta))
+        case "tendenz": return Self.deltaText(row.delta)
         case "dwz": return Text(row.dwz.isEmpty ? "–" : row.dwz)
         case "spiele": return Text("\(row.spiele)")
         case "siege": return Text("\(row.siege)")
@@ -206,18 +213,23 @@ struct StatisticsRankingRow: View {
         }
     }
 
-    /// DWZ, Gegnerschnitt, Leistung und deren Abstand
+    /// DWZ, Gegnerschnitt, Leistung und deren Abstand; was rechts als Sortierwert steht, nicht noch einmal
     private var ratingLine: Text {
         var parts: [Text] = []
-        if !row.dwz.isEmpty { parts.append(Text("DWZ \(row.dwz)").foregroundStyle(.secondary)) }
-        if !row.gegner.isEmpty { parts.append(Text("Ø Gegner \(row.gegner)").foregroundStyle(.secondary)) }
-        let leistung = Text(row.leistung.text).foregroundStyle(row.leistung.state == "normal" ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
-        var rating = Text("Leistung ").foregroundStyle(.secondary) + leistung
-        if !row.delta.text.isEmpty {
-            rating = rating + Text(" (\(row.delta.text))").foregroundStyle(Self.deltaColor(row.delta))
+        if ranking.sort != "dwz", !row.dwz.isEmpty { parts.append(Text("DWZ \(row.dwz)").foregroundStyle(.secondary)) }
+        if ranking.sort != "gegnerDwz", !row.gegner.isEmpty { parts.append(Text("Ø Gegner \(row.gegner)").foregroundStyle(.secondary)) }
+        let showDelta = !row.delta.text.isEmpty && ranking.sort != "tendenz" && ranking.sort != "trend"
+        if ranking.sort != "leistung" {
+            let leistung = Text(row.leistung.text).foregroundStyle(row.leistung.state == "normal" ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
+            var rating = Text("Leistung ").foregroundStyle(.secondary) + leistung
+            if showDelta { rating = rating + Text(" (").foregroundStyle(.secondary) + Self.deltaText(row.delta) + Text(")").foregroundStyle(.secondary) }
+            parts.append(rating)
+        } else if showDelta {
+            // Leistung steht rechts; hier nur ihr Abstand
+            parts.append(Text(ranking.career ? "+/− Saison " : "+/− DWZ ").foregroundStyle(.secondary) + Self.deltaText(row.delta))
         }
-        parts.append(rating)
-        return parts.dropFirst().reduce(parts[0]) { $0 + Text(" · ").foregroundStyle(.secondary) + $1 }
+        guard let first = parts.first else { return Text("") }
+        return parts.dropFirst().reduce(first) { $0 + Text(" · ").foregroundStyle(.secondary) + $1 }
     }
 }
 

@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// Kopf: Stufe im Ring, Name, Stufentitel und Erfahrungsbalken; linksbündig als Karte wie die übrigen Karten der App
+/// Kopf: Stufe im Kreis, Name, Stufentitel und Erfahrungsbalken; linksbündig als Karte wie die übrigen Karten der App
 struct ForMeHeader: View {
     let kopf: ForMeData.Kopf
     let stufe: ForMeData.Stufe
 
-    @ScaledMetric(relativeTo: .title2) private var ring: CGFloat = 60
+    @ScaledMetric(relativeTo: .title2) private var ring: CGFloat = 52
 
     private var xpText: String {
         stufe.xpBisNaechste > 0
@@ -16,11 +16,9 @@ struct ForMeHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 14) {
+                // Nur die Stufe; der Fortschritt steht einmal, im Balken darunter
                 ZStack {
-                    Circle().stroke(Color(.tertiarySystemFill), lineWidth: 6)
-                    Circle().trim(from: 0, to: max(0.01, stufe.fortschritt))
-                        .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 6, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
+                    Circle().strokeBorder(Color.accentColor, lineWidth: 4)
                     Text("\(stufe.stufe)").font(.title2.weight(.bold)).monospacedDigit().foregroundStyle(.tint)
                 }
                 .frame(width: ring, height: ring)

@@ -35,6 +35,7 @@ struct MembersPage: View {
 private struct MembersListContent: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.openURL) private var openURL
     let data: MembersList
     @Binding var filter: String
@@ -49,15 +50,19 @@ private struct MembersListContent: View {
 
     /// Breite der Liste; Spalten wie am Desktop erst, wenn sie auch hineinpassen (nicht schon bei „regular“)
     @State private var listWidth: CGFloat = 0
-    private var wide: Bool { sizeClass == .regular && listWidth >= 960 }
+    /// Tabelle wie am Desktop (iPad, aufgeklapptes Duo); ab sehr großer Schrift die gestapelten Zeilen
+    private var table: Bool {
+        guard #available(iOS 17.4, *) else { return false }
+        return sizeClass == .regular && listWidth >= 960 && !typeSize.isAccessibilitySize
+    }
 
     var body: some View {
         list
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { listWidth = $0 }
             .safeAreaInset(edge: .top, spacing: 0) {
-                // Ohne Liste (leere Auswahl) bleibt die Filterzeile oben stehen; sonst ist sie die erste Zeile der Liste,
-                // damit großer Titel und Suche wie in iOS üblich mitscrollen
-                if data.total > 0 && data.shown == 0 { header.background(.bar) }
+                // Ohne Liste (leere Auswahl) und über der Tabelle bleibt die Filterzeile oben stehen; sonst ist sie die
+                // erste Zeile der Liste, damit großer Titel und Suche wie in iOS üblich mitscrollen
+                if data.total > 0 && (data.shown == 0 || table) { header.background(.bar) }
             }
             .toolbar { toolbar }
             .sheet(isPresented: $mailing) {
@@ -102,15 +107,23 @@ private struct MembersListContent: View {
                     }
                 }
             }
+        } else if table {
+            if #available(iOS 17.4, *) {
+                MembersTable(
+                    data: data,
+                    sort: sort,
+                    dir: dir,
+                    onSort: setSort,
+                    open: open,
+                    openPlayer: { model.openPlayer($0) },
+                    menu: { rowMenu($0) })
+            }
         } else {
             List {
                 header
                     .listRowInsets(EdgeInsets())
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
-                if wide {
-                    MembersColumnsHeader(limited: data.limited, sort: sort, dir: dir, onSort: toggleSort)
-                }
                 ForEach(data.groups) { g in
                     Section {
                         ForEach(g.rows) { row in
@@ -129,17 +142,11 @@ private struct MembersListContent: View {
     }
 
     private func rowView(_ row: MembersRow) -> some View {
-        Group {
-            if wide {
-                MembersWideRow(row: row, limited: data.limited) { model.openPlayer(row.name) }
-            } else {
-                MembersCompactRow(row: row, limited: data.limited)
-            }
+        // Als Knopf mit Pfeil, damit die Zeile als antippbar erkennbar ist; öffnet das Mitglied im Blatt
+        Button { open(row) } label: {
+            MembersCompactRow(row: row, limited: data.limited)
         }
-        .contentShape(Rectangle())
-        .onTapGesture { open(row) }
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { open(row) }
+        .tint(.primary)
         .swipeActions(edge: .leading) {
             if let url = MembersContact.phone(row.telefon) {
                 Button { openURL(url) } label: { Label("Anrufen", systemImage: "phone") }
@@ -157,21 +164,25 @@ private struct MembersListContent: View {
                     .tint(.red)
             }
         }
-        .contextMenu {
-            Button { open(row) } label: { Label(data.canEdit ? "Öffnen und bearbeiten" : "Öffnen", systemImage: "person.text.rectangle") }
-            if let url = MembersContact.phone(row.telefon) {
-                Button { openURL(url) } label: { Label("Anrufen", systemImage: "phone") }
-            }
-            if let url = MembersContact.mail(row.email) {
-                Button { openURL(url) } label: { Label("E-Mail schreiben", systemImage: "envelope") }
-            }
-            if !row.einsaetze.isEmpty {
-                Button { model.openPlayer(row.name) } label: { Label("Spielerstatistik öffnen", systemImage: "chart.bar.xaxis") }
-            }
-            if data.canEdit {
-                Divider()
-                Button(role: .destructive) { deleting = row } label: { Label("Löschen …", systemImage: "trash") }
-            }
+        .contextMenu { rowMenu(row) }
+    }
+
+    /// Kontextmenü einer Zeile, in Liste und Tabelle gleich
+    @ViewBuilder
+    private func rowMenu(_ row: MembersRow) -> some View {
+        Button { open(row) } label: { Label(data.canEdit ? "Öffnen und bearbeiten" : "Öffnen", systemImage: "person.text.rectangle") }
+        if let url = MembersContact.phone(row.telefon) {
+            Button { openURL(url) } label: { Label("Anrufen", systemImage: "phone") }
+        }
+        if let url = MembersContact.mail(row.email) {
+            Button { openURL(url) } label: { Label("E-Mail schreiben", systemImage: "envelope") }
+        }
+        if !row.einsaetze.isEmpty {
+            Button { model.openPlayer(row.name) } label: { Label("Spielerstatistik öffnen", systemImage: "chart.bar.xaxis") }
+        }
+        if data.canEdit {
+            Divider()
+            Button(role: .destructive) { deleting = row } label: { Label("Löschen …", systemImage: "trash") }
         }
     }
 
@@ -236,6 +247,8 @@ private struct MembersListContent: View {
                 } label: {
                     Label("Verteiler …", systemImage: "envelope")
                 }
+                Divider()
+                PageHelpButton(page: .mitglieder)
             } label: {
                 Label("Mehr", systemImage: "ellipsis.circle")
             }
@@ -340,6 +353,15 @@ private struct MembersListContent: View {
         }
     }
 
+    /// Sortierung aus der Tabelle: gleiche Spalte übernimmt die Richtung, neue beginnt wie am Desktop
+    private func setSort(_ key: String, _ ascending: Bool) {
+        if sort == key {
+            dir = ascending ? 1 : -1
+        } else {
+            toggleSort(key)
+        }
+    }
+
     private func reset() {
         selection = [:]
         group = ""
@@ -367,24 +389,92 @@ private struct MembersChip: View {
         Button(action: action) {
             Text(title)
                 .font(.subheadline.weight(selected ? .semibold : .regular))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
                 .foregroundStyle(selected ? Color(uiColor: .systemBackground) : Color.primary)
                 .background(selected ? Color.accentColor : Color(.secondarySystemFill), in: Capsule())
+                // Trefferfläche mindestens 44 pt hoch
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
-/// iPhone: Name und DWZ, darunter Funktion und Nebenangaben
+/// Angaben einer Zeile, aufbereitet für Liste und Tabelle
+private extension MembersRow {
+    /// DWZ ohne Index; die Engine liefert „DWZ – Index“
+    var dwzWert: String { dwzTeile.wert }
+    var dwzIndex: String { dwzTeile.index }
+
+    private var dwzTeile: (wert: String, index: String) {
+        let parts = dwz.components(separatedBy: "–").map { $0.trimmingCharacters(in: .whitespaces) }
+        return (parts.first ?? "", parts.count > 1 ? parts[1] : "")
+    }
+
+    /// Einsätze ohne Zeitraum („12 Spiele“)
+    var spiele: String { einsaetzeTeile.spiele }
+    /// Zeitraum der Einsätze („2014–2025“), eigene Zeile in der Tabelle
+    var zeitraum: String { einsaetzeTeile.zeitraum }
+
+    private var einsaetzeTeile: (spiele: String, zeitraum: String) {
+        let parts = einsaetze.split(separator: " ", maxSplits: 2).map(String.init)
+        guard parts.count == 3 else { return (einsaetze, "") }
+        return ("\(parts[0]) \(parts[1])", parts[2])
+    }
+
+    /// Nur Kennungen der Tabellenspalten; sortiert wird in der Engine
+    var statusKey: String { status.rawValue }
+    var alterKey: Int { alter ?? -1 }
+}
+
+/// iPhone: Name mit DWZ, darunter Status mit Funktion und eine Zeile Nebenangaben; der Pfeil zeigt, dass sich das Mitglied öffnet
 private struct MembersCompactRow: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let row: MembersRow
     let limited: Bool
 
+    private var large: Bool { typeSize.isAccessibilitySize }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(alignment: .firstTextBaseline) {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 3) {
+                title
+                let second = row.funktion.isEmpty ? details : row.funktion
+                if large {
+                    StatusBadge(status: row.status)
+                    if !second.isEmpty {
+                        Text(second).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                } else {
+                    HStack(spacing: 6) {
+                        StatusBadge(status: row.status)
+                        if !second.isEmpty {
+                            Text(second).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }
+                }
+                if !row.funktion.isEmpty && !details.isEmpty {
+                    Text(details).font(.caption).foregroundStyle(.secondary).lineLimit(large ? nil : 1)
+                }
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.forward")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
+        }
+        .padding(.vertical, 2)
+    }
+
+    /// Name und DWZ nebeneinander, bei sehr großer Schrift untereinander
+    private var title: some View {
+        let layout = large
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 6))
+        return layout {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(row.name).fontWeight(.semibold)
                 if row.anonym {
                     Image(systemName: "eye.slash")
@@ -392,131 +482,191 @@ private struct MembersCompactRow: View {
                         .foregroundStyle(.tertiary)
                         .accessibilityLabel("Anonym")
                 }
-                Spacer()
-                if !row.dwz.isEmpty {
-                    Text(row.dwz).monospacedDigit()
-                }
             }
-            if !row.funktion.isEmpty {
-                Text(row.funktion).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
-            }
-            HStack(spacing: 6) {
-                StatusBadge(status: row.status)
-                Text(details).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
-            if !row.einsaetze.isEmpty {
-                Label(row.einsaetze, systemImage: "trophy")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            if !large { Spacer(minLength: 8) }
+            if !row.dwzWert.isEmpty {
+                (Text("DWZ ").foregroundStyle(.secondary) + Text(row.dwzWert))
+                    .font(.subheadline)
+                    .monospacedDigit()
             }
         }
-        .padding(.vertical, 2)
     }
 
     private var details: String {
         var parts: [String] = []
+        if !row.dwzIndex.isEmpty { parts.append("Index \(row.dwzIndex)") }
         if !row.nr.isEmpty { parts.append("Nr. \(row.nr)") }
         if let alter = row.alter { parts.append("\(alter) Jahre") }
         if !row.jahre.isEmpty { parts.append("\(row.jahre) im Verein") }
         if !row.ort.isEmpty { parts.append(row.ort) }
+        if !row.einsaetze.isEmpty { parts.append(row.einsaetze) }
         return parts.joined(separator: " · ")
     }
 }
 
-/// Spaltenbreiten der breiten Darstellung (iPad, aufgeklapptes Duo)
-private enum MembersColumns {
-    static let status: CGFloat = 92
-    static let nr: CGFloat = 54
-    static let dwz: CGFloat = 92
-    static let alter: CGFloat = 44
-    static let jahre: CGFloat = 70
-    static let einsaetze: CGFloat = 130
-    static let ort: CGFloat = 110
-}
-
-/// Überschriften wie die Tabelle am Desktop; Tippen sortiert
-private struct MembersColumnsHeader: View {
-    let limited: Bool
+/// iPad und aufgeklapptes Duo: Tabelle wie am Desktop. Spaltenköpfe sortieren, Spalten ohne Inhalt entfallen,
+/// Antippen öffnet das Mitglied.
+@available(iOS 17.4, *)
+private struct MembersTable<RowMenu: View>: View {
+    let data: MembersList
     let sort: String
     let dir: Int
-    let onSort: (String) -> Void
+    /// Spalte und ob aufsteigend
+    let onSort: (String, Bool) -> Void
+    let open: (MembersRow) -> Void
+    let openPlayer: (String) -> Void
+    @ViewBuilder let menu: (MembersRow) -> RowMenu
 
-    var body: some View {
-        HStack(spacing: 10) {
-            column("status", "Status").frame(width: MembersColumns.status, alignment: .leading)
-            column("nr", "Nr.").frame(width: MembersColumns.nr, alignment: .trailing)
-            column("name", "Name").frame(minWidth: 190, maxWidth: .infinity, alignment: .leading)
-            column("funktion", "Funktion").frame(maxWidth: .infinity, alignment: .leading)
-            column("dwz", "DWZ").frame(width: MembersColumns.dwz, alignment: .trailing)
-            if !limited {
-                column("alter", "Alter").frame(width: MembersColumns.alter, alignment: .trailing)
-                column("jahre", "Im Verein").frame(width: MembersColumns.jahre, alignment: .trailing)
-            }
-            Text("Mannschaftskämpfe").frame(width: MembersColumns.einsaetze, alignment: .leading)
-            column("ort", "Ort").frame(width: MembersColumns.ort, alignment: .leading)
-            Text("Kontakt").frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .font(.caption.weight(.semibold))
-        .foregroundStyle(.secondary)
-        .lineLimit(1)
+    /// Spaltenbreiten wachsen mit der Schriftgröße
+    @ScaledMetric(relativeTo: .subheadline) private var unit: CGFloat = 1
+
+    private var rows: [MembersRow] { data.groups.flatMap(\.rows) }
+
+    /// Spalte nur, wenn mindestens eine Zeile darin etwas zeigt
+    private func has(_ value: (MembersRow) -> String) -> Bool {
+        rows.contains { !value($0).isEmpty }
     }
 
-    private func column(_ key: String, _ label: String) -> some View {
-        Button {
-            onSort(key)
-        } label: {
-            HStack(spacing: 2) {
-                Text(label)
-                if sort == key {
-                    Image(systemName: dir == 1 ? "arrow.up" : "arrow.down")
-                }
-            }
-        }
-        .buttonStyle(.borderless)
-        .tint(.secondary)
-    }
-}
-
-/// Zeile wie in der Tabelle am Desktop
-private struct MembersWideRow: View {
-    let row: MembersRow
-    let limited: Bool
-    let openPlayer: () -> Void
-
     var body: some View {
-        HStack(spacing: 10) {
-            StatusBadge(status: row.status).frame(width: MembersColumns.status, alignment: .leading)
-            Text(row.nr).foregroundStyle(.secondary).monospacedDigit()
-                .frame(width: MembersColumns.nr, alignment: .trailing)
-            HStack(spacing: 4) {
-                Text(row.name).fontWeight(.semibold)
-                if row.anonym {
-                    Image(systemName: "eye.slash").font(.caption).foregroundStyle(.tertiary).accessibilityLabel("Anonym")
+        let showNr = has(\.nr)
+        let showFunktion = has(\.funktion)
+        let showDwz = has(\.dwz)
+        let showAlter = !data.limited && rows.contains { $0.alter != nil }
+        let showJahre = !data.limited && has(\.jahre)
+        let showEinsaetze = has(\.einsaetze)
+        let showOrt = has(\.ort)
+        let showKontakt = has(\.kontakt)
+        Table(of: MembersRow.self, selection: selection, sortOrder: sortOrder) {
+            TableColumn("Status", sortUsing: Self.comparator("status")) { row in
+                StatusBadge(status: row.status)
+            }
+            .width(min: 76 * unit, ideal: 90 * unit, max: 120 * unit)
+            if showNr {
+                TableColumn("Nr.", sortUsing: Self.comparator("nr")) { row in
+                    Text(row.nr).foregroundStyle(.secondary).monospacedDigit()
+                }
+                .width(min: 40 * unit, ideal: 52 * unit, max: 80 * unit)
+            }
+            TableColumn("Name", sortUsing: Self.comparator("name")) { row in
+                HStack(spacing: 4) {
+                    Text(row.name).fontWeight(.semibold)
+                    if row.anonym {
+                        Image(systemName: "eye.slash").font(.caption).foregroundStyle(.tertiary).accessibilityLabel("Anonym")
+                    }
                 }
             }
-            .frame(minWidth: 190, maxWidth: .infinity, alignment: .leading)
-            Text(row.funktion).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
-            Text(row.dwz).monospacedDigit().frame(width: MembersColumns.dwz, alignment: .trailing)
-            if !limited {
-                Text(row.alter.map(String.init) ?? "").monospacedDigit()
-                    .frame(width: MembersColumns.alter, alignment: .trailing)
-                Text(row.jahre).monospacedDigit()
-                    .frame(width: MembersColumns.jahre, alignment: .trailing)
+            .width(min: 150 * unit, ideal: 210 * unit)
+            if showFunktion {
+                TableColumn("Funktion", sortUsing: Self.comparator("funktion")) { row in
+                    Text(row.funktion).foregroundStyle(.secondary).lineLimit(2)
+                }
+                .width(min: 110 * unit, ideal: 170 * unit)
             }
-            Group {
-                if row.einsaetze.isEmpty {
-                    Text("")
+            if showDwz {
+                TableColumn("DWZ", sortUsing: Self.comparator("dwz")) { row in
+                    (Text(row.dwzWert) + Text(row.dwzIndex.isEmpty ? "" : " – \(row.dwzIndex)").foregroundStyle(.secondary))
+                        .monospacedDigit()
+                        .accessibilityLabel(row.dwzIndex.isEmpty ? row.dwzWert : "\(row.dwzWert), Index \(row.dwzIndex)")
+                }
+                .width(min: 72 * unit, ideal: 96 * unit, max: 130 * unit)
+            }
+            if showAlter {
+                TableColumn("Alter", sortUsing: Self.comparator("alter")) { row in
+                    Text(row.alter.map(String.init) ?? "").monospacedDigit()
+                }
+                .width(min: 40 * unit, ideal: 50 * unit, max: 70 * unit)
+            }
+            if showJahre {
+                TableColumn("Im Verein", sortUsing: Self.comparator("jahre")) { row in
+                    Text(row.jahre).monospacedDigit()
+                }
+                .width(min: 64 * unit, ideal: 78 * unit, max: 110 * unit)
+            }
+            if showEinsaetze {
+                TableColumn("Mannschaftskämpfe") { row in
+                    if !row.einsaetze.isEmpty {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Button(row.spiele) { openPlayer(row.name) }
+                                .buttonStyle(.borderless)
+                                .accessibilityHint("Spielerstatistik öffnen")
+                            if !row.zeitraum.isEmpty {
+                                Text(row.zeitraum).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                            }
+                        }
+                    }
+                }
+                .width(min: 100 * unit, ideal: 130 * unit, max: 170 * unit)
+            }
+            if showOrt {
+                TableColumn("Ort", sortUsing: Self.comparator("ort")) { row in
+                    Text(row.ort)
+                }
+                .width(min: 80 * unit, ideal: 120 * unit)
+            }
+            if showKontakt {
+                TableColumn("Kontakt") { row in
+                    Text(row.kontakt).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                }
+                .width(min: 120 * unit, ideal: 220 * unit)
+            }
+        } rows: {
+            ForEach(data.groups) { g in
+                if data.group.isEmpty {
+                    ForEach(g.rows) { TableRow($0) }
                 } else {
-                    Button(row.einsaetze, action: openPlayer)
-                        .buttonStyle(.borderless)
-                        .accessibilityHint("Spielerstatistik öffnen")
+                    Section {
+                        ForEach(g.rows) { TableRow($0) }
+                    } header: {
+                        Text("\(Text(g.label).bold()) · \(g.rows.count)")
+                    }
                 }
             }
-            .frame(width: MembersColumns.einsaetze, alignment: .leading)
-            Text(row.ort).frame(width: MembersColumns.ort, alignment: .leading)
-            Text(row.kontakt).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
         }
         .font(.subheadline)
-        .lineLimit(1)
+        .contextMenu(forSelectionType: String.self) { ids in
+            if ids.count == 1, let id = ids.first, let row = rows.first(where: { $0.id == id }) {
+                menu(row)
+            }
+        }
+    }
+
+    /// Antippen wählt nicht aus, sondern öffnet das Mitglied
+    private var selection: Binding<String?> {
+        Binding {
+            nil
+        } set: { id in
+            if let id, let row = rows.first(where: { $0.id == id }) { open(row) }
+        }
+    }
+
+    /// Sortierung der Engine als Spaltenkennung für die Tabelle und zurück
+    private var sortOrder: Binding<[KeyPathComparator<MembersRow>]> {
+        Binding {
+            var current = Self.comparator(sort)
+            current.order = dir == 1 ? .forward : .reverse
+            return [current]
+        } set: { list in
+            guard let first = list.first,
+                  let key = Self.keys.first(where: { Self.comparator($0).keyPath == first.keyPath })
+            else { return }
+            onSort(key, first.order == .forward)
+        }
+    }
+
+    private static var keys: [String] { ["status", "nr", "name", "funktion", "dwz", "alter", "jahre", "ort"] }
+
+    /// DWZ beginnt wie am Desktop absteigend
+    private static func comparator(_ key: String) -> KeyPathComparator<MembersRow> {
+        let order: SortOrder = key == "dwz" ? .reverse : .forward
+        switch key {
+        case "status": return KeyPathComparator(\MembersRow.statusKey, order: order)
+        case "nr": return KeyPathComparator(\MembersRow.nr, order: order)
+        case "funktion": return KeyPathComparator(\MembersRow.funktion, order: order)
+        case "dwz": return KeyPathComparator(\MembersRow.dwz, order: order)
+        case "alter": return KeyPathComparator(\MembersRow.alterKey, order: order)
+        case "jahre": return KeyPathComparator(\MembersRow.jahre, order: order)
+        case "ort": return KeyPathComparator(\MembersRow.ort, order: order)
+        default: return KeyPathComparator(\MembersRow.name, order: order)
+        }
     }
 }

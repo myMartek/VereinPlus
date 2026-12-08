@@ -24,6 +24,22 @@ enum Rank {
     /// Kräftiger Farbton des Rangs für Hintergründe
     static func tint(_ rang: String) -> Color { colors(rang).first ?? .gray }
 
+    /// Rangfarbe für Text: dunkler im hellen, heller im dunklen Erscheinungsbild, damit sie lesbar bleibt
+    static func text(_ rang: String) -> Color {
+        let pair: (UInt32, UInt32)
+        switch rang {
+        case "bronze": pair = (0x8A4F1C, 0xE3A869)
+        case "silber": pair = (0x5B6670, 0xD7DEE5)
+        case "gold": pair = (0x7F5F00, 0xFFD54A)
+        case "platin": pair = (0x46597A, 0xC9D8F0)
+        default: return .secondary
+        }
+        return Color(UIColor { traits in
+            let hex = traits.userInterfaceStyle == .dark ? pair.1 : pair.0
+            return UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+        })
+    }
+
     static func label(_ rang: String) -> String {
         switch rang {
         case "bronze": "Bronze"

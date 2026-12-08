@@ -99,6 +99,9 @@ struct DwzIgnoredRows: View {
 struct DwzPage: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// Spaltenbreiten der Tabelle wachsen mit der Schrift
+    @ScaledMetric(relativeTo: .body) private var unit: CGFloat = 1
     @State private var busy = false
     @State private var query = ""
     @State private var showIgnored = false
@@ -256,7 +259,8 @@ struct DwzPage: View {
 
     @ViewBuilder
     private func ranking(_ players: [DwzPageData.Player]) -> some View {
-        let wide = sizeClass == .regular && listWidth >= 820
+        // Spalten erst, wenn sie auch mit der gewählten Schrift hineinpassen; ab sehr großer Schrift gestapelte Zeilen
+        let wide = sizeClass == .regular && listWidth >= 820 * unit && !typeSize.isAccessibilitySize
         let shown = query.isEmpty ? players : players.filter { $0.name.localizedStandardContains(query) }
         Section {
             ForEach(shown) { p in
@@ -282,16 +286,17 @@ struct DwzPage: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            Text("Platz").frame(width: 44, alignment: .trailing)
+            Text("Platz").frame(width: 44 * unit, alignment: .trailing)
             Text("Name").frame(maxWidth: .infinity, alignment: .leading)
-            Text("Nr.").frame(width: 44, alignment: .trailing)
-            Text("DWZ").frame(width: 48, alignment: .trailing)
-            Text("Index").frame(width: 44, alignment: .trailing)
-            Text("Letzte Auswertung").frame(width: 130, alignment: .leading)
-            Text("Elo").frame(width: 48, alignment: .trailing)
-            Text("Titel").frame(width: 40, alignment: .leading)
-            Text("In der App").frame(width: 100, alignment: .leading)
+            Text("Nr.").frame(width: 44 * unit, alignment: .trailing)
+            Text("DWZ").frame(width: 48 * unit, alignment: .trailing)
+            Text("Index").frame(width: 44 * unit, alignment: .trailing)
+            Text("Letzte Auswertung").frame(width: 130 * unit, alignment: .leading)
+            Text("Elo").frame(width: 48 * unit, alignment: .trailing)
+            Text("Titel").frame(width: 40 * unit, alignment: .leading)
+            Text("In der App").frame(width: 100 * unit, alignment: .leading)
         }
+        .lineLimit(1)
     }
 
     @ViewBuilder
@@ -299,17 +304,32 @@ struct DwzPage: View {
         let platz = p.platz.map(String.init) ?? ""
         if wide {
             HStack(spacing: 12) {
-                Text(platz).foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
+                Text(platz).foregroundStyle(.secondary).frame(width: 44 * unit, alignment: .trailing)
                 Text(p.name).fontWeight(.semibold).frame(maxWidth: .infinity, alignment: .leading)
-                Text(p.nr).foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
-                Text(p.dwz.map(String.init) ?? "").frame(width: 48, alignment: .trailing)
-                Text(p.index.map(String.init) ?? "").foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
-                Text(p.auswertung).foregroundStyle(.secondary).frame(width: 130, alignment: .leading)
-                Text(p.elo.flatMap { $0 > 0 ? String($0) : nil } ?? "").frame(width: 48, alignment: .trailing)
-                Text(p.titel).frame(width: 40, alignment: .leading)
-                appBadge(p).frame(width: 100, alignment: .leading)
+                Text(p.nr).foregroundStyle(.secondary).frame(width: 44 * unit, alignment: .trailing)
+                Text(p.dwz.map(String.init) ?? "").frame(width: 48 * unit, alignment: .trailing)
+                Text(p.index.map(String.init) ?? "").foregroundStyle(.secondary).frame(width: 44 * unit, alignment: .trailing)
+                Text(p.auswertung).foregroundStyle(.secondary).frame(width: 130 * unit, alignment: .leading)
+                Text(p.elo.flatMap { $0 > 0 ? String($0) : nil } ?? "").frame(width: 48 * unit, alignment: .trailing)
+                Text(p.titel).frame(width: 40 * unit, alignment: .leading)
+                appBadge(p).frame(width: 100 * unit, alignment: .leading)
             }
             .monospacedDigit()
+            .contentShape(Rectangle())
+        } else if typeSize.isAccessibilitySize {
+            // Sehr große Schrift: alles untereinander, DWZ beschriftet
+            VStack(alignment: .leading, spacing: 4) {
+                if !platz.isEmpty {
+                    Text("Platz \(platz)").font(.subheadline).foregroundStyle(.secondary)
+                }
+                Text(p.name).fontWeight(.semibold)
+                if let dwz = p.dwz {
+                    Text("DWZ \(dwz)").font(.headline).monospacedDigit()
+                }
+                Text(details(p)).font(.footnote).foregroundStyle(.secondary)
+                appBadge(p)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         } else {
             HStack(spacing: 12) {

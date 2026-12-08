@@ -137,7 +137,11 @@ private struct DashboardWelcome: View {
 
 private struct DashboardContent: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let data: DashboardData
+
+    /// Ein Rand für alles: so weit eingerückt wie der große Titel der Navigationsleiste
+    private var margin: CGFloat { sizeClass == .regular ? 20 : 16 }
 
     var body: some View {
         ScrollView {
@@ -145,17 +149,14 @@ private struct DashboardContent: View {
                 Text("Stand \(data.stand)")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12, alignment: .top)], spacing: 12) {
-                    ForEach(data.tiles ?? [], id: \.label) { tile in
-                        StatTile(label: tile.label, value: tile.value, detail: tile.sub)
-                    }
-                }
+                DashboardTiles(tiles: data.tiles ?? [])
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 330), spacing: 16, alignment: .top)], spacing: 16) {
                     cards
                 }
             }
-            .padding()
         }
+        .contentMargins(.horizontal, margin, for: .scrollContent)
+        .contentMargins(.vertical, 16, for: .scrollContent)
     }
 
     @ViewBuilder private var cards: some View {
@@ -177,7 +178,9 @@ private struct DashboardContent: View {
                     labels: stock.map { String($0.jahr) },
                     titles: stock.map(\.title),
                     series: [StatisticsChartSeries(label: "Mitglieder", color: "accent", values: stock.map { Double($0.count) })],
-                    height: 170
+                    height: 170,
+                    includesZero: true,
+                    title: "Mitgliederbestand zum Jahresende"
                 )
             }
         }
@@ -243,25 +246,72 @@ private struct DashboardContent: View {
     }
 }
 
-/// Mitglieder je Altersgruppe als Säulen
-private struct DashboardAgeChart: View {
-    let groups: [DashboardCount]
+/// Kennzahlen in gleich hohen Reihen gleich breiter Kacheln; steht die letzte allein, nimmt sie die volle Breite
+private struct DashboardTiles: View {
+    let tiles: [DashboardTile]
+    @ScaledMetric private var minWidth: CGFloat = 150
+    @State private var width: CGFloat = 0
+    private let spacing: CGFloat = 12
+
+    /// So viele Spalten wie passen, aber auf die Reihen gleichmäßig verteilt (7 Kacheln: 4 + 3 statt 6 + 1)
+    private var columns: Int {
+        let n = max(tiles.count, 1)
+        let fit = width > 0 ? max(1, Int((width + spacing) / (minWidth + spacing))) : 2
+        let rows = (n + min(fit, n) - 1) / min(fit, n)
+        return (n + rows - 1) / rows
+    }
 
     var body: some View {
+        let cols = columns
+        let rows = stride(from: 0, to: tiles.count, by: cols).map { Array(tiles[$0..<min($0 + cols, tiles.count)]) }
+        VStack(spacing: spacing) {
+            ForEach(rows.indices, id: \.self) { r in
+                HStack(spacing: spacing) {
+                    ForEach(rows[r], id: \.label) { tile in
+                        StatTile(label: tile.label, value: tile.value, detail: tile.sub, detailLines: 1)
+                    }
+                    // Lücken einer unvollständigen Reihe freihalten, damit die Spalten gleich breit bleiben
+                    if rows[r].count > 1 {
+                        ForEach(rows[r].count..<cols, id: \.self) { _ in
+                            Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
+                        }
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+}
+
+/// Mitglieder je Altersgruppe als Säulen; Zahlen über den Säulen nur, wenn sie hineinpassen
+private struct DashboardAgeChart: View {
+    let groups: [DashboardCount]
+    @State private var width: CGFloat = 0
+    @ScaledMetric(relativeTo: .caption2) private var digitWidth: CGFloat = 7
+
+    private var labelsFit: Bool {
+        let digits = String(groups.map(\.count).max() ?? 0).count
+        return width > 0 && width / CGFloat(max(groups.count, 1)) >= CGFloat(digits) * digitWidth + 6
+    }
+
+    var body: some View {
+        let showLabels = labelsFit
         Chart(groups, id: \.label) { g in
             BarMark(x: .value("Alter", g.label), y: .value("Mitglieder", g.count))
                 .foregroundStyle(Color.accentColor)
                 .cornerRadius(4)
                 .annotation(position: .top, spacing: 2) {
-                    if g.count > 0 {
+                    if showLabels && g.count > 0 {
                         Text("\(g.count)").font(.caption2).foregroundStyle(.secondary)
                     }
                 }
                 .accessibilityLabel("\(g.label) Jahre")
                 .accessibilityValue("\(g.count) \(g.count == 1 ? "Mitglied" : "Mitglieder")")
         }
-        .chartYAxis(.hidden)
+        .chartYAxis(showLabels ? .hidden : .automatic)
         .frame(height: 170)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 }
 
@@ -269,6 +319,13 @@ private struct DashboardAgeChart: View {
 private struct DashboardFlowChart: View {
     let years: [DashboardFlow]
     @State private var width: CGFloat = 0
+    @ScaledMetric(relativeTo: .caption2) private var digitWidth: CGFloat = 7
+
+    /// Zahlen über den Säulen nur, wenn sie über eine der zwei Säulen je Jahr passen
+    private var labelsFit: Bool {
+        let digits = String(years.map { max($0.zugaenge, $0.abgaenge) }.max() ?? 0).count
+        return width > 0 && width / CGFloat(max(years.count, 1)) / 2 >= CGFloat(digits) * digitWidth + 2
+    }
 
     private var shown: [String] {
         let n = years.count
@@ -278,10 +335,11 @@ private struct DashboardFlowChart: View {
     }
 
     var body: some View {
+        let showLabels = labelsFit
         Chart {
             ForEach(years, id: \.jahr) { e in
-                bar(e, "Zugänge", e.zugaenge)
-                bar(e, "Abgänge", e.abgaenge)
+                bar(e, "Zugänge", e.zugaenge, showLabels)
+                bar(e, "Abgänge", e.abgaenge, showLabels)
             }
         }
         .chartForegroundStyleScale(["Zugänge": Color.accentColor, "Abgänge": Color.gray])
@@ -290,20 +348,21 @@ private struct DashboardFlowChart: View {
                 AxisValueLabel()
             }
         }
-        .chartYAxis(.hidden)
+        // Ohne Zahlen über den Säulen zeigt die y-Achse die Größenordnung
+        .chartYAxis(showLabels ? .hidden : .automatic)
         .chartLegend(position: .bottom, alignment: .leading)
         .frame(height: 190)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 
-    private func bar(_ e: DashboardFlow, _ kind: String, _ value: Int) -> some ChartContent {
+    private func bar(_ e: DashboardFlow, _ kind: String, _ value: Int, _ showLabel: Bool) -> some ChartContent {
         BarMark(x: .value("Jahr", String(e.jahr)), y: .value("Anzahl", value))
             .foregroundStyle(by: .value("Art", kind))
             .position(by: .value("Art", kind))
             .cornerRadius(3)
             .annotation(position: .top, spacing: 1) {
-                if value > 0 {
-                    Text("\(value)").font(.system(size: 9)).foregroundStyle(.secondary)
+                if showLabel && value > 0 {
+                    Text("\(value)").font(.caption2).foregroundStyle(.secondary)
                 }
             }
             .accessibilityLabel("\(e.jahr)")

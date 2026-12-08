@@ -200,3 +200,8 @@ struct StatisticsDistribution: Decodable, Hashable, Sendable {
         let bretter: [Int]
     }
 }
+
+extension StatisticsRanking.Delta {
+    /// Pfeil zur Richtung, damit die Differenz nicht nur an der Farbe hängt
+    var symbol: String? { sign > 0 ? "arrow.up.right" : sign < 0 ? "arrow.down.right" : nil }
+}

@@ -31,7 +31,7 @@ struct GamesAnalysisSection: View {
             if let error = analysis.error {
                 Label(error, systemImage: "exclamationmark.triangle")
                     .font(.footnote)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Color("StatusOrange"))
             }
         }
         .onChange(of: fen) { _, value in analysis.analyze(value) }
@@ -58,9 +58,11 @@ struct GamesAnalysisSection: View {
                     .monospacedDigit()
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
-                    .foregroundStyle((best?.wert ?? 0) >= 0 ? Color.black : Color.white)
-                    .background((best?.wert ?? 0) >= 0 ? Color(white: 0.95) : Color(white: 0.15), in: RoundedRectangle(cornerRadius: 5))
-                    .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.secondary.opacity(0.3)))
+                    // Hell für Vorteil Weiß, dunkel für Schwarz: semantische Farben in festem Erscheinungsbild statt Schwarz/Weiß
+                    .foregroundStyle(.primary)
+                    .background(.background.secondary, in: RoundedRectangle(cornerRadius: 5))
+                    .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color(uiColor: .separator)))
+                    .environment(\.colorScheme, (best?.wert ?? 0) >= 0 ? .light : .dark)
                     .opacity(stale ? 0.45 : 1)
                 Text(analysis.ende ? "Keine Züge mehr möglich" : analysis.depth > 0 ? "Tiefe \(analysis.depth)" : "rechnet …")
                     .font(.subheadline)

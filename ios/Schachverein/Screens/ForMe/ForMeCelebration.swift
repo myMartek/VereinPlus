@@ -119,7 +119,8 @@ struct CelebrationView: View {
 }
 
 /// Feier als Toast unten auf „Für mich“: kleine Medaille, Titel, Tipp öffnet das Vollbild. Verschwindet nach zehn Sekunden von selbst,
-/// nicht bei VoiceOver oder sehr großer Schrift; das „×“ und Wischen nach unten schließen sofort.
+/// nicht bei VoiceOver oder sehr großer Schrift; solange ein Finger darauf liegt, läuft die Zeit nicht weiter.
+/// Das „×“ und Wischen nach unten schließen sofort.
 struct CelebrationToast: View {
     let celebration: Celebration
     /// Wie viele Feiern danach noch warten
@@ -134,6 +135,8 @@ struct CelebrationToast: View {
     @State private var shown = false
     @State private var bounce = 0
     @State private var feedback = 0
+    /// Finger liegt auf dem Toast: Zeit bis zum Schließen angehalten
+    @State private var touching = false
 
     private var colors: [Color] { Rank.colors(celebration.rang) }
 
@@ -157,7 +160,7 @@ struct CelebrationToast: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(celebration.kicker)
                             .font(.caption.weight(.semibold)).textCase(.uppercase)
-                            .foregroundStyle(Rank.tint(celebration.rang))
+                            .foregroundStyle(Rank.text(celebration.rang))
                         Text(celebration.titel)
                             .font(.headline).lineLimit(2)
                             .foregroundStyle(.primary)
@@ -190,7 +193,15 @@ struct CelebrationToast: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .shadow(radius: 8, y: 2)
         .sensoryFeedback(.success, trigger: feedback)
-        .gesture(DragGesture(minimumDistance: 12).onEnded { if $0.translation.height > 30 { onClose() } })
+        // Berühren hält die Zeit an, Wischen nach unten schließt
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { _ in touching = true }
+                .onEnded { value in
+                    touching = false
+                    if value.translation.height > 30 { onClose() }
+                }
+        )
         .task {
             UIAccessibility.post(notification: .announcement, argument: "\(celebration.kicker): \(celebration.titel)")
             feedback += 1
@@ -200,8 +211,14 @@ struct CelebrationToast: View {
                 bounce += 1
             }
             guard !voiceOver, !typeSize.isAccessibilitySize else { return }
-            try? await Task.sleep(for: .seconds(10))
-            if !Task.isCancelled { onClose() }
+            // Zehn Sekunden sichtbar, gezählt nur ohne Berührung; nach dem Loslassen bleiben mindestens drei
+            var remaining = 10.0
+            while remaining > 0 {
+                try? await Task.sleep(for: .milliseconds(250))
+                if Task.isCancelled { return }
+                if touching { remaining = max(remaining, 3) } else { remaining -= 0.25 }
+            }
+            onClose()
         }
     }
 }

@@ -15,7 +15,6 @@ struct TeamsPage: View {
             content(info)
         }
         .navigationTitle("Mannschaftskämpfe")
-        .navigationBarTitleDisplayMode(.inline)
     }
 
     private func content(_ info: TeamsPageInfo) -> some View {
@@ -31,16 +30,11 @@ struct TeamsPage: View {
                     onImport: startImport)
             }
         }
+        // Umschalter als feste erste Zeile im Inhalt statt in der Titelzeile, damit er nie mit Zurück und Knöpfen kollidiert
+        .modifier(TeamsTopBar { modePicker })
         .toolbar {
-            ToolbarItem(placement: .principal) {
-                Picker("Ansicht", selection: $mode) {
-                    Text("Aufstellung").tag(TeamsMode.aufstellung)
-                    Text("Einzelergebnisse").tag(TeamsMode.ergebnisse)
-                }
-                .pickerStyle(.segmented)
-                .fixedSize()
-            }
-            if info.canEdit {
+            // „+“ nur bei den Einzelergebnissen in der Leiste, sonst im Menü
+            if info.canEdit && mode == .ergebnisse {
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         editing = TeamsEditTarget(id: "")
@@ -70,8 +64,28 @@ struct TeamsPage: View {
         info.canEdit || !info.empty || model.pages.contains(.statistik)
     }
 
+    private var modePicker: some View {
+        Picker("Ansicht", selection: $mode) {
+            Text("Aufstellung").tag(TeamsMode.aufstellung)
+            Text("Einzelergebnisse").tag(TeamsMode.ergebnisse)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .frame(maxWidth: 420)
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity)
+    }
+
     private func menu(_ info: TeamsPageInfo) -> some View {
         Menu {
+            if info.canEdit {
+                Button {
+                    editing = TeamsEditTarget(id: "")
+                } label: {
+                    Label("Ergebnis eintragen …", systemImage: "plus")
+                }
+            }
             if info.verband != nil && info.canEdit {
                 Button {
                     online = true
@@ -98,6 +112,8 @@ struct TeamsPage: View {
                     Label("Ranglisten und Auswertungen", systemImage: "chart.line.uptrend.xyaxis")
                 }
             }
+            Divider()
+            PageHelpButton(page: .mannschaft)
         } label: {
             Label("Weitere Aktionen", systemImage: "ellipsis.circle")
         }
@@ -125,9 +141,23 @@ private struct TeamsEditTarget: Identifiable {
     let id: String
 }
 
+/// Feste Leiste oben im Inhalt; ab iOS 26 mit dem Randeffekt der Systemleisten
+private struct TeamsTopBar<Bar: View>: ViewModifier {
+    @ViewBuilder let bar: () -> Bar
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.safeAreaBar(edge: .top) { bar() }
+        } else {
+            content.safeAreaInset(edge: .top, spacing: 0) { bar().background(.bar) }
+        }
+    }
+}
+
 // MARK: - Aufstellung
 
-/// Spaltenbreiten der breiten Aufstellung (iPad, aufgeklapptes Duo), wie die elf Spalten am Desktop
+/// Spaltenbreiten der breiten Aufstellung (iPad, aufgeklapptes Duo), wie die elf Spalten am Desktop.
+/// Werte bei Standardschrift; die Ansichten multiplizieren mit ihrem @ScaledMetric-Faktor.
 private enum TeamsColumn {
     static let brett: CGFloat = 30
     static let dwz: CGFloat = 92
@@ -147,7 +177,12 @@ private struct TeamsLineupList: View {
     @Binding var args: TeamsLineupArgs
     let canEdit: Bool
     let onImport: () -> Void
-    @State private var wide = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .subheadline) private var unit: CGFloat = 1
+    @State private var width: CGFloat = 0
+
+    /// Spalten erst, wenn alle hineinpassen; ab sehr großer Schrift immer die gestapelten Zeilen
+    private var wide: Bool { width >= TeamsColumn.wideFrom * unit && !typeSize.isAccessibilitySize }
 
     var body: some View {
         EngineView("teams.lineup", args: args) { (data: TeamsLineup) in
@@ -213,7 +248,7 @@ private struct TeamsLineupList: View {
                 }
             }
         }
-        .onGeometryChange(for: Bool.self) { $0.size.width >= TeamsColumn.wideFrom } action: { wide = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 
     /// Alle Spieler der Saison nach Leistung, über alle Mannschaften
@@ -223,17 +258,22 @@ private struct TeamsLineupList: View {
                 Button {
                     model.openPlayer(r.spieler)
                 } label: {
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    // Ab sehr großer Schrift untereinander
+                    let large = typeSize.isAccessibilitySize
+                    let layout = large
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                        : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 10))
+                    layout {
                         Text(r.rang.map(String.init) ?? "")
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
-                            .frame(minWidth: 24, alignment: .trailing)
+                            .frame(minWidth: 24, alignment: large ? .leading : .trailing)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(r.spieler).fontWeight(.semibold)
                             Text(r.detail).font(.caption).foregroundStyle(.secondary)
                         }
-                        Spacer(minLength: 8)
-                        VStack(alignment: .trailing, spacing: 2) {
+                        if !large { Spacer(minLength: 8) }
+                        VStack(alignment: large ? .leading : .trailing, spacing: 2) {
                             TeamsRatingText(rating: r.leistung).font(.headline)
                             Text("\(r.spiele) \(r.spiele == 1 ? "Partie" : "Partien") · Mannsch. \(r.team)")
                                 .font(.caption)
@@ -272,15 +312,16 @@ private struct TeamsLineupList: View {
 /// Spaltenköpfe der breiten Aufstellung: Saison und alle Spielzeiten
 private struct TeamsLineupHeader: View {
     let saison: String
+    @ScaledMetric(relativeTo: .subheadline) private var unit: CGFloat = 1
 
     var body: some View {
         VStack(spacing: 4) {
             HStack(spacing: TeamsColumn.spacing) {
                 Spacer(minLength: 0)
                 Text("Saison \(saison)")
-                    .frame(width: TeamsColumn.punkte + TeamsColumn.gegner + TeamsColumn.leistung + 2 * TeamsColumn.spacing)
+                    .frame(width: (TeamsColumn.punkte + TeamsColumn.gegner + TeamsColumn.leistung) * unit + 2 * TeamsColumn.spacing)
                 Text("Alle Spielzeiten")
-                    .frame(width: TeamsColumn.partien + TeamsColumn.quote + TeamsColumn.gegner + TeamsColumn.leistung + 3 * TeamsColumn.spacing)
+                    .frame(width: (TeamsColumn.partien + TeamsColumn.quote + TeamsColumn.gegner + TeamsColumn.leistung) * unit + 3 * TeamsColumn.spacing)
             }
             .fontWeight(.semibold)
             HStack(spacing: TeamsColumn.spacing) {
@@ -304,12 +345,14 @@ private struct TeamsLineupHeader: View {
     }
 
     private func cell(_ text: String, _ width: CGFloat) -> some View {
-        Text(text).frame(width: width, alignment: .trailing)
+        Text(text).frame(width: width * unit, alignment: .trailing)
     }
 }
 
 private struct TeamsLineupRowView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .subheadline) private var unit: CGFloat = 1
     let row: TeamsLineupRow
     let wide: Bool
 
@@ -344,12 +387,22 @@ private struct TeamsLineupRowView: View {
     private var brett: String { row.brett.map(String.init) ?? "" }
 
     private var compactRow: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(brett)
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-                .frame(minWidth: 20, alignment: .trailing)
+        // Ab sehr großer Schrift untereinander statt nebeneinander
+        let large = typeSize.isAccessibilitySize
+        let layout = large
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 10))
+        return layout {
+            if !large {
+                Text(brett)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .frame(minWidth: 20, alignment: .trailing)
+            }
             VStack(alignment: .leading, spacing: 3) {
+                if large && !brett.isEmpty {
+                    Text("Brett \(brett)").font(.caption).foregroundStyle(.secondary)
+                }
                 Text(row.name).fontWeight(.semibold)
                 let first = [
                     row.hinweis,
@@ -368,9 +421,9 @@ private struct TeamsLineupRowView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            Spacer(minLength: 8)
+            if !large { Spacer(minLength: 8) }
             if let s = row.saison {
-                VStack(alignment: .trailing, spacing: 0) {
+                VStack(alignment: large ? .leading : .trailing, spacing: 0) {
                     TeamsRatingText(rating: s.leistung).font(.headline)
                     Text("Leistung").font(.caption2).foregroundStyle(.secondary)
                 }
@@ -380,7 +433,7 @@ private struct TeamsLineupRowView: View {
 
     private var wideRow: some View {
         HStack(spacing: TeamsColumn.spacing) {
-            Text(brett).foregroundStyle(.secondary).frame(width: TeamsColumn.brett, alignment: .trailing)
+            Text(brett).foregroundStyle(.secondary).frame(width: TeamsColumn.brett * unit, alignment: .trailing)
             VStack(alignment: .leading, spacing: 1) {
                 Text(row.name).fontWeight(.semibold)
                 if !row.hinweis.isEmpty {
@@ -388,18 +441,18 @@ private struct TeamsLineupRowView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text(row.dwz).frame(width: TeamsColumn.dwz, alignment: .trailing)
+            Text(row.dwz).frame(width: TeamsColumn.dwz * unit, alignment: .trailing)
             Text(row.einsaetze > 0 ? "\(row.einsaetze)" : "")
                 .foregroundStyle(.secondary)
-                .frame(width: TeamsColumn.einsaetze, alignment: .trailing)
-            Text(row.saison?.punkte ?? "").frame(width: TeamsColumn.punkte, alignment: .trailing)
-            Text(row.saison?.gegner ?? "").foregroundStyle(.secondary).frame(width: TeamsColumn.gegner, alignment: .trailing)
+                .frame(width: TeamsColumn.einsaetze * unit, alignment: .trailing)
+            Text(row.saison?.punkte ?? "").frame(width: TeamsColumn.punkte * unit, alignment: .trailing)
+            Text(row.saison?.gegner ?? "").foregroundStyle(.secondary).frame(width: TeamsColumn.gegner * unit, alignment: .trailing)
             rating(row.saison?.leistung)
             Text(row.gesamt.map { "\($0.partien)" } ?? "")
                 .foregroundStyle(.secondary)
-                .frame(width: TeamsColumn.partien, alignment: .trailing)
-            Text(row.gesamt?.quote ?? "").foregroundStyle(.secondary).frame(width: TeamsColumn.quote, alignment: .trailing)
-            Text(row.gesamt?.gegner ?? "").foregroundStyle(.secondary).frame(width: TeamsColumn.gegner, alignment: .trailing)
+                .frame(width: TeamsColumn.partien * unit, alignment: .trailing)
+            Text(row.gesamt?.quote ?? "").foregroundStyle(.secondary).frame(width: TeamsColumn.quote * unit, alignment: .trailing)
+            Text(row.gesamt?.gegner ?? "").foregroundStyle(.secondary).frame(width: TeamsColumn.gegner * unit, alignment: .trailing)
             rating(row.gesamt?.leistung)
         }
         .font(.subheadline)
@@ -411,7 +464,7 @@ private struct TeamsLineupRowView: View {
         Group {
             if let value { TeamsRatingText(rating: value) } else { Text("") }
         }
-        .frame(width: TeamsColumn.leistung, alignment: .trailing)
+        .frame(width: TeamsColumn.leistung * unit, alignment: .trailing)
     }
 }
 
@@ -424,6 +477,11 @@ private struct TeamsResultsList: View {
     let onEdit: (String) -> Void
     let onImport: () -> Void
     @State private var deleting: TeamsMatchRow?
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// Spaltenbreiten wachsen mit der Schriftgröße
+    @ScaledMetric(relativeTo: .body) private var brettWidth: CGFloat = 34
+    @ScaledMetric(relativeTo: .body) private var punkteWidth: CGFloat = 58
+    @ScaledMetric(relativeTo: .body) private var gegnerWidth: CGFloat = 76
 
     var body: some View {
         EngineView("teams.results", args: args) { (data: TeamsResultList) in
@@ -486,12 +544,15 @@ private struct TeamsResultsList: View {
             if data.groups.isEmpty {
                 ContentUnavailableView("Keine Ergebnisse gefunden", systemImage: "magnifyingglass")
             } else {
-                Section {
-                    columns
-                        .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
+                // Spaltenköpfe nur, solange die Zeilen Spalten haben
+                if !typeSize.isAccessibilitySize {
+                    Section {
+                        columns
+                            .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
+                    }
+                    .listSectionSpacing(.compact)
                 }
-                .listSectionSpacing(.compact)
                 ForEach(data.groups) { match in
                     Section {
                         ForEach(match.results) { row in
@@ -513,11 +574,11 @@ private struct TeamsResultsList: View {
 
     private var columns: some View {
         HStack(spacing: 10) {
-            Text("Brett").frame(width: 34, alignment: .trailing)
+            Text("Brett").frame(width: brettWidth, alignment: .trailing)
             Text("Spieler")
             Spacer(minLength: 8)
-            Text("Ergebnis").frame(width: 58, alignment: .trailing)
-            Text("DWZ Gegner").frame(width: 76, alignment: .trailing)
+            Text("Ergebnis").frame(width: punkteWidth, alignment: .trailing)
+            Text("DWZ Gegner").frame(width: gegnerWidth, alignment: .trailing)
         }
         .font(.caption)
         .foregroundStyle(.secondary)
@@ -538,19 +599,38 @@ private struct TeamsResultsList: View {
         Button {
             if canEdit { onEdit(row.id) } else { model.openPlayer(row.spieler) }
         } label: {
-            HStack(spacing: 10) {
-                Text(row.brett.map(String.init) ?? "")
-                    .foregroundStyle(.secondary)
-                    .frame(width: 34, alignment: .trailing)
-                Text(row.spieler).fontWeight(.semibold).lineLimit(1)
-                Spacer(minLength: 8)
-                Text(row.punkte).frame(width: 58, alignment: .trailing)
-                Text(row.gegnerDwz.map(String.init) ?? "")
-                    .foregroundStyle(row.suspect ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
-                    .fontWeight(row.suspect ? .semibold : .regular)
-                    .frame(width: 76, alignment: .trailing)
+            if typeSize.isAccessibilitySize {
+                // Sehr große Schrift: untereinander mit Beschriftung statt Spalten
+                VStack(alignment: .leading, spacing: 2) {
+                    if let brett = row.brett {
+                        Text("Brett \(brett)").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Text(row.spieler).fontWeight(.semibold)
+                    if !row.punkte.isEmpty {
+                        Text("Ergebnis \(row.punkte)")
+                    }
+                    if let dwz = row.gegnerDwz {
+                        Text("DWZ Gegner \(dwz)")
+                            .foregroundStyle(row.suspect ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                            .fontWeight(row.suspect ? .semibold : .regular)
+                    }
+                }
+                .monospacedDigit()
+            } else {
+                HStack(spacing: 10) {
+                    Text(row.brett.map(String.init) ?? "")
+                        .foregroundStyle(.secondary)
+                        .frame(width: brettWidth, alignment: .trailing)
+                    Text(row.spieler).fontWeight(.semibold).lineLimit(1)
+                    Spacer(minLength: 8)
+                    Text(row.punkte).frame(width: punkteWidth, alignment: .trailing)
+                    Text(row.gegnerDwz.map(String.init) ?? "")
+                        .foregroundStyle(row.suspect ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                        .fontWeight(row.suspect ? .semibold : .regular)
+                        .frame(width: gegnerWidth, alignment: .trailing)
+                }
+                .monospacedDigit()
             }
-            .monospacedDigit()
         }
         .tint(.primary)
         .accessibilityHint(row.suspect ? "Unplausible Gegner-DWZ, zählt nicht für die Leistung." : "")

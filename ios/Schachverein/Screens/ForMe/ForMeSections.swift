@@ -169,7 +169,7 @@ struct ForMeAchievements: View {
                 .fixedSize(horizontal: false, vertical: true)
             Text(status(a))
                 .font(.caption2).monospacedDigit()
-                .foregroundStyle(.secondary)
+                .foregroundStyle(a.erreicht ? Rank.text(a.rang) : Color.secondary)
         }
         .frame(maxWidth: .infinity, minHeight: 44)
     }
@@ -179,7 +179,7 @@ struct ForMeAchievements: View {
             MedalView(achievement: a, size: medal)
             VStack(alignment: .leading, spacing: 2) {
                 Text(a.titel).font(.headline).foregroundStyle(a.erreicht ? Color.primary : Color.secondary)
-                Text(status(a)).font(.subheadline).foregroundStyle(.secondary)
+                Text(status(a)).font(.subheadline).foregroundStyle(a.erreicht ? Rank.text(a.rang) : Color.secondary)
             }
             Spacer(minLength: 0)
         }
@@ -203,6 +203,7 @@ struct AchievementDetail: View {
                 Text(achievement.text).font(.body).multilineTextAlignment(.center).foregroundStyle(.secondary)
                 if achievement.erreicht {
                     Text("\(Rank.label(achievement.rang)) · Stufe \(achievement.stufe) von \(achievement.stufen)").font(.headline)
+                        .foregroundStyle(Rank.text(achievement.rang))
                 }
                 VStack(spacing: 6) {
                     ProgressView(value: min(1, achievement.fortschritt))

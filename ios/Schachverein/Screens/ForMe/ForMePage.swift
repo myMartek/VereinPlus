@@ -35,6 +35,8 @@ struct ForMePage: View {
                     Button { choosingMe = true } label: { Label("Ich bin …", systemImage: "person.crop.circle") }
                         .accessibilityIdentifier("forme.ichbin.menue")
                     Button { model.page = .naechstes } label: { Label("Zum nächsten Spiel", systemImage: Page.naechstes.systemImage) }
+                    Divider()
+                    PageHelpButton(page: .fuerMich)
                 } label: {
                     Label("Mehr", systemImage: "ellipsis.circle")
                 }
@@ -132,7 +134,7 @@ private struct ForMeContent: View {
                         Text(spiel.titel).font(.title3.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                         if !spiel.liga.isEmpty { Text(spiel.liga).font(.subheadline).foregroundStyle(.secondary) }
                         HStack(spacing: 8) {
-                            Badge(text: spiel.heimspiel ? "Heimspiel" : "Auswärts", color: spiel.heimspiel ? .green : .blue)
+                            Badge(text: spiel.heimspiel ? "Heimspiel" : "Auswärts", color: spiel.heimspiel ? .green : .blue, systemImage: spiel.heimspiel ? "house.fill" : "car.fill")
                             if !spiel.brett.isEmpty { Text(boardLine(spiel)).font(.subheadline) }
                         }
                         .padding(.top, 2)

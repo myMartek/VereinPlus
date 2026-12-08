@@ -448,7 +448,7 @@ export function Statistics({ setup }: { setup?: StatisticsSetup }) {
       {!empty && view !== 'rekorde' && (
         <div className="subbar">
           {view === 'saison' && verband && (
-            <label className="check" title={`Alle Spieler der Liga aus den Spielberichten beim ${verband.name}`}>
+            <label className="check" title={`Alle Spieler der Liga aus den Spielberichten vom Verband (${verband.name})`}>
               <input type="checkbox" checked={leagueMode} onChange={(e) => setLeagueMode(e.target.checked)} />
               Ganze Liga zeigen
             </label>
@@ -561,8 +561,8 @@ export function Statistics({ setup }: { setup?: StatisticsSetup }) {
               {!query && (
                 <>
                   <p>
-                    Für den Vergleich liest die App die Spielberichte aller Mannschaften eurer Ligen beim{' '}
-                    {verband?.name ?? 'Verband'}. Das dauert beim ersten Mal etwa eine halbe Minute, danach werden nur
+                    Für den Vergleich liest die App die Spielberichte aller Mannschaften eurer Ligen vom Verband
+                    {verband ? ` (${verband.name})` : ''}. Das dauert beim ersten Mal etwa eine halbe Minute, danach werden nur
                     neue Berichte geholt.
                   </p>
                   <button className="btn primary" onClick={loadLeague} disabled={loading !== null || !(may('spielplan.abrufen') || may('ergebnisse.bearbeiten'))}>

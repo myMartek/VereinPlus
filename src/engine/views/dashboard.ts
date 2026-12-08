@@ -57,19 +57,19 @@ export const views: Record<string, View> = {
     ]
     if (hasAge)
       tiles.push({
-        label: 'Durchschnittsalter',
+        label: 'Ø Alter',
         value: fmt(stats.durchschnittsalter, 1),
-        sub: stats.juengstes === null ? '' : `jüngstes ${stats.juengstes} · ältestes ${stats.aeltestes} Jahre`
+        sub: stats.juengstes === null ? '' : `${stats.juengstes} bis ${stats.aeltestes} Jahre`
       })
     if (hasTenure)
       tiles.push({
-        label: 'Ø Vereinszugehörigkeit',
+        label: 'Ø Vereinsjahre',
         value: fmt(stats.durchschnittZugehoerigkeit, 1),
         sub: stats.laengsteZugehoerigkeit === null ? '' : `längste ${stats.laengsteZugehoerigkeit} Jahre`
       })
     if (hasEntry) tiles.push({ label: `Zugänge ${year}`, value: fmt(stats.zugaenge), sub: `${stats.abgaenge} Abgänge` })
     if (stats.dwzSchnitt !== null)
-      tiles.push({ label: 'DWZ-Schnitt', value: fmt(stats.dwzSchnitt), sub: `${stats.dwzAnzahl} Mitglieder mit DWZ` })
+      tiles.push({ label: 'DWZ-Schnitt', value: fmt(stats.dwzSchnitt), sub: `${stats.dwzAnzahl} mit DWZ` })
     if (stats.anmelden > 0 || stats.abmelden > 0)
       tiles.push({
         label: 'Beim Verband offen',

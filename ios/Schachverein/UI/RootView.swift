@@ -18,8 +18,9 @@ struct SchachvereinApp: App {
     }
 }
 
-/// iPhone und zugeklapptes iPhone Duo: Tab-Leiste (Übersicht, Nächstes Spiel, Mitglieder, Spielpläne, Mehr). iPad und aufgeklapptes iPhone Duo: Seitenleiste.
-/// Entscheidend ist allein die Breite des Fensters (Größenklasse), nicht das Gerät.
+/// iPhone und zugeklapptes iPhone Duo: Tab-Leiste (Hauptseiten und Mehr). iPad und aufgeklapptes iPhone Duo: Seitenleiste mit Gruppen.
+/// Entscheidend ist allein die Breite des Fensters (Größenklasse), nicht das Gerät. Ab iOS 18 eine einzige TabView (AdaptiveRoot),
+/// die beim Wechsel der Breite stehen bleibt; unter iOS 17 zwei getrennte Rahmen.
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -29,16 +30,26 @@ struct RootView: View {
         @Bindable var model = model
         Group {
             if let error = model.bootError, model.state == nil {
-                ContentUnavailableView("Start nicht möglich", systemImage: "exclamationmark.triangle", description: Text(error))
+                ContentUnavailableView {
+                    Label("Verein+ konnte nicht starten", systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text("Versuche es erneut. Hilft das nicht, beende die App und öffne sie wieder.\n\n\(error)")
+                } actions: {
+                    Button("Erneut versuchen") { model.retryStart() }
+                        .buttonStyle(.borderedProminent)
+                }
             } else if model.state == nil {
                 ProgressView("Daten werden geladen …")
+            } else if #available(iOS 18.0, *) {
+                AdaptiveRoot()
             } else if sizeClass == .regular {
                 SplitRoot()
             } else {
                 TabRoot()
             }
         }
-        .appMessages()
+        // Nur Hinweis-Fenster; Kurzmeldungen und Fortschritt zeigt der Rahmen jeder Seite (pageFrame) über der Tab-Leiste
+        .modifier(AppMessages(showsToast: false))
         .fileImporter(
             isPresented: Binding(get: { model.filePick != nil }, set: { if !$0 { model.filePickCancelled() } }),
             allowedContentTypes: contentTypes(model.filePick?.types ?? []),
@@ -51,7 +62,11 @@ struct RootView: View {
                 .presentationDetents([.medium, .large])
                 .ignoresSafeArea()
         }
-        .sheet(isPresented: $model.searching) {
+        // Im breiten Fenster ab iOS 18 ist die Suche ein Tab, sonst ein Blatt
+        .sheet(isPresented: Binding(
+            get: { model.searching && !RootLayout.searchUsesTab(sizeClass) },
+            set: { if !$0 { model.searching = false } }
+        )) {
             NavigationStack { SearchPage() }
                 .appMessages()
         }
@@ -83,7 +98,7 @@ struct RootView: View {
     }
 }
 
-// MARK: - iPhone
+// MARK: - iOS 17: iPhone
 
 private struct TabRoot: View {
     @Environment(AppModel.self) private var model
@@ -97,19 +112,24 @@ private struct TabRoot: View {
     private var rest: [Page] { model.pages.filter { !tabs.contains($0) } }
 
     var body: some View {
-        // Klassische Tabs (tabItem/tag): laufen gleich unter iOS 17 und neuer
+        // Klassische Tabs (tabItem/tag) für iOS 17; ab iOS 18 übernimmt AdaptiveRoot
         TabView(selection: $tab) {
             ForEach(tabs) { page in
                 NavigationStack { PageView(page: page) }
+                    .pageFrame()
                     .tabItem { Label(page.tabTitle, systemImage: page.systemImage) }
                     .tag(page.rawValue)
             }
             if !rest.isEmpty {
                 NavigationStack(path: $morePath) {
-                    MoreList(pages: rest) { open($0) }
-                        .navigationDestination(for: Page.self) { PageView(page: $0) }
+                    MoreList(pages: rest)
+                        .navigationDestination(for: Page.self) { page in
+                            PageView(page: page)
+                                .onAppear { opened(page) }
+                        }
                 }
-                .tabItem { Label("Mehr", systemImage: "ellipsis.circle") }
+                .pageFrame()
+                .tabItem { Label("Mehr", systemImage: MoreList.systemImage) }
                 .tag("mehr")
             }
         }
@@ -126,6 +146,12 @@ private struct TabRoot: View {
             if count == 0 { morePage = nil }
         }
         .onChange(of: model.page) { _, page in show(page) }
+    }
+
+    /// Unter „Mehr“ angetippte Seite merken
+    private func opened(_ page: Page) {
+        morePage = page
+        if model.page != page { model.page = page }
     }
 
     private func open(_ page: Page) {
@@ -147,49 +173,7 @@ private struct TabRoot: View {
     }
 }
 
-private struct MoreList: View {
-    @Environment(AppModel.self) private var model
-    let pages: [Page]
-    let open: (Page) -> Void
-
-    var body: some View {
-        List {
-            Section {
-                ClubHeader()
-            }
-            Section {
-                Button {
-                    model.searching = true
-                } label: {
-                    Label("Suchen", systemImage: "magnifyingglass")
-                }
-            }
-            Section {
-                ForEach(pages) { page in
-                    Button {
-                        open(page)
-                    } label: {
-                        HStack {
-                            Label(page.title, systemImage: page.systemImage)
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(.tertiary)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .tint(.primary)
-                }
-            }
-            if model.state?.sync != nil {
-                Section { SyncStatusRow() }
-            }
-        }
-        .navigationTitle("Mehr")
-    }
-}
-
-// MARK: - iPad und aufgeklapptes iPhone Duo
+// MARK: - iOS 17: iPad und aufgeklapptes iPhone Duo
 
 private struct SplitRoot: View {
     @Environment(AppModel.self) private var model
@@ -202,10 +186,19 @@ private struct SplitRoot: View {
                     ClubHeader()
                         .selectionDisabled()
                 }
+                // Hauptseiten wie in der Tab-Leiste, darunter die übrigen in Gruppen
                 Section {
-                    ForEach(model.pages) { page in
+                    ForEach(Page.tabBar(model.pages)) { page in
                         Label(page.title, systemImage: page.systemImage)
                             .tag(page)
+                    }
+                }
+                ForEach(PageGroup.groups(model.pages.filter { !Page.tabBar(model.pages).contains($0) })) { group in
+                    Section(group.title) {
+                        ForEach(group.pages) { page in
+                            Label(page.title, systemImage: page.systemImage)
+                                .tag(page)
+                        }
                     }
                 }
                 if model.state?.sync != nil {
@@ -215,9 +208,10 @@ private struct SplitRoot: View {
                     }
                 }
             }
-            .navigationTitle(model.state?.settings.vereinsname.isEmpty == false ? "Verein" : "Mitgliederverwaltung")
+            .navigationTitle(model.state?.settings.vereinsname.isEmpty == false ? "Verein" : "Verein+")
             .sidebarTitleHidden()
             .toolbar {
+                // Einziger Einstieg in die globale Suche
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         model.searching = true
@@ -231,12 +225,13 @@ private struct SplitRoot: View {
                 PageView(page: model.page)
             }
             .id(model.page)
+            .pageFrame()
         }
     }
 }
 
 /// Inhalt einer Seite; die Navigation (Stapel, Titelleiste) liefert der Rahmen. Jede Seite bekommt oben ein „?“
-/// zur passenden Seite der Anleitung.
+/// zur passenden Seite der Anleitung, ab iOS 26 als eigene Gruppe neben den Aktionen der Seite.
 struct PageView: View {
     @Environment(AppModel.self) private var model
     let page: Page
@@ -244,17 +239,17 @@ struct PageView: View {
     var body: some View {
         content
             .toolbar {
-                if let help = Self.help[page] {
+                if let help = Self.help[page], !Self.helpInPageMenu.contains(page) {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button {
-                            model.openManual(help)
-                        } label: {
-                            Label("Anleitung zu dieser Seite", systemImage: "questionmark.circle")
-                        }
+                        PageHelpButton(topic: help)
                     }
+                    HelpSpacer()
                 }
             }
     }
+
+    /// Seiten, deren eigenes Menü die Anleitung schon enthält (PageHelpButton); dort entfällt das „?“ in der Leiste
+    static let helpInPageMenu: Set<Page> = [.mitglieder, .mannschaft, .naechstes, .fuerMich]
 
     /// Wie PAGE_HELP in src/shared/manual.ts
     static let help: [Page: String] = [
@@ -285,6 +280,37 @@ struct PageView: View {
     }
 }
 
+/// Öffnet die passende Seite der Anleitung; auch als Eintrag im „…“-Menü einer Seite verwendbar
+struct PageHelpButton: View {
+    @Environment(AppModel.self) private var model
+    let topic: String
+
+    init(topic: String) { self.topic = topic }
+
+    /// Für das Menü einer Seite: Thema aus PageView.help
+    init?(page: Page) {
+        guard let topic = PageView.help[page] else { return nil }
+        self.topic = topic
+    }
+
+    var body: some View {
+        Button {
+            model.openManual(topic)
+        } label: {
+            Label("Anleitung zu dieser Seite", systemImage: "questionmark.circle")
+        }
+    }
+}
+
+/// Ab iOS 26: trennt das „?“ als eigene Gruppe von den Aktionen der Seite
+private struct HelpSpacer: ToolbarContent {
+    var body: some ToolbarContent {
+        if #available(iOS 26.0, *) {
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+        }
+    }
+}
+
 /// Logo, Vereinsname und Vereinsnummer wie oben in der Seitenleiste der Desktop-App.
 /// Vereinslogos sind meist breit (Wappen und Schriftzug), darum steht das Logo über dem Namen in voller Breite.
 struct ClubHeader: View {
@@ -303,7 +329,7 @@ struct ClubHeader: View {
                     ClubLogo(dataURL: "")
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(settings.vereinsname.isEmpty ? "Mitgliederverwaltung" : settings.vereinsname)
+                    Text(settings.vereinsname.isEmpty ? "Verein+" : settings.vereinsname)
                         .font(.headline)
                         .lineLimit(2)
                     Text(settings.zps.isEmpty ? "Noch kein Verein eingerichtet" : "Vereinsnummer \(settings.zps)")
@@ -343,30 +369,65 @@ struct SyncStatusRow: View {
     }
 }
 
-/// Hinweise, kurze Bestätigungen und Fortschritt; auch auf Blättern, damit sie nicht dahinter verschwinden
+/// Hinweise, kurze Bestätigungen und Fortschritt; auch auf Blättern, damit sie nicht dahinter verschwinden.
+/// Kurzmeldungen sitzen per safeAreaInset am unteren Rand des sicheren Bereichs, also über Tab-Leiste oder Home-Balken.
 struct AppMessages: ViewModifier {
     @Environment(AppModel.self) private var model
-    @Environment(\.horizontalSizeClass) private var sizeClass
+    /// Auf der Wurzel aus: dort zeigt der Rahmen jeder Seite die Kurzmeldungen (sonst lägen sie auf der Tab-Leiste)
+    var showsToast = true
 
+    @ViewBuilder
     func body(content: Content) -> some View {
-        content
-            .alert("Hinweis", isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } })) {
+        let parts = Self.split(model.alert ?? "", title: model.alertTitle)
+        let alerting = content
+            .alert(parts.title, isPresented: Binding(
+                get: { model.alert != nil },
+                set: { if !$0 { model.alert = nil; model.alertTitle = nil } }
+            )) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text(model.alert ?? "")
+                Text(parts.message)
             }
-            .overlay(alignment: .bottom) {
-                VStack(spacing: 8) {
-                    if let p = model.progress {
-                        ProgressBanner(done: p.done, total: p.total)
-                    }
-                    if let toast = model.toast {
-                        ToastView(text: toast)
-                    }
-                }
-                .padding(.bottom, sizeClass == .regular ? 24 : 64)
-                .animation(.snappy, value: model.toast)
+        if showsToast {
+            alerting.safeAreaInset(edge: .bottom, spacing: 0) { MessageStack() }
+        } else {
+            alerting
+        }
+    }
+
+    /// Titel je Anlass: ausdrücklich gesetzt, sonst der Anfang „Speichern nicht möglich: …“ als Titel, sonst allgemein
+    static func split(_ text: String, title: String?) -> (title: String, message: String) {
+        if let title, !title.isEmpty { return (title, text) }
+        if let colon = text.range(of: ": ") {
+            let head = text[..<colon.lowerBound].trimmingCharacters(in: .whitespaces)
+            let tail = text[colon.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
+            if !head.isEmpty, head.count <= 80, !head.contains("\n"), !tail.isEmpty {
+                return (head, tail)
             }
+        }
+        return ("Das hat nicht geklappt", text)
+    }
+}
+
+/// Fortschritt und Kurzmeldung übereinander; leer ohne Höhe
+struct MessageStack: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let visible = model.progress != nil || model.toast != nil
+        VStack(spacing: 8) {
+            if let p = model.progress {
+                ProgressBanner(done: p.done, total: p.total)
+            }
+            if let toast = model.toast {
+                ToastView(text: toast)
+            }
+        }
+        .padding(.bottom, visible ? 8 : 0)
+        .frame(maxWidth: .infinity)
+        // Bewegung reduzieren: nur kurz einblenden
+        .animation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy, value: model.toast)
     }
 }
 

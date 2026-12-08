@@ -125,6 +125,14 @@ final class AppModel {
     var progress: (done: Int, total: Int)?
     /// Fehlermeldung als Hinweis-Fenster
     var alert: String?
+    /// Titel des Hinweis-Fensters je Anlass; ohne Titel leitet die Oberfläche ihn aus der Meldung ab
+    var alertTitle: String?
+
+    /// Hinweis mit Titel zum Anlass, etwa showAlert(error.localizedDescription, title: "Speichern nicht möglich")
+    func showAlert(_ message: String, title: String? = nil) {
+        alertTitle = title
+        alert = message
+    }
     /// Kurze Bestätigung am unteren Rand
     var toast: String?
     /// Datei wählen (Anfrage der Engine): erlaubte Endungen und Nummer der Anfrage
@@ -180,6 +188,13 @@ final class AppModel {
         engine.start()
     }
 
+    /// Nach gescheitertem Start erneut versuchen (Knopf auf der Fehlerseite)
+    func retryStart() {
+        guard state == nil else { return }
+        bootError = nil
+        Engine.shared.start()
+    }
+
     private func apply(_ new: AppState) {
         state = new
         if !pages.contains(page) { page = pages.first ?? .einstellungen }
@@ -217,17 +232,24 @@ final class AppModel {
                 try await work()
                 if let success { showToast(success) }
             } catch {
-                alert = error.localizedDescription
+                showAlert(error.localizedDescription)
             }
         }
     }
 
     func showToast(_ text: String) {
-        withAnimation { toast = text }
+        withAnimation(Self.toastAnimation) { toast = text }
+        // VoiceOver liest die Kurzmeldung vor, sie erscheint ja ohne Fokuswechsel
+        AccessibilityNotification.Announcement(text).post()
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(3))
-            if toast == text { withAnimation { toast = nil } }
+            if toast == text { withAnimation(Self.toastAnimation) { toast = nil } }
         }
+    }
+
+    /// Bei „Bewegung reduzieren“ nur kurz einblenden statt federn
+    private static var toastAnimation: Animation {
+        UIAccessibility.isReduceMotionEnabled ? .easeInOut(duration: 0.2) : .default
     }
 
     // MARK: Anfragen der Engine

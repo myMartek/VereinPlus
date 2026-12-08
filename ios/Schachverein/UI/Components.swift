@@ -14,6 +14,8 @@ struct EngineView<T: Decodable & Sendable, Args: Encodable & Hashable, Content: 
 
     @State private var value: T?
     @State private var error: String?
+    /// Erhöht „Erneut versuchen“ und startet so das Laden neu
+    @State private var attempt = 0
 
     init(_ name: String, args: Args, @ViewBuilder content: @escaping (T) -> Content) {
         self.name = name
@@ -26,13 +28,23 @@ struct EngineView<T: Decodable & Sendable, Args: Encodable & Hashable, Content: 
             if let value {
                 content(value)
             } else if let error {
-                ContentUnavailableView("Fehler", systemImage: "exclamationmark.triangle", description: Text(error))
+                ContentUnavailableView {
+                    Label("Inhalt konnte nicht geladen werden", systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text(error)
+                } actions: {
+                    Button("Erneut versuchen") {
+                        self.error = nil
+                        attempt += 1
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
             } else {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .task(id: Key(revision: model.revision, args: args)) {
+        .task(id: Key(revision: model.revision, args: args, attempt: attempt)) {
             do {
                 value = try await model.view(name, args)
                 error = nil
@@ -45,6 +57,7 @@ struct EngineView<T: Decodable & Sendable, Args: Encodable & Hashable, Content: 
     private struct Key: Hashable {
         let revision: Int
         let args: Args
+        let attempt: Int
     }
 }
 
@@ -77,18 +90,52 @@ extension MemberStatus {
     }
 }
 
-/// Kleines farbiges Etikett
+/// Kleines farbiges Etikett; Schrift in der kräftigeren Tonart aus dem Asset-Katalog (mind. 4,5:1 hell und dunkel),
+/// Grund in der leichten Tönung der Systemfarbe. Optional mit Symbol, damit die Aussage nicht nur an der Farbe hängt.
 struct Badge: View {
     let text: String
     var color: Color = .secondary
+    var systemImage: String?
 
     var body: some View {
-        Text(text)
-            .font(.caption.weight(.semibold))
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
-            .foregroundStyle(color)
-            .background(color.opacity(0.14), in: Capsule())
+        Group {
+            if let systemImage {
+                Label(text, systemImage: systemImage)
+                    .labelStyle(BadgeLabelStyle())
+            } else {
+                Text(text)
+            }
+        }
+        .font(.caption.weight(.semibold))
+        .padding(.horizontal, 7)
+        .padding(.vertical, 2)
+        .foregroundStyle(color.badgeText)
+        .background(color.opacity(0.14), in: Capsule())
+    }
+}
+
+/// Symbol und Text eng nebeneinander
+private struct BadgeLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 3) {
+            configuration.icon.imageScale(.small)
+            configuration.title
+        }
+    }
+}
+
+extension Color {
+    /// Gut lesbare Schriftfarbe zu einer Etikettfarbe: dunkler im hellen, heller im dunklen Modus
+    var badgeText: Color {
+        switch self {
+        case .green: Color("StatusGreen")
+        case .blue: Color("StatusBlue")
+        case .orange: Color("StatusOrange")
+        case .red: Color("StatusRed")
+        case .purple: Color("StatusPurple")
+        case .gray, .secondary: Color("StatusGray")
+        default: self
+        }
     }
 }
 
@@ -107,27 +154,48 @@ extension Color {
 }
 
 /// Kennzahl wie die Kacheln der Übersicht
+/// Titel einzeilig (keine Silbentrennung), Zusatz höchstens `detailLines` Zeilen; bei großen Schriftgrößen darf beides umbrechen.
+/// Füllt die Höhe, die ihm ein Grid gibt, damit Kacheln einer Reihe gleich hoch sind.
 struct StatTile: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let label: String
     let value: String
     var detail: String = ""
+    var detailLines = 2
 
     var body: some View {
+        let large = typeSize.isAccessibilitySize
         VStack(alignment: .leading, spacing: 4) {
-            Text(label).font(.subheadline).foregroundStyle(.secondary)
-            Text(value).font(.title.weight(.bold)).monospacedDigit()
+            Text(label)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .lineLimit(large ? 3 : 1)
+                .minimumScaleFactor(0.85)
+                // „Ø Alter“ vorlesen als „Durchschnitt: Alter“
+                .accessibilityLabel(label.replacingOccurrences(of: "Ø ", with: "Durchschnitt: "))
+            Text(value)
+                .font(.title.weight(.bold))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
             if !detail.isEmpty {
-                Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                Text(detail)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(large ? nil : detailLines)
+                    .minimumScaleFactor(detailLines == 1 ? 0.85 : 1)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding()
         .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14))
+        .accessibilityElement(children: .combine)
     }
 }
 
 /// Vereinslogo aus einer Data-URL, auf hellem Grund wie auf Papier: Logos sind fast immer für Weiß gemacht und
-/// verschwinden sonst im Dark Mode. Ohne Logo ein Symbol in der Akzentfarbe.
+/// verschwinden sonst im Dark Mode. Im Dark Mode ist das Papier etwas gedämpft (LogoPaper), der Rand in Trennlinienfarbe.
+/// Ohne Logo ein Symbol in der Akzentfarbe.
 struct ClubLogo: View {
     let dataURL: String
     var height: CGFloat = 44
@@ -140,8 +208,8 @@ struct ClubLogo: View {
                 .frame(height: height)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
-                .background(Color.white, in: RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.black.opacity(0.08)))
+                .background(Color("LogoPaper"), in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color(uiColor: .separator)))
                 .accessibilityLabel("Vereinslogo")
         } else {
             Image(systemName: "checkerboard.rectangle")
@@ -216,12 +284,19 @@ struct ProgressBanner: View {
         .padding(12)
         .frame(maxWidth: 360)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+        // VoiceOver: ein Element mit Fortschritt als Wert
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Abruf beim Verband")
+        .accessibilityValue("\(done) von \(total)")
+        .accessibilityAddTraits(.updatesFrequently)
         .padding(.horizontal)
     }
 }
 
+/// Kurze Bestätigung am unteren Rand; die VoiceOver-Ansage kommt aus AppModel.showToast
 struct ToastView: View {
     let text: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Text(text)
@@ -232,7 +307,8 @@ struct ToastView: View {
             .background(.regularMaterial, in: Capsule())
             .shadow(radius: 8, y: 2)
             .padding(.horizontal)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+            // Bewegung reduzieren: nur einblenden, nicht hochschieben
+            .transition(reduceMotion ? AnyTransition.opacity : AnyTransition.move(edge: .bottom).combined(with: .opacity))
     }
 }
 

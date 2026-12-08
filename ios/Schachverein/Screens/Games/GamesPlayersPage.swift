@@ -11,6 +11,11 @@ struct GamesPlayersPage: View {
     @State private var updating = false
     @State private var checking = false
     @State private var width: CGFloat = 0
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// Spaltenbreiten wachsen mit der Schrift
+    @ScaledMetric(relativeTo: .body) private var unit: CGFloat = 1
+    /// Spalten erst ab genug Breite für die gewählte Schrift; ab sehr großer Schrift gestapelte Zeilen
+    private var wide: Bool { width >= 700 * unit && !typeSize.isAccessibilitySize }
     /// Sortierung wie in der Engine (partien, name, verein, dwz, elo); `aufsteigend` nil: übliche Richtung
     @State private var sortierung = "partien"
     @State private var aufsteigend: Bool?
@@ -214,24 +219,24 @@ struct GamesPlayersPage: View {
             }
             ForEach(data.spieler) { player in
                 if player.fideId.isEmpty {
-                    GamesPlayerRow(player: player, wide: width >= 700)
+                    GamesPlayerRow(player: player, wide: wide)
                 } else {
                     NavigationLink {
                         GamesProfilePage(fideId: player.fideId, name: player.name)
                     } label: {
-                        GamesPlayerRow(player: player, wide: width >= 700)
+                        GamesPlayerRow(player: player, wide: wide)
                     }
                 }
             }
         } header: {
-            if width >= 700 {
+            if wide {
                 HStack {
                     Text("Spieler mit Partien · \(data.anzahl)")
                     headerButton("name", "Name")
                     Spacer()
-                    headerButton("dwz", "DWZ").frame(width: 56, alignment: .trailing)
-                    headerButton("elo", "Elo").frame(width: 56, alignment: .trailing)
-                    headerButton("partien", "Partien").frame(width: 64, alignment: .trailing)
+                    headerButton("dwz", "DWZ").frame(width: 56 * unit, alignment: .trailing)
+                    headerButton("elo", "Elo").frame(width: 56 * unit, alignment: .trailing)
+                    headerButton("partien", "Partien").frame(width: 64 * unit, alignment: .trailing)
                 }
             } else {
                 Text((data.anzahl > data.spieler.count ? "Spieler mit Partien · \(data.spieler.count) von \(data.anzahl)" : "Spieler mit Partien · \(data.anzahl)") + sortText)
@@ -276,10 +281,41 @@ struct GamesPlayersPage: View {
 
 /// Spieler mit Verein, DWZ, Elo und Zahl der Partien
 private struct GamesPlayerRow: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .body) private var unit: CGFloat = 1
     let player: GamesPlayer
     let wide: Bool
 
     var body: some View {
+        if typeSize.isAccessibilitySize {
+            stacked
+        } else {
+            row
+        }
+    }
+
+    /// Sehr große Schrift: Name, Verein mit Wertungszahlen und Partien untereinander
+    private var stacked: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if !player.titel.isEmpty { Badge(text: player.titel, color: .orange) }
+            Text(player.name).fontWeight(.medium)
+            let detail = [player.verein, player.dwz.map { "DWZ \($0)" }, player.elo.map { "Elo \($0)" }].compactMap { $0 }.filter { !$0.isEmpty }
+            if !detail.isEmpty {
+                Text(detail.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary)
+            }
+            if player.fideId.isEmpty {
+                Text("ohne FIDE-ID").font(.footnote).foregroundStyle(.tertiary)
+            } else {
+                Text(player.partien == 1 ? "1 Partie" : "\(player.partien) Partien")
+                    .font(.subheadline)
+                    .foregroundStyle(player.partien > 0 ? .primary : .secondary)
+            }
+        }
+        .monospacedDigit()
+        .accessibilityElement(children: .combine)
+    }
+
+    private var row: some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
@@ -295,9 +331,9 @@ private struct GamesPlayerRow: View {
             }
             Spacer(minLength: 4)
             if wide {
-                Text(player.dwz.map(String.init) ?? "–").frame(width: 56, alignment: .trailing)
-                Text(player.elo.map(String.init) ?? "–").frame(width: 56, alignment: .trailing)
-                Text(player.fideId.isEmpty ? "–" : "\(player.partien)").frame(width: 64, alignment: .trailing)
+                Text(player.dwz.map(String.init) ?? "–").frame(width: 56 * unit, alignment: .trailing)
+                Text(player.elo.map(String.init) ?? "–").frame(width: 56 * unit, alignment: .trailing)
+                Text(player.fideId.isEmpty ? "–" : "\(player.partien)").frame(width: 64 * unit, alignment: .trailing)
             } else if player.fideId.isEmpty {
                 Text("ohne FIDE-ID").font(.footnote).foregroundStyle(.tertiary)
             } else {

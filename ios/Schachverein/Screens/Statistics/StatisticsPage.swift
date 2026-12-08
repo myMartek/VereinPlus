@@ -76,7 +76,11 @@ struct StatisticsPage: View {
                 Section {
                     controls(data)
                 } footer: {
-                    Text(data.partien)
+                    if data.leagueMode, let verband = data.verband {
+                        Text("Ganze Liga aus den Spielberichten vom Verband (\(verband)) · \(data.partien)")
+                    } else {
+                        Text(data.partien)
+                    }
                 }
                 main(data)
             }
@@ -151,43 +155,27 @@ struct StatisticsPage: View {
         }
     }
 
+    /// Ansicht oben, alle Filter gesammelt in einem Menü statt untereinander
     @ViewBuilder private func controls(_ data: StatisticsData) -> some View {
         viewPicker
-        if args.view == .saison {
-            if let verband = data.verband {
-                Toggle(isOn: $args.leagueMode) {
-                    Text("Ganze Liga zeigen")
-                    Text("Alle Spieler der Liga aus den Spielberichten beim \(verband)")
-                }
-            }
-            if data.leagueMode {
-                if !data.ligen.isEmpty {
-                    Picker("Liga", selection: Binding(get: { data.league ?? "" }, set: { args.leagueKey = $0 })) {
-                        ForEach(data.ligen, id: \.key) { Text($0.label).tag($0.key) }
-                    }
-                    .pickerStyle(.menu)
-                }
-                Button {
-                    Task { await loadLeague() }
-                } label: {
-                    HStack {
-                        Label(leagueButtonTitle, systemImage: "arrow.clockwise")
-                        Spacer()
-                        if loadingLeague {
-                            ProgressView()
-                        } else if !data.leagueStand.isEmpty {
-                            Text("Stand \(data.leagueStand)").foregroundStyle(.secondary)
-                        }
+        if hasFilters(data) {
+            filterMenu(data)
+        }
+        if args.view == .saison && data.leagueMode {
+            Button {
+                Task { await loadLeague() }
+            } label: {
+                HStack {
+                    Label(leagueButtonTitle, systemImage: "arrow.clockwise")
+                    Spacer()
+                    if loadingLeague {
+                        ProgressView()
+                    } else if !data.leagueStand.isEmpty {
+                        Text("Stand \(data.leagueStand)").foregroundStyle(.secondary)
                     }
                 }
-                .disabled(loadingLeague || !data.canLoadLeague)
-            } else {
-                Picker("Saison", selection: $args.year) {
-                    Text(data.latest).tag(Int?.none)
-                    ForEach(data.years, id: \.jahr) { Text($0.label).tag(Int?.some($0.jahr)) }
-                }
-                .pickerStyle(.menu)
             }
+            .disabled(loadingLeague || !data.canLoadLeague)
         }
         if args.view == .mannschaften {
             Picker("Diagramm", selection: $args.metric) {
@@ -197,18 +185,78 @@ struct StatisticsPage: View {
             }
             .pickerStyle(.segmented)
         }
-        if args.view.isPlayerView && args.view != .saison {
-            Picker("Spieler", selection: $args.minGames) {
-                Text("Alle Spieler").tag(0)
-                Text("ab 10 Spielen").tag(10)
-                Text("ab 50 Spielen").tag(50)
-                Text("ab 100 Spielen").tag(100)
+    }
+
+    private func hasFilters(_ data: StatisticsData) -> Bool {
+        args.view == .saison || args.view.isPlayerView
+    }
+
+    private func filterMenu(_ data: StatisticsData) -> some View {
+        Menu {
+            if args.view == .saison {
+                if data.verband != nil {
+                    Toggle(isOn: $args.leagueMode) {
+                        Text("Ganze Liga zeigen")
+                        Text("Aus den Spielberichten vom Verband")
+                    }
+                }
+                if data.leagueMode {
+                    if !data.ligen.isEmpty {
+                        Picker("Liga", selection: Binding(get: { data.league ?? "" }, set: { args.leagueKey = $0 })) {
+                            ForEach(data.ligen, id: \.key) { Text($0.label).tag($0.key) }
+                        }
+                        .pickerStyle(.menu)
+                    }
+                } else {
+                    Picker("Saison", selection: $args.year) {
+                        Text(data.latest).tag(Int?.none)
+                        ForEach(data.years, id: \.jahr) { Text($0.label).tag(Int?.some($0.jahr)) }
+                    }
+                    .pickerStyle(.menu)
+                }
             }
-            .pickerStyle(.menu)
+            if args.view.isPlayerView && args.view != .saison {
+                Picker("Spieler", selection: $args.minGames) {
+                    Text("Alle Spieler").tag(0)
+                    Text("ab 10 Spielen").tag(10)
+                    Text("ab 50 Spielen").tag(50)
+                    Text("ab 100 Spielen").tag(100)
+                }
+                .pickerStyle(.menu)
+            }
+            if args.view.isPlayerView && !data.leagueMode {
+                Toggle("Nur aktuelle Mitglieder", isOn: $args.onlyMembers)
+            }
+        } label: {
+            HStack(spacing: 8) {
+                Label("Filter", systemImage: "line.3.horizontal.decrease.circle")
+                Spacer(minLength: 8)
+                Text(filterSummary(data))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .contentShape(Rectangle())
         }
-        if args.view.isPlayerView && !data.leagueMode {
-            Toggle("Nur aktuelle Mitglieder", isOn: $args.onlyMembers)
+        .accessibilityValue(filterSummary(data))
+    }
+
+    /// Kurzfassung der gewählten Filter für die Menüzeile
+    private func filterSummary(_ data: StatisticsData) -> String {
+        var parts: [String] = []
+        if args.view == .saison {
+            if data.leagueMode {
+                parts.append(data.ligen.first { $0.key == data.league }?.label ?? "Ganze Liga")
+            } else {
+                parts.append(data.years.first { $0.jahr == args.year }?.label ?? data.latest)
+            }
         }
+        if args.view.isPlayerView && args.view != .saison && args.minGames > 0 {
+            parts.append("ab \(args.minGames) Spielen")
+        }
+        if args.view.isPlayerView && !data.leagueMode && args.onlyMembers {
+            parts.append("nur Mitglieder")
+        }
+        return parts.isEmpty ? "Alle" : parts.joined(separator: " · ")
     }
 
     private var leagueButtonTitle: String {

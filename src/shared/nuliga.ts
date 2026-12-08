@@ -339,7 +339,7 @@ export async function loadOnlineResults(options: LoadOptions): Promise<OnlineRes
     }),
     zps
   )
-  if (!club) return { ...base, error: `Der Verein ${zps} wurde beim ${fed.name} nicht gefunden.` }
+  if (!club) return { ...base, error: `Der Verein ${zps} wurde beim Verband (${fed.name}) nicht gefunden.` }
   base.verein = club.name
 
   await wait()
@@ -673,7 +673,7 @@ export async function loadSchedule(options: ScheduleOptions): Promise<Schedule> 
     }),
     zps
   )
-  if (!club) return { ...base, error: `Der Verein ${zps} wurde beim ${fed.name} nicht gefunden.` }
+  if (!club) return { ...base, error: `Der Verein ${zps} wurde beim Verband (${fed.name}) nicht gefunden.` }
 
   await wait()
   const refs = parseClubTeams(await options.fetchPage({ url: `${fed.origin}${APP}/clubTeams?club=${club.id}` }))

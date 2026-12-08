@@ -4,6 +4,7 @@ import SwiftUI
 /// voraussichtlichem Gegner samt Profil und der ganzen Liga. Gerechnet in src/engine/views/nextgame.ts.
 struct NextGameGamePage: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Gewählte Begegnung; nil = die nächste
     @State private var key: String?
     @State private var detail: NextGameDetailData?
@@ -60,6 +61,8 @@ struct NextGameGamePage: View {
                             Label("FIDE-Partien", systemImage: Page.partien.systemImage)
                         }
                     }
+                    Divider()
+                    PageHelpButton(page: .naechstes)
                 } label: {
                     Label("Mehr", systemImage: "ellipsis.circle")
                 }
@@ -124,7 +127,7 @@ struct NextGameGamePage: View {
                     }
                 }
             }
-            .animation(.default, value: spiel.key)
+            .animation(reduceMotion ? nil : .default, value: spiel.key)
         } else {
             ContentUnavailableView {
                 Label("Kein Spiel in Sicht", systemImage: "checkerboard.rectangle")
@@ -146,12 +149,18 @@ struct NextGameGamePage: View {
 
     // MARK: Kopf mit Blättern
 
-    private func pagerTitle(_ index: Int?) -> String {
-        switch index {
-        case 0: "Nächstes Spiel"
-        case 1: "Übernächstes Spiel"
-        case let i? where i > 1: "\(i + 1). Spiel"
-        default: "Spiel"
+    /// „Spiel 2 von 6“; ohne Platz in der Liste (älteres Spiel) nur „Kommende Spiele“
+    private func pagerTitle(_ data: NextGameDetailData) -> String {
+        if let i = data.index, i >= 0, let n = data.anzahl { return "Spiel \(i + 1) von \(n)" }
+        return "Kommende Spiele"
+    }
+
+    /// Tabellenplätze beider Mannschaften, falls bekannt; der Gegner steht schon in der Paarung
+    private func rankLine(_ spiel: NextGameMatch) -> String {
+        switch (spiel.eigenerRang, spiel.gegnerRang) {
+        case let (e?, g?): "Tabelle: wir \(e)., \(spiel.gegner) \(g)."
+        case let (nil, g?): "\(spiel.gegner) steht auf Platz \(g)"
+        default: ""
         }
     }
 
@@ -160,54 +169,46 @@ struct NextGameGamePage: View {
             if (data.anzahl ?? 0) > 1 || (data.index ?? 0) < 0 {
                 pager(data)
             }
-            let info = VStack(alignment: .leading, spacing: 6) {
-                Text(spiel.wann)
-                    .font(.headline)
+            VStack(alignment: .leading, spacing: 6) {
+                // Datum und Heim/Auswärts als Badge in einer Zeile
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(spiel.wann)
+                        .font(.headline)
+                    Spacer(minLength: 4)
+                    Badge(text: spiel.art, color: spiel.heimspiel ? .green : .blue, systemImage: spiel.heimspiel ? "house.fill" : "car.fill")
+                }
                 Text([spiel.liga, spiel.runde.isEmpty ? "" : "Runde \(spiel.runde)"].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Text(spiel.titel)
                     .font(.title3.weight(.semibold))
                     .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 6) {
-                    Text("Gegner")
+                    .accessibilityAddTraits(.isHeader)
+                let rank = rankLine(spiel)
+                if !rank.isEmpty {
+                    Text(rank)
+                        .font(.subheadline)
                         .foregroundStyle(.secondary)
-                    Text(spiel.gegnerText).fontWeight(.medium)
                 }
-                .font(.subheadline)
             }
-            let art = Text(spiel.art)
-                .font(.largeTitle.weight(.bold))
-                .foregroundStyle(spiel.heimspiel ? Color.green : Color.blue)
-                .accessibilityAddTraits(.isHeader)
-            if wide {
-                HStack(alignment: .center, spacing: 16) {
-                    info
-                    Spacer(minLength: 8)
-                    art
-                }
-                .padding(.vertical, 4)
-            } else {
-                VStack(alignment: .leading, spacing: 10) {
-                    info
-                    art
-                }
-                .padding(.vertical, 4)
-            }
+            .padding(.vertical, 4)
+            .accessibilityElement(children: .combine)
         }
     }
 
+    /// Blättern: zwei deutliche Knöpfe und dazwischen die Auswahl aus allen kommenden Spielen
     private func pager(_ data: NextGameDetailData) -> some View {
-        HStack {
+        HStack(spacing: 12) {
             Button {
                 key = data.vorher
             } label: {
-                Image(systemName: "chevron.backward")
-                    .frame(minWidth: 32, minHeight: 32)
+                Label("Vorheriges Spiel", systemImage: "chevron.backward")
+                    .labelStyle(.iconOnly)
+                    .frame(minWidth: 28, minHeight: 28)
             }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.circle)
             .disabled(data.vorher == nil)
-            .accessibilityLabel("Vorheriges Spiel")
-            Spacer(minLength: 4)
             Menu {
                 ForEach(Array((list?.spiele ?? []).enumerated()), id: \.element.key) { i, game in
                     Button {
@@ -221,26 +222,28 @@ struct NextGameGamePage: View {
                     }
                 }
             } label: {
-                VStack(spacing: 1) {
-                    Text(pagerTitle(data.index)).font(.subheadline.weight(.semibold))
-                    if let i = data.index, i >= 0, let n = data.anzahl {
-                        Text("\(i + 1) von \(n)").font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                    }
+                HStack(spacing: 4) {
+                    Text(pagerTitle(data)).monospacedDigit()
+                    Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.semibold))
+                        .accessibilityHidden(true)
                 }
-                .frame(maxWidth: .infinity)
+                .font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
             }
-            .accessibilityHint("Liste der kommenden Spiele")
-            Spacer(minLength: 4)
+            .buttonStyle(.borderless)
+            .accessibilityHint("Wählt eines der kommenden Spiele")
             Button {
                 key = data.nachher
             } label: {
-                Image(systemName: "chevron.forward")
-                    .frame(minWidth: 32, minHeight: 32)
+                Label("Nächstes Spiel danach", systemImage: "chevron.forward")
+                    .labelStyle(.iconOnly)
+                    .frame(minWidth: 28, minHeight: 28)
             }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.circle)
             .disabled(data.nachher == nil)
-            .accessibilityLabel("Nächstes Spiel danach")
         }
-        .buttonStyle(.borderless)
     }
 
     private func menuText(_ game: NextGameListItem) -> String {
@@ -465,7 +468,7 @@ struct NextGameGamePage: View {
                         .listRowBackground(row.eigen ? Color.accentColor.opacity(0.12) : nil)
                 }
             } header: {
-                Text("Tabelle \(liga.liga) · \(liga.saison)")
+                ScheduleSectionHeader(title: "Tabelle", detail: [liga.liga, liga.saison].filter { !$0.isEmpty }.joined(separator: " · "))
             } footer: {
                 if let url = URL(string: liga.url), !liga.url.isEmpty {
                     Link("Liga im Ergebnisdienst öffnen", destination: url)
@@ -474,7 +477,7 @@ struct NextGameGamePage: View {
             }
         }
         ForEach(liga.runden) { round in
-            Section(round.titel) {
+            Section {
                 ForEach(round.spiele) { fixture in
                     ScheduleFixtureRow(fixture: fixture, label: fixture.zeit, highlight: fixture.eigen, current: fixture.hervorgehoben == true) {
                         if !fixture.bericht.isEmpty {
@@ -484,6 +487,8 @@ struct NextGameGamePage: View {
                         }
                     }
                 }
+            } header: {
+                ScheduleSectionHeader(title: round.titel)
             }
         }
     }

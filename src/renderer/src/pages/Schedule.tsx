@@ -533,7 +533,7 @@ export function SchedulePage() {
             <p>
               {schedule
                 ? `Beim ${verband.name} ist der Verein in dieser Saison in keiner Liga gemeldet.`
-                : `Die App liest beim ${verband.name} die Ligen, in denen deine Mannschaften spielen: Tabelle, Spielplan und Spielberichte. Nichts wird verändert, es wird nur gelesen.`}
+                : `Die App liest beim Verband (${verband.name}) die Ligen, in denen deine Mannschaften spielen: Tabelle, Spielplan und Spielberichte. Nichts wird verändert, es wird nur gelesen.`}
             </p>
             {button}
           </div>

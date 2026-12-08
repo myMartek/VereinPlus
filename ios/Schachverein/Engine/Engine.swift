@@ -42,10 +42,15 @@ final class Engine: @unchecked Sendable {
 
     private init() {}
 
+    /// Beobachter für den Vordergrund nur einmal anmelden, auch wenn start() nach einem Fehler erneut läuft
+    private var observing = false
+
     // MARK: Start
 
     func start() {
         queue.async { self.boot() }
+        guard !observing else { return }
+        observing = true
         // Fälliges Backup, wenn die App wieder in den Vordergrund kommt (beim Start prüft die Engine selbst)
         NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil) { _ in
             Task { _ = try? await Engine.shared.callRaw("backupIfDue", []) }

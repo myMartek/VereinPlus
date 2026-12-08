@@ -1,3 +1,4 @@
+import Accessibility
 import Charts
 import SwiftUI
 
@@ -38,15 +39,25 @@ struct StatisticsChartSeries: Decodable, Hashable, Sendable {
     }
 }
 
-/// Liniendiagramm wie LineChart am Desktop: Beschriftung je Stelle, Werte der gewählten Stelle beim Tippen oder Ziehen
+/// Liniendiagramm wie LineChart am Desktop: Beschriftung je Stelle, Werte der gewählten Stelle beim Tippen oder Ziehen.
+/// VoiceOver bekommt einen Audio-Graphen (Diagrammbeschreibung).
 struct StatisticsLineChart: View {
     let labels: [String]
     /// Ausgeschriebene Bezeichnung je Stelle für die Werte-Anzeige
     let titles: [String]
     let series: [StatisticsChartSeries]
     var height: CGFloat = 190
+    /// y-Achse ab 0 (z. B. Mitgliederzahlen); sonst beginnt sie beim kleinsten Wert und ist beschriftet
+    var includesZero = false
+    /// Titel für den Audio-Graphen; leer = Namen der Reihen
+    var title = ""
 
     @State private var selected: String?
+    @State private var width: CGFloat = 0
+    /// Rand links und rechts, damit erste und letzte Beschriftung nicht abgeschnitten werden
+    @ScaledMetric(relativeTo: .caption2) private var edge: CGFloat = 14
+    /// Ungefähre Breite eines Zeichens der Achsenbeschriftung
+    @ScaledMetric(relativeTo: .caption2) private var charWidth: CGFloat = 7
 
     private struct Point: Identifiable {
         let id: String
@@ -72,10 +83,14 @@ struct StatisticsLineChart: View {
         }
     }
 
-    /// Wie am Desktop höchstens etwa zwölf Beschriftungen
+    /// Höchstens zwölf Beschriftungen wie am Desktop, auf schmalen Diagrammen weniger, damit keine gekürzt wird;
+    /// gezählt vom Ende, damit die jüngste Stelle immer beschriftet ist
     private var axisLabels: [String] {
-        let step = max(1, Int((Double(labels.count) / 12).rounded(.up)))
-        return labels.enumerated().filter { $0.offset % step == 0 }.map(\.element)
+        let longest = CGFloat(labels.map(\.count).max() ?? 4)
+        let fit = width > 0 ? max(2, Int(width / (longest * charWidth + 10))) : 12
+        let step = max(1, Int((Double(labels.count) / Double(min(12, fit))).rounded(.up)))
+        let n = labels.count
+        return labels.enumerated().filter { (n - 1 - $0.offset) % step == 0 }.map(\.element)
     }
 
     var body: some View {
@@ -100,7 +115,8 @@ struct StatisticsLineChart: View {
                 }
             }
             .chartForegroundStyleScale(domain: series.map(\.label), range: series.map(\.swiftColor))
-            .chartYScale(domain: .automatic(includesZero: false))
+            .chartYScale(domain: .automatic(includesZero: includesZero))
+            .chartXScale(range: .plotDimension(padding: edge))
             .chartXAxis {
                 AxisMarks(values: axisLabels) { _ in
                     AxisValueLabel()
@@ -109,6 +125,8 @@ struct StatisticsLineChart: View {
             .chartXSelection(value: $selected)
             .chartLegend(position: .bottom, alignment: .leading)
             .frame(height: height)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .accessibilityChartDescriptor(self)
         }
     }
 
@@ -132,6 +150,34 @@ struct StatisticsLineChart: View {
     }
 }
 
+extension StatisticsLineChart: AXChartDescriptorRepresentable {
+    func makeChartDescriptor() -> AXChartDescriptor {
+        let all = series.flatMap { $0.values.compactMap { $0 } }
+        let low = includesZero ? min(0, all.min() ?? 0) : (all.min() ?? 0)
+        let high = max(all.max() ?? 0, low + 1)
+        let x = AXCategoricalDataAxisDescriptor(title: "Zeitpunkt", categoryOrder: labels)
+        let y = AXNumericDataAxisDescriptor(
+            title: series.count == 1 ? series[0].label : "Wert",
+            range: low...high,
+            gridlinePositions: []
+        ) { Fmt.number(Int($0.rounded())) }
+        let data = series.map { s in
+            AXDataSeriesDescriptor(name: s.label, isContinuous: true, dataPoints: s.values.enumerated().compactMap { i, value in
+                guard let value, i < labels.count else { return nil }
+                return AXDataPoint(x: labels[i], y: value)
+            })
+        }
+        return AXChartDescriptor(
+            title: title.isEmpty ? series.map(\.label).joined(separator: ", ") : title,
+            summary: nil,
+            xAxis: x,
+            yAxis: y,
+            additionalAxes: [],
+            series: data
+        )
+    }
+}
+
 /// Karte mit Überschrift, wie die Karten der Desktop-Übersicht
 struct StatisticsCard<Content: View>: View {
     let title: String
@@ -141,7 +187,7 @@ struct StatisticsCard<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 4) {
-                Text(title).font(.headline)
+                Text(title).font(.headline).accessibilityAddTraits(.isHeader)
                 if !detail.isEmpty {
                     Text("· \(detail)").font(.subheadline).foregroundStyle(.secondary)
                 }

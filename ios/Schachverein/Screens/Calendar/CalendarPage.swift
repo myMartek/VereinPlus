@@ -256,6 +256,9 @@ private struct CalendarGrid: View {
     /// Neuer Termin an einem Tag; nil ohne Recht
     let new: ((String) -> Void)?
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .callout) private var dayCircle: CGFloat = 34
+
     private static let weekdays = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 
     private var byDay: [String: [CalendarEntry]] {
@@ -271,16 +274,21 @@ private struct CalendarGrid: View {
                 Button("Heute", action: today)
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                // Trefferfläche 44 × 44 pt
                 Button {
                     step(-1)
                 } label: {
-                    Image(systemName: "chevron.left").frame(width: 28, height: 28)
+                    Image(systemName: "chevron.left")
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Voriger Monat")
                 Button {
                     step(1)
                 } label: {
-                    Image(systemName: "chevron.right").frame(width: 28, height: 28)
+                    Image(systemName: "chevron.right")
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Nächster Monat")
             }
@@ -312,7 +320,7 @@ private struct CalendarGrid: View {
         .simultaneousGesture(
             DragGesture(minimumDistance: 30).onEnded { value in
                 guard abs(value.translation.width) > abs(value.translation.height) * 1.5, abs(value.translation.width) > 60 else { return }
-                withAnimation(.snappy) { step(value.translation.width < 0 ? 1 : -1) }
+                withAnimation(reduceMotion ? nil : .snappy) { step(value.translation.width < 0 ? 1 : -1) }
             }
         )
     }
@@ -330,8 +338,10 @@ private struct CalendarGrid: View {
                         Text("\(day)")
                             .font(.callout.weight(isToday ? .bold : .regular))
                             .monospacedDigit()
+                            .minimumScaleFactor(0.6)
                             .foregroundStyle(isToday ? Color(uiColor: .systemBackground) : Color.primary)
-                            .frame(width: 34, height: 34)
+                            // Wächst mit der Schrift, aber nur so weit, wie sieben Tage nebeneinander passen
+                            .frame(width: min(dayCircle, 46), height: min(dayCircle, 46))
                             .background {
                                 if isToday {
                                     Circle().fill(Color.accentColor)
@@ -346,7 +356,8 @@ private struct CalendarGrid: View {
                         }
                         .frame(height: 5)
                     }
-                    .frame(maxWidth: .infinity)
+                    // Ganze Zelle antippbar, mindestens 44 pt hoch
+                    .frame(maxWidth: .infinity, minHeight: 44)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -406,6 +417,8 @@ private struct CalendarEntryRow: View {
     let entry: CalendarEntry
     let showDate: Bool
     let tappable: Bool
+    /// Breite der Datumsspalte wächst mit der Schrift
+    @ScaledMetric(relativeTo: .subheadline) private var dateWidth: CGFloat = 48
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -414,7 +427,7 @@ private struct CalendarEntryRow: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
-                    .frame(width: 48, alignment: .leading)
+                    .frame(width: dateWidth, alignment: .leading)
             }
             Circle().fill(CalendarKind.color(entry.art)).frame(width: 9, height: 9)
             VStack(alignment: .leading, spacing: 2) {
