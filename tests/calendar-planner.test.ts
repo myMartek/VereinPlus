@@ -68,6 +68,16 @@ describe('Kalender', () => {
     ])
   })
 
+  it('bricht lange Zeilen nach 75 Bytes um, ohne Umlaute zu teilen', () => {
+    const titel = 'Großes Blitzturnier für Jugendliche – Anmeldung über Schachfreunde Übungsabend Ä Ö Ü ß'.repeat(2)
+    const ics = toIcs([{ id: 'c', datum: '2027-01-14', zeit: '', art: 'termin', titel, detail: '', ort: '' }], 'SC Musterstadt')
+    const lines = ics.split('\r\n')
+    expect(lines.every((l) => new TextEncoder().encode(l).length <= 75)).toBe(true)
+    // Zusammengesetzt wieder der ganze Titel
+    const unfolded = ics.replace(/\r\n /g, '')
+    expect(unfolded).toContain(`SUMMARY:${titel}`)
+  })
+
   it('schreibt eine Kalenderdatei mit Zeiten und ganztägigen Einträgen', () => {
     const ics = toIcs(
       [
@@ -78,8 +88,12 @@ describe('Kalender', () => {
       new Date('2026-12-01T10:00:00Z')
     )
     expect(ics.startsWith('BEGIN:VCALENDAR\r\n')).toBe(true)
-    expect(ics).toContain('DTSTART:20261206T090000\r\nDTEND:20261206T130000')
-    expect(ics).toContain('SUMMARY:Heim – Gast\; Runde 5')
+    expect(ics).toContain('DTSTART;TZID=Europe/Berlin:20261206T090000\r\nDTEND;TZID=Europe/Berlin:20261206T130000')
+    expect(ics).toContain('SUMMARY:Heim – Gast\\; Runde 5')
+    // Outlook braucht METHOD und die Zeitzone; jede Zeile endet mit CRLF und ist höchstens 75 Bytes lang
+    expect(ics).toContain('\r\nMETHOD:PUBLISH\r\n')
+    expect(ics).toContain('BEGIN:VTIMEZONE\r\nTZID:Europe/Berlin')
+    expect(ics.split('\r\n').every((l) => !l.includes('\n') && new TextEncoder().encode(l).length <= 75)).toBe(true)
     expect(ics).toContain('LOCATION:Vereinsheim\\, Saal')
     expect(ics).toContain('DTSTART;VALUE=DATE:20261231\r\nDTEND;VALUE=DATE:20270101')
     expect(ics.trimEnd().endsWith('END:VCALENDAR')).toBe(true)

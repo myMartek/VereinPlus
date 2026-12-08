@@ -128,18 +128,32 @@ export function calendarEntries(input: {
 }
 
 function escapeIcs(text: string): string {
-  return text.replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n')
+  return text.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n')
 }
 
-/** Lange Zeilen müssen laut Kalenderformat nach 75 Zeichen umbrochen werden */
+/** Bytes eines Zeichens in UTF-8 */
+const utf8Length = (ch: string) => {
+  const code = ch.codePointAt(0) ?? 0
+  return code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4
+}
+
+/** Lange Zeilen müssen laut Kalenderformat nach 75 Bytes umgebrochen werden, ohne ein Zeichen zu teilen */
 function fold(line: string): string {
   const parts: string[] = []
-  let rest = line
-  while (rest.length > 74) {
-    parts.push(rest.slice(0, 74))
-    rest = ' ' + rest.slice(74)
+  let current = ''
+  let bytes = 0
+  for (const ch of line) {
+    const n = utf8Length(ch)
+    // Folgezeilen beginnen mit einem Leerzeichen, das mitzählt
+    if (bytes + n > 75) {
+      parts.push(current)
+      current = ' '
+      bytes = 1
+    }
+    current += ch
+    bytes += n
   }
-  parts.push(rest)
+  parts.push(current)
   return parts.join('\r\n')
 }
 
@@ -148,11 +162,45 @@ export function entryHours(art: CalKind): number {
   return art === 'spiel' ? 4 : 2
 }
 
-/** Kalenderdatei (iCalendar) für Handy- und Rechner-Kalender. Zeiten gelten als Ortszeit. */
+/**
+ * Zeitzone der Uhrzeiten: deutsche Ortszeit mit Sommerzeit. Outlook übernimmt eine Datei mit mehreren Terminen nur
+ * zuverlässig mit METHOD:PUBLISH und Uhrzeiten mit Zeitzone; Apple- und Google-Kalender lesen beides genauso.
+ */
+const TZID = 'Europe/Berlin'
+const VTIMEZONE = [
+  'BEGIN:VTIMEZONE',
+  `TZID:${TZID}`,
+  'BEGIN:DAYLIGHT',
+  'TZOFFSETFROM:+0100',
+  'TZOFFSETTO:+0200',
+  'TZNAME:CEST',
+  'DTSTART:19700329T020000',
+  'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU',
+  'END:DAYLIGHT',
+  'BEGIN:STANDARD',
+  'TZOFFSETFROM:+0200',
+  'TZOFFSETTO:+0100',
+  'TZNAME:CET',
+  'DTSTART:19701025T030000',
+  'RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU',
+  'END:STANDARD',
+  'END:VTIMEZONE'
+]
+
+/** Kalenderdatei (iCalendar) für Handy- und Rechner-Kalender. Zeiten gelten als deutsche Ortszeit. */
 export function toIcs(entries: CalEntry[], name: string, stamp = new Date()): string {
   const compact = (iso: string) => iso.replace(/-/g, '')
   const dtstamp = stamp.toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z'
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Schachverein Mitgliederverwaltung//DE', 'CALSCALE:GREGORIAN', `X-WR-CALNAME:${escapeIcs(name)}`]
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Schachverein Mitgliederverwaltung//DE',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    `X-WR-CALNAME:${escapeIcs(name)}`,
+    `X-WR-TIMEZONE:${TZID}`,
+    ...VTIMEZONE
+  ]
   for (const e of entries) {
     // Die Kennung bleibt bei jedem Export gleich, damit Kalender den Eintrag wiedererkennen
     const uid = e.id.normalize('NFD').replace(/[^A-Za-z0-9]+/g, '-')
@@ -162,7 +210,7 @@ export function toIcs(entries: CalEntry[], name: string, stamp = new Date()): st
       const start = `${compact(e.datum)}T${String(h).padStart(2, '0')}${String(m).padStart(2, '0')}00`
       const hours = entryHours(e.art)
       const endHour = Math.min(23, h + hours)
-      lines.push(`DTSTART:${start}`, `DTEND:${compact(e.datum)}T${String(endHour).padStart(2, '0')}${String(m).padStart(2, '0')}00`)
+      lines.push(`DTSTART;TZID=${TZID}:${start}`, `DTEND;TZID=${TZID}:${compact(e.datum)}T${String(endHour).padStart(2, '0')}${String(m).padStart(2, '0')}00`)
     } else {
       const next = new Date(`${e.datum}T12:00:00Z`)
       next.setUTCDate(next.getUTCDate() + 1)
