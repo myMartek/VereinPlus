@@ -226,6 +226,16 @@ describe('Spielplan-Dienst am Spieltag', () => {
     expect((await call('GET', '/api/results/conflicts')).konflikte).toEqual([])
   })
 
+  it('meldet eine spätere Korrektur des Endstands auch nach dem kompletten Spieltag', async () => {
+    stand.eigenes = '2:1'
+    clock = new Date('2026-12-07T04:30:00Z')
+    await sync.schedule.tick()
+    await settle()
+    const korrigiert = messages.filter((m) => m.titel.startsWith('Korrigiert:'))
+    expect(korrigiert.map((m) => m.titel)).toEqual(['Korrigiert: 1. Mannschaft 1:2 gegen SK Neudorf 1'])
+    expect(korrigiert[0].text).toMatch(/^Niederlage\./)
+  })
+
   it('schickt nichts an Geräte ohne eingeschaltete Nachrichten', async () => {
     const r = await call('POST', '/api/me/push', { plattform: 'desktop', prefs: {} })
     expect(r.prefs.teams).toEqual({})

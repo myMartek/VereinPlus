@@ -213,6 +213,13 @@ export function createScheduleService(deps: ScheduleDeps) {
     deps.write(id, [{ col: 'schedule', id: 'main', data: fresh }])
     deps.scheduleWritten?.(id, fresh)
     prepareDays(id, fresh)
+    // Spätere Korrekturen eines Endstands melden, auch wenn der Spieltag schon komplett war (bis 7 Tage zurück)
+    for (const day of Object.values(st.tage)) {
+      if (!day.komplett) continue
+      const league = fresh.ligen.find((l) => l.url === day.url && l.mannschaft === day.liga)
+      if (league) await ownResults(id, day, league, d.settings, false)
+    }
+    persist(id)
 
     const online = await loadOnlineResults({
       zps,
@@ -282,6 +289,53 @@ export function createScheduleService(deps: ScheduleDeps) {
     if (changed) persist(id)
   }
 
+  /**
+   * Endstände eigener Begegnungen eines Spieltags: neue melden (und ihre Einzelergebnisse übernehmen), geänderte als
+   * „Korrigiert“. `fresh`: auch erstmals gemeldete Endstände; der Tageslauf meldet nur Änderungen.
+   */
+  async function ownResults(id: string, day: Day, next: League, settings: Partial<Settings>, fresh: boolean) {
+    for (const f of next.spiele) {
+      const fk = fixtureKey(f)
+      if (!day.geplant.includes(fk) || !ownFixture(f, next) || !f.ergebnis) continue
+      const prev = day.ergebnisse[fk]
+      if (prev === f.ergebnis || (!prev && !fresh)) continue
+      day.ergebnisse[fk] = f.ergebnis
+      persist(id)
+      let tally: ReturnType<typeof boardTally> = null
+      if (f.bericht) {
+        try {
+          const report = parseReport(await deps.fetchPage({ url: f.bericht }))
+          if (report) tally = boardTally(report, f.heim === next.mannschaft)
+        } catch {
+          // ohne Spielbericht: „Spielbericht folgt“
+        }
+      }
+      const msg = ergebnisMessage({ fixture: f, mannschaft: next.mannschaft, tally, korrigiert: !!prev })
+      if (msg) await deps.send(id, msg)
+      // Einzelergebnisse dieser Begegnung gleich übernehmen
+      try {
+        const latest = deps.data(id)
+        const { zps = '', lv = '' } = settings
+        if (latest) {
+          const online = await loadOnlineResults({
+            zps,
+            lv,
+            jahr: seasonOf(new Date(`${f.datum || day.tag}T12:00:00Z`)),
+            // Nur Ergebnisse dieses Spieltags und solche ohne Datum: so passt jedes neue Ergebnis eindeutig
+            existing: latest.teamResults.filter((r) => !r.datum || r.datum === (f.datum || day.tag)),
+            knownNames: knownNames(latest),
+            fetchPage: deps.fetchPage,
+            pause: deps.pause,
+            meetings: [f.id]
+          })
+          if (online.ok) await applyOnline(id, online, false)
+        }
+      } catch (e) {
+        log(`${id}: Spielbericht ${f.id}: ${e instanceof Error ? e.message : String(e)}`)
+      }
+    }
+  }
+
   /** Prüft eine Liga an ihrem Spieltag: nur die Ligaseite, bei Bedarf der ganze Spielplan */
   async function poll(id: string, key: string) {
     const st = state(id)
@@ -324,47 +378,7 @@ export function createScheduleService(deps: ScheduleDeps) {
       deps.write(id, [{ col: 'schedule', id: 'main', data: fresh }])
     }
 
-    // Endstände eigener Begegnungen
-    for (const f of next.spiele) {
-      const fk = fixtureKey(f)
-      if (!day.geplant.includes(fk) || !ownFixture(f, next) || !f.ergebnis) continue
-      const prev = day.ergebnisse[fk]
-      if (prev === f.ergebnis) continue
-      day.ergebnisse[fk] = f.ergebnis
-      persist(id)
-      let tally: ReturnType<typeof boardTally> = null
-      if (f.bericht) {
-        try {
-          const report = parseReport(await deps.fetchPage({ url: f.bericht }))
-          if (report) tally = boardTally(report, f.heim === next.mannschaft)
-        } catch {
-          // ohne Spielbericht: „Spielbericht folgt“
-        }
-      }
-      const msg = ergebnisMessage({ fixture: f, mannschaft: next.mannschaft, tally, korrigiert: !!prev })
-      if (msg) await deps.send(id, msg)
-      // Einzelergebnisse dieser Begegnung gleich übernehmen
-      try {
-        const latest = deps.data(id)
-        const { zps = '', lv = '' } = d.settings
-        if (latest) {
-          const online = await loadOnlineResults({
-            zps,
-            lv,
-            jahr: seasonOf(new Date(`${f.datum || day.tag}T12:00:00Z`)),
-            // Nur Ergebnisse dieses Spieltags und solche ohne Datum: so passt jedes neue Ergebnis eindeutig
-            existing: latest.teamResults.filter((r) => !r.datum || r.datum === (f.datum || day.tag)),
-            knownNames: knownNames(latest),
-            fetchPage: deps.fetchPage,
-            pause: deps.pause,
-            meetings: [f.id]
-          })
-          if (online.ok) await applyOnline(id, online, false)
-        }
-      } catch (e) {
-        log(`${id}: Spielbericht ${f.id}: ${e instanceof Error ? e.message : String(e)}`)
-      }
-    }
+    await ownResults(id, day, next, d.settings, true)
 
     const rs = roundState(next, day.tag, day.geplant)
     if (rs.komplett) {

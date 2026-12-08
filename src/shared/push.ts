@@ -173,9 +173,13 @@ export function spieltagMessage(o: { league: League; tag: string; platzVorher: n
   const heute = fixturesOn(league, o.tag)
   const own = heute.find((f) => f.heim === league.mannschaft || f.gast === league.mannschaft)
   const s = own && !isBye(own) ? ownScore(own, league.mannschaft) : null
-  const teil = s ? `${s.text} gegen ${s.gegner}.` : 'Spielfrei.'
+  // Ohne eigenes Spiel an diesem Tag: verlegt (eigene Begegnung derselben Runde an einem anderen Tag) oder spielfrei
+  const runden = new Set(heute.map((f) => f.runde))
+  const moved = !own && league.spiele.some((f) => runden.has(f.runde) && f.datum !== o.tag && (f.heim === league.mannschaft || f.gast === league.mannschaft))
+  const teil = s ? `${s.text} gegen ${s.gegner}.` : moved ? 'Euer Spiel ist verlegt.' : 'Spielfrei.'
   const platz = placeText(o.platzVorher, ownRank(league))
-  const verlegt = o.verlegt ? ` ${o.verlegt} Spiel${o.verlegt > 1 ? 'e' : ''} verlegt.` : ''
+  const andere = o.verlegt - (moved ? 1 : 0)
+  const verlegt = andere > 0 ? ` ${andere} ${moved ? 'weiteres ' : ''}Spiel${andere > 1 ? 'e' : ''} verlegt.`.replace('weiteres Spiele', 'weitere Spiele') : ''
   return {
     art: 'spieltag',
     mannschaft: league.mannschaft,

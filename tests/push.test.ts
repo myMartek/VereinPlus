@@ -99,6 +99,11 @@ describe('Texte', () => {
     expect(spieltagMessage({ league: l, tag: '2026-12-06', platzVorher: 3, verlegt: 0 }).text).toBe('Spielfrei. Jetzt Platz 4 (1 Platz runter).')
   })
 
+  it('nennt ein verlegtes eigenes Spiel statt spielfrei', () => {
+    const l = league([fx('a', '2027-01-10', 'SC Musterstadt 1', 'SK Neudorf 1'), fx('b', '2026-12-06', 'TV Feld 1', 'SF Ost 1', '4:4')], 3)
+    expect(spieltagMessage({ league: l, tag: '2026-12-06', platzVorher: 3, verlegt: 1 }).text).toBe('Euer Spiel ist verlegt. Weiter auf Platz 3.')
+  })
+
   it('schreibt das eigene Ergebnis mit Bilanz der Bretter', () => {
     const f = fx('a', '2026-12-06', 'SK Neudorf 1', 'SC Musterstadt 1', '3,5:4,5')
     const m = ergebnisMessage({ fixture: f, mannschaft: 'SC Musterstadt 1', tally: { siege: 3, remis: 3, niederlagen: 2 } })
