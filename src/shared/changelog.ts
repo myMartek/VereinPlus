@@ -12,6 +12,16 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.12.1',
+    datum: '2026-12-08',
+    titel: 'Kalender-Liste mit allen Einträgen des Vereins',
+    aenderungen: [
+      'Kalender › Liste zeigt jetzt alle Einträge des Vereins für ein Jahr: Spieltage, Termine, Geburtstage und Jubiläen, nach Monaten',
+      'Jahr oben wählen, Arten wie im Monat ein- und ausblenden, nach Titel, Ort oder Datum suchen; im laufenden Jahr springt die Liste zu heute',
+      'Eigene Termine öffnen sich weiter zum Bearbeiten und lassen sich anhaken und gemeinsam löschen; ein Spieltag führt zu den Spielplänen'
+    ]
+  },
+  {
     version: '2.12.0',
     datum: '2026-12-08',
     titel: 'Termine auf iPhone und Android, überarbeitetes iPhone-Design',
