@@ -187,6 +187,16 @@ private struct SplitRoot: View {
     /// Seitenleiste ein- oder ausgeklappt (Knopf oben links); eingeklappt steht rechts die Symbolleiste (PageRail)
     @State private var columns: NavigationSplitViewVisibility = .automatic
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Rechter Rand außerhalb des Inhalts (Duo aufgeklappt: Spalte mit Uhrzeit und Leistenknöpfen)
+    @State private var trailingInset: CGFloat = 0
+
+    /// Passt die Leiste (44-pt-Knöpfe plus Rand) in den rechten Rand?
+    private var railInMargin: Bool { trailingInset >= 56 }
+
+    private var rail: some View {
+        PageRail { columns = .all }
+            .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
+    }
 
     var body: some View {
         @Bindable var model = model
@@ -236,12 +246,21 @@ private struct SplitRoot: View {
             }
             .id(model.page)
             .pageFrame()
-            // Eingeklappte Seitenleiste: Hauptseiten als senkrechte Leiste am rechten Rand, der Inhalt rückt zur Seite
+            // Eingeklappte Seitenleiste: Hauptseiten als senkrechte Leiste am rechten Rand. Hat das Fenster dort eine
+            // eigene Spalte (aufgeklapptes Duo: Uhrzeit und Leistenknöpfe rechts), sitzt die Leiste mittig darin;
+            // sonst rückt der Inhalt für sie zur Seite.
+            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.trailing } action: { trailingInset = $0 }
+            .overlay {
+                if columns == .detailOnly, railInMargin {
+                    GeometryReader { geo in
+                        // Auf einer Linie mit den runden Leistenknöpfen darüber (Mitte 48 pt vor dem Fensterrand)
+                        rail.position(x: max(geo.size.width + 28, geo.size.width + trailingInset - 48), y: geo.size.height / 2)
+                    }
+                }
+            }
             .safeAreaInset(edge: .trailing, spacing: 0) {
-                if columns == .detailOnly {
-                    PageRail { columns = .all }
-                        .padding(.trailing, 8)
-                        .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
+                if columns == .detailOnly, !railInMargin {
+                    rail.padding(.trailing, 8)
                 }
             }
             .animation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy, value: columns)
