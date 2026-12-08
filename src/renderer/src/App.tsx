@@ -186,6 +186,12 @@ export function App() {
             {update?.available && (
               <div className="update-box">
                 <b>Version {update.latest} ist da</b>
+                {update.installable && !!update.groesse && (
+                  <small className="muted">
+                    {update.art === 'code' ? 'Nur der App-Code, ' : ''}
+                    {update.groesse < 10e6 ? (update.groesse / 1e6).toFixed(1).replace('.', ',') : Math.round(update.groesse / 1e6)} MB
+                  </small>
+                )}
                 {progress !== null ? (
                   <div className="progress">
                     <div style={{ width: `${progress}%` }} />

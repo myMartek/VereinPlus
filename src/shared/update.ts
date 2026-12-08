@@ -20,6 +20,29 @@ export function compareVersions(a: string, b: string): number {
   return 0
 }
 
+/** Beschreibung eines Code-Updates (Release-Datei …-code.json) */
+export interface CodeManifest {
+  version: string
+  /** Electron-Version, für die der Code gebaut ist; nur dafür passt er */
+  electron: string
+  /** Name der Zip-Datei im Release */
+  datei: string
+  sha256: string
+}
+
+/** Release-Dateien des Code-Updates: Beschreibung und Zip */
+export function pickCodeAssets(assets: Asset[]): { manifest: Asset; zip: Asset } | null {
+  const manifest = assets.find((a) => a.name.endsWith('-code.json'))
+  const zip = assets.find((a) => a.name.endsWith('-code.zip'))
+  return manifest && zip ? { manifest, zip } : null
+}
+
+/** Ist der Pfad aus dem Zip sicher (relativ, ohne ..)? */
+export function safeZipPath(name: string): boolean {
+  if (!name || name.startsWith('/') || name.startsWith('\\') || /^[a-zA-Z]:/.test(name)) return false
+  return !name.split(/[\\/]/).some((part) => part === '..')
+}
+
 /** Wählt den Installer für dieses Betriebssystem und diese Prozessorarchitektur. */
 export function pickAsset(assets: Asset[], platform: string, arch: string): Asset | null {
   if (platform === 'darwin') return assets.find((a) => a.name.endsWith(`-mac-${arch}.dmg`)) ?? null

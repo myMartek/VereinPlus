@@ -35,7 +35,7 @@ import { Store } from './store'
 import type { PairTarget, Right, SyncFunctionsPatch, SyncUserPatch } from '../shared/sync'
 import { READ_ONLY_CHANNELS, guardChannel } from './guard'
 import { SyncClient } from './sync'
-import { checkForUpdate, installUpdate } from './updater'
+import { checkForUpdate, installUpdate, markCodeUpdateGood } from './updater'
 
 const isMac = process.platform === 'darwin'
 let store: Store
@@ -128,6 +128,8 @@ function createWindow(): void {
     }
   })
   win.once('ready-to-show', () => win?.show())
+  // Ein Code-Update gilt als gut, sobald sein Fenster einmal geladen hat
+  win.webContents.once('did-finish-load', markCodeUpdateGood)
   win.on('closed', () => (win = null))
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//.test(url)) void shell.openExternal(url)

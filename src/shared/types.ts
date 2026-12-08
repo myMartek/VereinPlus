@@ -327,6 +327,10 @@ export interface UpdateInfo {
   url: string
   /** false, wenn es für dieses System keinen passenden Installer gibt */
   installable: boolean
+  /** code: nur der App-Code (wenige MB, Electron bleibt); installer: das ganze Programm */
+  art?: 'code' | 'installer'
+  /** Größe des Downloads in Bytes; 0, wenn unbekannt */
+  groesse?: number
 }
 
 /** Einzelergebnis aus dem Ergebnisdienst des Verbands, das zur Prüfung angeboten wird */

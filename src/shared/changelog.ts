@@ -12,6 +12,17 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.6.0',
+    datum: '2026-12-08',
+    titel: 'Kleinere Updates',
+    aenderungen: [
+      'Updates laden künftig meist nur noch den App-Code – unter 1 MB statt rund 120 MB. Das ganze Programm kommt nur noch, wenn sich Electron (die Grundlage der App) ändert',
+      'Startet eine neue Version nicht richtig, nimmt die App beim nächsten Start automatisch wieder die installierte',
+      'Das Programm ist etwas kleiner: Bibliotheken stecken jetzt im App-Code, nur noch deutsche und englische Sprachdateien, stärker gepackt',
+      'Dieses Update selbst lädt noch einmal das ganze Programm; ab dem nächsten wird es klein'
+    ]
+  },
+  {
     version: '2.5.2',
     datum: '2026-12-08',
     titel: 'FIDE-Partien sortieren',

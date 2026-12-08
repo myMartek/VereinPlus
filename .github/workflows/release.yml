@@ -37,6 +37,10 @@ jobs:
       - run: npx electron-builder ${{ matrix.args }} --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      # Code-Update (nur App-Code, wenige MB) einmal bauen; der Code ist auf Mac und Windows gleich
+      - name: Code-Update packen
+        if: matrix.server
+        run: npm run pack:code
       - uses: actions/upload-artifact@v4
         with:
           name: installer-${{ matrix.name }}
@@ -51,6 +55,8 @@ jobs:
           files: |
             dist/*.dmg
             dist/*.msi
+            dist/*-code.zip
+            dist/*-code.json
           generate_release_notes: true
       - name: Sync-Dienst bauen
         if: matrix.server

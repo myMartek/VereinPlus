@@ -1,9 +1,9 @@
 {
   "name": "schachverein-mitgliederverwaltung",
   "productName": "Schachverein Mitgliederverwaltung",
-  "version": "2.5.2",
+  "version": "2.6.0",
   "description": "Schachverein Mitgliederverwaltung – lokale Mitgliederverwaltung für Schachvereine mit DWZ-Abgleich (schachbund.de)",
-  "main": "./out/main/index.js",
+  "main": "./out/main/boot.js",
   "author": "myMartek",
   "license": "MIT",
   "private": true,
@@ -16,14 +16,10 @@
     "pack": "npm run build && electron-builder --dir",
     "dist:mac": "npm run build && electron-builder --mac",
     "dist:win": "npm run build && electron-builder --win",
+    "pack:code": "node scripts/code-package.mjs",
     "build:server": "vite build --config server/vite.config.ts",
     "build:engine": "vite build --config vite.engine.config.ts",
     "ios:project": "npm run build:engine && cd ios && xcodegen generate"
-  },
-  "dependencies": {
-    "chess.js": "^1.4.0",
-    "fflate": "^0.8.3",
-    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",
@@ -32,15 +28,18 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "buffer": "^6.0.3",
+    "chess.js": "^1.4.0",
     "electron": "^45.6.1",
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
+    "fflate": "^0.8.3",
     "path-browserify": "^1.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "homepage": "https://github.com/myMartek/schachverein-mitgliederverwaltung"
 }

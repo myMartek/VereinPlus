@@ -7,6 +7,11 @@ directories:
 files:
   - out/**
   - package.json
+# Nur die Sprachen der App aus Chromium; spart einige MB
+electronLanguages:
+  - de
+  - en
+compression: maximum
 mac:
   category: public.app-category.productivity
   icon: build/icon-mac.png

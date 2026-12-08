@@ -39,7 +39,7 @@ Alle Daten bleiben lokal auf dem eigenen Rechner; es gibt keinen Server und kein
 - **Suche über alles** mit Cmd+K bzw. Strg+K und ein **E-Mail-Verteiler**, der die Adressen einer Gruppe zum
   Kopieren zusammenstellt.
 - **Speicherort** frei wählbar, etwa ein Ordner auf einem verschlüsselten Laufwerk.
-- **Updates**: Die App sucht auf GitHub nach neuen Versionen und installiert sie auf Knopfdruck.
+- **Updates**: Die App sucht auf GitHub nach neuen Versionen und installiert sie auf Knopfdruck. Bleibt Electron gleich, lädt sie nur den App-Code (unter 1 MB) in den Benutzerordner (`app-code/`) und startet neu; startet der neue Code nicht, nimmt sie wieder den eingebauten. Nur bei einem neuen Electron kommt der ganze Installer.
 
 ## Installation
 
