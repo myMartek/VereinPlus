@@ -1,7 +1,7 @@
 {
   "name": "schachverein-mitgliederverwaltung",
   "productName": "Verein+",
-  "version": "2.12.1",
+  "version": "2.12.2",
   "description": "Verein+ – Mitgliederverwaltung und Mannschaftsspielbetrieb für Schachvereine",
   "main": "./out/main/boot.js",
   "author": "myMartek",

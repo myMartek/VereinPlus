@@ -12,6 +12,17 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.12.2',
+    datum: '2026-12-08',
+    titel: 'Kalender abonnieren, Export für Outlook',
+    aenderungen: [
+      'Neu: Kalender › Exportieren › „Kalender abonnieren“ – ein eigener Link für Outlook, Google- oder Apple-Kalender, der sich selbst aktualisiert: neue, geänderte und gelöschte Einträge ohne erneuten Import und ohne doppelte Termine',
+      'Im Abo stehen die gewählten Arten und nur, was du in der App siehst; der Link lässt sich erneuern oder beenden (nur mit Synchronisierung)',
+      'Kalenderdatei für Outlook verbessert: mit Zeitzone und den Angaben, die Outlook für mehrere Termine braucht',
+      'In der Liste exportiert „Exportieren“ genau das gewählte Jahr mit den gewählten Arten; auf dem iPhone jetzt auch aus der Liste'
+    ]
+  },
+  {
     version: '2.12.1',
     datum: '2026-12-08',
     titel: 'Kalender-Liste mit allen Einträgen des Vereins',
