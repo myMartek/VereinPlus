@@ -4016,3 +4016,9 @@ tr.off td {
     display: none;
   }
 }
+
+/* Varianten der vorigen Stellung, bis die neue gerechnet ist */
+.analysis.stale .analysis-line,
+.analysis.stale .analysis-eval {
+  opacity: 0.45;
+}

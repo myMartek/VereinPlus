@@ -34,8 +34,11 @@ final class StockfishAnalysis: NSObject, WKScriptMessageHandler, WKNavigationDel
     struct EngineInfo: Codable { let multipv: Int; let depth: Int; let cp: Int?; let mate: Int?; let pv: [String] }
 
     private(set) var mode: Mode = .off
+    /// Varianten; bis die neue Stellung gerechnet ist, die der vorigen (dann `stale`), damit beim Ziehen nichts springt
     private(set) var lines: [Line] = []
     private(set) var depth = 0
+    /// Stellung, zu der `lines` gehören
+    private var linesFen = ""
     /// Keine Züge mehr (Matt oder Patt)
     private(set) var ende = false
     var error: String?
@@ -55,9 +58,15 @@ final class StockfishAnalysis: NSObject, WKScriptMessageHandler, WKNavigationDel
 
     /// Bester Zug für den Pfeil auf dem Brett
     var bestMove: (from: String, to: String)? {
-        guard mode == .on, let l = lines.first else { return nil }
+        guard mode == .on, !stale, let l = lines.first else { return nil }
         return (l.von, l.nach)
     }
+
+    /// Die Varianten gehören noch zur vorigen Stellung
+    var stale: Bool { linesFen != fen }
+
+    /// So viele Varianten zeigt die Analyse (für eine feste Höhe)
+    var variantCount: Int { info?.varianten ?? 3 }
 
     /// Knopf „Stellung analysieren“: liegt Stockfish auf dem Gerät, geht es sofort los, sonst kommt die Rückfrage
     func start(model: AppModel, fen: String) {
@@ -115,6 +124,7 @@ final class StockfishAnalysis: NSObject, WKScriptMessageHandler, WKNavigationDel
         booted = false
         mode = .off
         lines = []
+        linesFen = ""
         depth = 0
         ende = false
     }
@@ -123,7 +133,6 @@ final class StockfishAnalysis: NSObject, WKScriptMessageHandler, WKNavigationDel
     func analyze(_ fen: String) {
         self.fen = fen
         guard mode == .on, booted else { return }
-        lines = []
         depth = 0
         ende = false
         webView?.callAsyncJavaScript("analyze(fen)", arguments: ["fen": fen], in: nil, in: .page, completionHandler: nil)
@@ -208,6 +217,7 @@ final class StockfishAnalysis: NSObject, WKScriptMessageHandler, WKNavigationDel
                 guard let result: Formatted = try? await model.view("games.analysis", FormatArgs(fen: fen, infos: infos)),
                       result.fen == self.fen, mode == .on else { return }
                 lines = result.lines
+                linesFen = result.fen
                 depth = result.tiefe
             }
         case "ende":

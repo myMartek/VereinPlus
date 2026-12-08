@@ -135,7 +135,7 @@ export function OpeningExplorer({
             targets={targets}
             marks={hover ? [hover.von, hover.nach] : undefined}
             ghost={sel || !r.vorschau ? null : r.vorschau}
-            arrow={analysis.modus === 'an' && !sel ? (analysis.lines[0] ?? null) : null}
+            arrow={sel ? null : analysis.best}
             onSquare={onSquare}
             canDrag={movable}
             onDragStart={setSel}

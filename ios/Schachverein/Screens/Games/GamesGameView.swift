@@ -16,7 +16,8 @@ struct GamesGameView: View {
     @State private var index = 0
     /// Gedreht gegenüber der Standardansicht
     @State private var turned = false
-    @State private var width: CGFloat = 0
+    @State private var size: CGSize = .zero
+    private var width: CGFloat { size.width }
     @State private var analysis = StockfishAnalysis()
 
     var body: some View {
@@ -32,7 +33,7 @@ struct GamesGameView: View {
         }
         .navigationTitle("Partie")
         .navigationBarTitleDisplayMode(.inline)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .task(id: gameId) { await load() }
         .onDisappear { analysis.stop() }
     }
@@ -65,33 +66,52 @@ struct GamesGameView: View {
             }
         } else {
             let plies = data.zuege ?? []
-            let wide = width >= 700
+            let fen = currentFen(data, plies)
+            // Breit genug für Brett und eine Spalte daneben: Brett links, rechts Analyse (fest) und darunter die Züge
+            let wide = width >= 640
             if wide {
+                // Auch nach der Höhe (iPhone quer): darunter brauchen die Knöpfe Platz
+                let side = Self.fit(min(560, width - 32 - 20 - 300, size.height - 32 - 12 - 56))
                 HStack(alignment: .top, spacing: 20) {
                     VStack(spacing: 12) {
                         board(data, plies)
+                            .frame(width: side, height: side)
                         controls(plies)
                     }
-                    .frame(maxWidth: 560)
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 16) {
-                            GamesAnalysisSection(analysis: analysis, fen: currentFen(data, plies))
-                            header(data)
-                            moves(data, plies)
-                            credit
+                    // Die Knöpfe brauchen gut 300 pt, auch wenn das Brett (iPhone quer) kleiner ist
+                    .frame(width: max(side, 320))
+                    VStack(alignment: .leading, spacing: 12) {
+                        GamesAnalysisSection(analysis: analysis, fen: fen)
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 16) {
+                                header(data)
+                                moves(data, plies)
+                                credit
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding()
             } else {
+                // Unter dem Brett bleiben gut 340 pt für Knöpfe, Analyse und Züge
+                let side = Self.fit(max(200, min(560, width - 16, size.height - 340)))
                 VStack(spacing: 10) {
                     board(data, plies)
-                        .padding(.horizontal, 8)
+                        .frame(width: side, height: side)
                     controls(plies)
+                    // Läuft die Analyse, steht sie fest über der Zugliste: Das Scrollen zum aktuellen Zug schiebt sie nicht weg
+                    if analysis.mode != .off {
+                        GamesAnalysisSection(analysis: analysis, fen: fen)
+                            .padding(.horizontal)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                     ScrollView {
                         VStack(alignment: .leading, spacing: 14) {
-                            GamesAnalysisSection(analysis: analysis, fen: currentFen(data, plies))
+                            if analysis.mode == .off {
+                                GamesAnalysisSection(analysis: analysis, fen: fen)
+                            }
                             header(data)
                             moves(data, plies)
                             credit
@@ -145,6 +165,9 @@ struct GamesGameView: View {
     }
 
     @State private var boardHalf: CGFloat = 150
+
+    /// Kantenlänge auf ganze Felder gerundet, damit sich das Brett nicht verzieht
+    private static func fit(_ side: CGFloat) -> CGFloat { max(0, floor(side / 8) * 8) }
 
     private func step(_ delta: Int, _ plies: [GamesPly]) {
         let next = max(0, min(plies.count, index + delta))

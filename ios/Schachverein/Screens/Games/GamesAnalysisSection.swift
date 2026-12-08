@@ -11,12 +11,6 @@ struct GamesAnalysisSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if analysis.mode == .on {
-                Button(role: .destructive) {
-                    analysis.stop()
-                } label: {
-                    Label("Analyse beenden", systemImage: "stop.circle")
-                }
-                .buttonStyle(.bordered)
                 result
             } else {
                 Button {
@@ -52,10 +46,13 @@ struct GamesAnalysisSection: View {
         }
     }
 
+    /// Bewertung, Tiefe und Beenden in einer Zeile, darunter immer gleich viele Varianten: Beim Ziehen bleibt die Höhe gleich,
+    /// und die Varianten der vorigen Stellung stehen blass da, bis die neuen kommen
     private var result: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let stale = analysis.stale
+        let best = analysis.lines.first
+        return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 10) {
-                let best = analysis.lines.first
                 Text(verbatim: best?.text ?? "…")
                     .font(.subheadline.weight(.bold))
                     .monospacedDigit()
@@ -64,33 +61,52 @@ struct GamesAnalysisSection: View {
                     .foregroundStyle((best?.wert ?? 0) >= 0 ? Color.black : Color.white)
                     .background((best?.wert ?? 0) >= 0 ? Color(white: 0.95) : Color(white: 0.15), in: RoundedRectangle(cornerRadius: 5))
                     .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.secondary.opacity(0.3)))
-                Text(analysis.ende ? "Keine Züge mehr möglich" : analysis.depth > 0 ? "Stockfish · Tiefe \(analysis.depth)" : "Stockfish rechnet …")
+                    .opacity(stale ? 0.45 : 1)
+                Text(analysis.ende ? "Keine Züge mehr möglich" : analysis.depth > 0 ? "Tiefe \(analysis.depth)" : "rechnet …")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-            }
-            ForEach(analysis.lines) { line in
-                Button {
-                    onPlay?(line.san)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                Button(role: .destructive) {
+                    analysis.stop()
                 } label: {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(verbatim: line.text)
-                            .fontWeight(.semibold)
-                            .monospacedDigit()
-                            .frame(width: 56, alignment: .leading)
-                        Text(verbatim: line.zuege)
-                            .lineLimit(1)
-                            .foregroundStyle(.primary)
-                    }
-                    .font(.subheadline)
-                    .contentShape(Rectangle())
+                    Label("Analyse beenden", systemImage: "stop.circle")
                 }
-                .buttonStyle(.plain)
-                .disabled(onPlay == nil)
-                .accessibilityLabel("Bewertung \(line.text), \(line.zuege)")
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+            ForEach(0..<max(analysis.variantCount, analysis.lines.count), id: \.self) { i in
+                if i < analysis.lines.count {
+                    lineRow(analysis.lines[i], stale: stale)
+                } else {
+                    Text(verbatim: " ").font(.subheadline).accessibilityHidden(true)
+                }
             }
             Text(analysis.credit)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
+    }
+
+    private func lineRow(_ line: StockfishAnalysis.Line, stale: Bool) -> some View {
+        Button {
+            onPlay?(line.san)
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(verbatim: line.text)
+                    .fontWeight(.semibold)
+                    .monospacedDigit()
+                    .frame(width: 56, alignment: .leading)
+                Text(verbatim: line.zuege)
+                    .lineLimit(1)
+                    .foregroundStyle(.primary)
+            }
+            .font(.subheadline)
+            .opacity(stale ? 0.45 : 1)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(onPlay == nil || stale)
+        .accessibilityLabel("Bewertung \(line.text), \(line.zuege)")
     }
 }

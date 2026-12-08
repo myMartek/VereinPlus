@@ -11,7 +11,12 @@ type Files = { js: string; wasm: Uint8Array }
 export interface Analysis {
   /** aus: kein Worker; frage: wartet auf die Zustimmung zum Laden; laedt; an */
   modus: 'aus' | 'frage' | 'laedt' | 'an'
+  /** Varianten; bis die neue Stellung gerechnet ist, die der vorigen (dann `aktuell` falsch) */
   lines: EngineLine[]
+  /** Die Varianten gehören zur angezeigten Stellung */
+  aktuell: boolean
+  /** Bester Zug der angezeigten Stellung für den Pfeil */
+  best: EngineLine | null
   depth: number
   /** Keine Züge mehr (Matt oder Patt) */
   ende: boolean
@@ -26,7 +31,8 @@ export interface Analysis {
 export function useAnalysis(fen: string): Analysis {
   const [modus, setModus] = useState<Analysis['modus']>('aus')
   const [files, setFiles] = useState<Files | null>(null)
-  const [lines, setLines] = useState<EngineLine[]>([])
+  // Varianten mit ihrer Stellung: Beim Ziehen bleiben die alten stehen, bis neue kommen, damit nichts springt
+  const [shown, setShown] = useState<{ fen: string; lines: EngineLine[] }>({ fen: '', lines: [] })
   const [ende, setEnde] = useState(false)
   const [fehler, setFehler] = useState('')
   const engine = useRef<{
@@ -55,7 +61,7 @@ export function useAnalysis(fen: string): Analysis {
   const stop = useCallback(() => {
     setFiles(null)
     setModus('aus')
-    setLines([])
+    setShown({ fen: '', lines: [] })
   }, [])
 
   // Worker starten, solange die Dateien da sind
@@ -70,7 +76,7 @@ export function useAnalysis(fen: string): Analysis {
     let timer: ReturnType<typeof setTimeout> | null = null
     const show = () => {
       timer = null
-      setLines(formatLines(e.fen, e.infos))
+      setShown({ fen: e.fen, lines: formatLines(e.fen, e.infos) })
     }
     const begin = () => {
       if (!e.pending) return
@@ -78,7 +84,6 @@ export function useAnalysis(fen: string): Analysis {
       e.pending = null
       e.infos = []
       e.searching = true
-      setLines([])
       setEnde(false)
       e.post(`position fen ${e.fen}`)
       e.post(`go depth ${ENGINE_DEPTH}`)
@@ -132,15 +137,17 @@ export function useAnalysis(fen: string): Analysis {
       e.searching = true
       e.fen = fen
       e.pending = null
-      setLines([])
       setEnde(false)
       e.post(`position fen ${fen}`)
       e.post(`go depth ${ENGINE_DEPTH}`)
     }
   }, [fen, files])
 
-  const depth = lines.reduce((d, l) => Math.max(d, l.depth), 0)
-  return { modus, lines, depth, ende, fehler, start: () => void open(false), laden: () => void open(true), stop }
+  const aktuell = shown.fen === fen
+  const lines = shown.lines
+  const depth = aktuell ? lines.reduce((d, l) => Math.max(d, l.depth), 0) : 0
+  const best = modus === 'an' && aktuell ? (lines[0] ?? null) : null
+  return { modus, lines, aktuell, best, depth, ende, fehler, start: () => void open(false), laden: () => void open(true), stop }
 }
 
 /** Knopf zum Ein- und Ausschalten */
@@ -181,8 +188,10 @@ export function AnalysisPanel({ a, onPlay }: { a: Analysis; onPlay?: (san: strin
   if (a.fehler) return <div className="note error">{a.fehler}</div>
   if (a.modus !== 'an') return null
   const best = a.lines[0]
+  // Immer gleich viele Zeilen, damit die Ansicht beim Ziehen nicht springt
+  const empty = Math.max(0, ENGINE_LINES - a.lines.length)
   return (
-    <div className="analysis">
+    <div className={'analysis' + (a.aktuell ? '' : ' stale')}>
       <div className="analysis-head">
         <span className={'analysis-eval' + (best ? (best.wert >= 0 ? ' white' : ' black') : '')}>{best ? best.text : '…'}</span>
         <span className="muted">
@@ -193,12 +202,17 @@ export function AnalysisPanel({ a, onPlay }: { a: Analysis; onPlay?: (san: strin
         <button
           key={l.multipv}
           className={'analysis-line' + (onPlay ? ' clickable' : '')}
-          onClick={onPlay ? () => onPlay(l.san) : undefined}
-          disabled={!onPlay}
+          onClick={onPlay && a.aktuell ? () => onPlay(l.san) : undefined}
+          disabled={!onPlay || !a.aktuell}
           title={onPlay ? 'Ersten Zug dieser Variante ziehen' : undefined}
         >
           <b>{l.text}</b> <span>{l.zuege}</span>
         </button>
+      ))}
+      {Array.from({ length: empty }, (_, i) => (
+        <div key={'leer' + i} className="analysis-line" aria-hidden>
+          &nbsp;
+        </div>
       ))}
       <div className="faint analysis-credit">
         {STOCKFISH.name}, {STOCKFISH.lizenz}

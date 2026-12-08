@@ -360,7 +360,7 @@ export function GameViewer({ game, ansicht, startPly = 0, onClose }: { game: Sto
       )}
       <div className="game-view">
         <div className="game-board">
-          <Board fen={fen} flipped={flipped} last={last} arrow={analysis.modus === 'an' ? (analysis.lines[0] ?? null) : null} />
+          <Board fen={fen} flipped={flipped} last={last} arrow={analysis.best} />
           <div className="game-controls">
             <button className="btn small" onClick={() => go(0)} disabled={ply === 0} title="Anfang (Pos1)">
               <Icon name="first" size={14} />
