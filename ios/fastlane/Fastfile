@@ -5,7 +5,8 @@
 #
 #   bundle exec fastlane beta                 Archiv bauen, zu TestFlight hochladen, an die Gruppen verteilen
 #                                            (mit SUBMIT_FOR_REVIEW=1 danach zur Prüfung für den App Store einreichen;
-#                                             SUBMIT_ONLY=1 und APP_BUILD_NUMBER: nur einen fertigen Build einreichen)
+#                                             SUBMIT_ONLY=1 und APP_BUILD_NUMBER: nur einen fertigen Build einreichen;
+#                                             WITHDRAW_REVIEW=1: laufende Prüfung vorher abbrechen)
 #   bundle exec fastlane bootstrap_signing    Einmalig: App-Store-Profil im match-Repository anlegen (schreibt!)
 
 require "base64"
@@ -222,6 +223,25 @@ end
 # Bilder für den App Store: je Sprache ein Ordner; die Gerätegröße erkennt deliver an der Auflösung
 SCREENSHOTS_PATH = File.expand_path("screenshots", __dir__)
 
+# Laufende Prüfung abbrechen (WITHDRAW_REVIEW=1), damit sich die Version wieder ändern lässt; danach reicht
+# submit_review neu ein. Wartet, bis Apple den Abbruch abgeschlossen hat.
+def withdraw_review
+  app = Spaceship::ConnectAPI::App.find(APP_IDENTIFIER)
+  UI.user_error!("App #{APP_IDENTIFIER} nicht gefunden") unless app
+  open_states = %w[WAITING_FOR_REVIEW IN_REVIEW UNRESOLVED_ISSUES READY_FOR_REVIEW]
+  app.get_review_submissions(filter: { platform: "IOS" }).select { |s| open_states.include?(s.state) }.each do |s|
+    s.cancel_submission
+    UI.important("Prüfung #{s.id} (#{s.state}) abgebrochen")
+  end
+  60.times do
+    pending = app.get_review_submissions(filter: { platform: "IOS" }).select { |s| %w[CANCELING].include?(s.state) }
+    return if pending.empty?
+    UI.message("Warte, bis Apple den Abbruch abschließt …")
+    sleep(10)
+  end
+  UI.user_error!("Abbruch der Prüfung nach 10 Minuten nicht abgeschlossen")
+end
+
 # Notiz für die Prüfer bei Apple
 REVIEW_NOTES = <<~TEXT.strip
   The app works fully offline without an account: on first launch choose "Excel oder CSV importieren" or add members by hand (Mitglieder > +).
@@ -274,6 +294,7 @@ end
 # fastlane/metadata und fastlane/screenshots. Freigegeben wird nach der Prüfung von Hand.
 def submit_review
   wait_for_processing
+  withdraw_review if truthy_env?("WITHDRAW_REVIEW")
   ensure_review_detail
   deliver(
     api_key: app_store_connect_key,
