@@ -1,89 +1,86 @@
 # Schachverein Mitgliederverwaltung
 
-Desktop-App für die Mitgliederverwaltung eines Schachvereins – für **macOS** und **Windows**.
-Alle Daten bleiben lokal auf dem eigenen Rechner; es gibt keinen Server und kein Konto.
+Mitgliederverwaltung und Mannschaftsspielbetrieb für Schachvereine – als Desktop-App für **macOS** und **Windows** und als
+App für **iPhone und iPad**. Jedes Gerät arbeitet für sich allein; mehrere Geräte und Personen eines Vereins können sich über
+einen eigenen **Sync-Dienst** abgleichen.
+
+📖 **Ausführliche Anleitung mit Bildern: [Wiki](../../wiki)**
+
+![Übersicht der Desktop-App mit erfundenen Beispieldaten](https://raw.githubusercontent.com/wiki/myMartek/schachverein-mitgliederverwaltung/images/uebersicht.jpg)
+
+## Download
+
+| System | Datei |
+|---|---|
+| **macOS** (Apple Silicon) | `…-mac-arm64.dmg` unter [Releases](../../releases/latest) |
+| **macOS** (Intel) | `…-mac-x64.dmg` unter [Releases](../../releases/latest) |
+| **Windows** | `…-windows-x64.msi` unter [Releases](../../releases/latest) |
+| **iPhone und iPad** | Beta über TestFlight: [testflight.apple.com/join/TuswzVhd](https://testflight.apple.com/join/TuswzVhd) |
+
+Die Desktop-Installer sind nicht mit einem kostenpflichtigen Entwicklerzertifikat signiert. Beim ersten Start warnt das
+Betriebssystem deshalb:
+
+- **macOS:** App einmal öffnen, die Meldung schließen, dann unter *Systemeinstellungen → Datenschutz & Sicherheit* auf
+  „Dennoch öffnen“ klicken.
+- **Windows:** im SmartScreen-Hinweis „Weitere Informationen“ und dann „Trotzdem ausführen“ wählen.
+
+Danach aktualisiert sich die App selbst. Meist lädt ein Update nur den App-Code (unter 1 MB); das ganze Programm kommt nur,
+wenn sich Electron ändert, die Grundlage der Desktop-App.
 
 ## Funktionen
 
-- **Mitglieder** verwalten: Status (aktiv, passiv, anmelden, abmelden, abgemeldet), Kontaktdaten, Ein- und Austritte,
-  Funktionen im Verein (Auswahlliste, erweiterbar in den Einstellungen und beim Import), Mitgliedsnummer, FIDE-ID. Alter und Vereinszugehörigkeit werden berechnet.
-- **Übersicht** mit Mitgliederzahlen, Durchschnittsalter, Altersstruktur, Zu- und Abgängen, Geburtstagen im Monat,
-  runden Geburtstagen und Vereinsjubiläen im laufenden und im nächsten Jahr.
-- **DWZ-Abgleich** mit der Liste des Deutschen Schachbunds (schachbund.de): manuell oder nach Zeitplan.
-  Spieler, die beim Verband für den Verein gemeldet, in der App aber noch nicht erfasst sind, werden als neue
-  Mitglieder vorgeschlagen.
-- **Mannschaftskämpfe**: Einzelergebnisse mit DWZ des Gegners und die aktuelle Aufstellung (festgelegt oder aus den
-  Ergebnissen einer Saison abgeleitet). Ergebnisse lassen sich aus Excel oder CSV übernehmen oder – für Vereine in
-  Hessen – aus dem Ergebnisdienst des Verbands abrufen und prüfen.
-- **Statistiken**: Saison- und ewige Rangliste (Quote, Gegnerschnitt, Leistung), Bilanz und Verlauf je Mannschaft,
-  auf Wunsch im Vergleich mit allen Spielern der eigenen Liga (aus den Spielberichten des Verbands),
-  Spielzeiten je Spieler als Übersicht über alle Jahre, Einsätze nach Brett und Mannschaft, Rekorde (auch Serien,
-  soweit der Spieltag bekannt ist), dazu eine Statistik je Spieler mit Diagrammen.
-- **Spielpläne**: Für die Ligen, in denen die eigenen Mannschaften spielen, die aktuelle Tabelle mit allen
-  Mannschaften, der Spielplan und die Spielberichte je Brett – per Knopfdruck aus dem Ergebnisdienst des Verbands
-  (derzeit Hessen).
-- **Listen & Druck**: drei fertige Dokumente als PDF, Excel, CSV oder direkt auf den Drucker – die Mitgliederliste
-  mit Kontaktdaten (Hochformat), die interne Liste mit Alter und Vereinszugehörigkeit (Querformat) und die
-  Vereinsstatistik mit Altersstruktur und Jubiläen. Auf Wunsch mit dem eigenen Vereinslogo; bei anonymen
-  Mitgliedern bleiben Adresse und Rufnummern leer.
-- **Aufstellungsplaner**: Je Spieltag Zu- und Absagen festhalten; die App schlägt die Aufstellung nach Rangfolge
-  vor und zeigt in der **Gegner-Vorschau**, wer beim Gegner bisher an welchem Brett saß.
-- **Kalender**: Spieltage, Geburtstage, Jubiläen und eigene Termine in einer Monatsansicht, mit Export als
-  Kalenderdatei für Handy und Rechner.
-- **Ehrungen**: Urkunden im Format A4 für Vereinsjubiläen und runde Geburtstage, mit Vereinslogo und Schachmotiv;
-  jeder Text ist vor dem Export änderbar. Dazu ein **Paket zur Versammlung**: Deckblatt, die drei Anlagen und die
-  Ehrungsliste in einem PDF.
-- **Import** aus Excel und CSV, zum Beispiel aus einer bisherigen Excel-Mitgliederliste oder dem Export der
-  Mitgliederverwaltung des Verbands. Die Spalten sind frei wählbar; vor dem Import zeigt eine Vorschau jede
-  Änderung, einzelne Zeilen lassen sich ausschließen.
-- **Suche über alles** mit Cmd+K bzw. Strg+K und ein **E-Mail-Verteiler**, der die Adressen einer Gruppe zum
-  Kopieren zusammenstellt.
-- **Speicherort** frei wählbar, etwa ein Ordner auf einem verschlüsselten Laufwerk.
-- **Updates**: Die App sucht auf GitHub nach neuen Versionen und installiert sie auf Knopfdruck. Bleibt Electron gleich, lädt sie nur den App-Code (unter 1 MB) in den Benutzerordner (`app-code/`) und startet neu; startet der neue Code nicht, nimmt sie wieder den eingebauten. Nur bei einem neuen Electron kommt der ganze Installer.
+**Verein**
+- **Mitglieder** mit Status, Kontaktdaten, Funktionen, Ein- und Austritten; Alter und Vereinszugehörigkeit werden berechnet.
+- **Übersicht** mit Zahlen, Altersstruktur, Zu- und Abgängen, Geburtstagen und Jubiläen.
+- **DWZ-Abgleich** mit der Liste des Deutschen Schachbunds; beim Verband gemeldete, aber noch nicht erfasste Spieler
+  werden vorgeschlagen.
+- **Import** aus Excel und CSV mit Vorschau jeder Änderung, **Listen & Druck** als PDF, Excel, CSV oder auf Papier,
+  **Ehrungen** mit Urkunden, **Kalender** mit Export, **Suche über alles** (Cmd/Strg+K).
 
-## Installation
+**Spielbetrieb**
+- **Spielpläne, Tabellen und Spielberichte** der eigenen Ligen aus dem Ergebnisdienst des Landesverbands (Baden, Hessen,
+  Württemberg, Sachsen), mit Spielstätten und Karte.
+- **Aufstellungsplaner** mit Zu- und Absagen je Spieltag und vorgeschlagener Aufstellung.
+- **Nächstes Spiel:** Termin, Ort mit Karte, eigenes Brett und Farbe, voraussichtlicher Gegner.
+- **Mannschaftskämpfe und Statistiken:** Ranglisten, Bilanz je Mannschaft, Rekorde, Vergleich mit der ganzen Liga.
 
-Unter [Releases](../../releases) gibt es fertige Installer:
+**Gegner vorbereiten** (mit Sync-Dienst)
+- **FIDE-Partien** der Spieler aller Vereine in den eigenen Ligen, aus der LumbrasGigabase und den Übertragungen auf
+  Lichess, mit Bedenkzeit (klassisch, Schnellschach, Blitz). Sie liegen auf dem Gerät und gehen auch offline.
+- **Gegnerprofil mit Eröffnungs-Explorer:** welche Züge ein Gegner in jeder Stellung spielt, wie oft und mit welchem
+  Ergebnis; Züge per Klick, Antippen oder Ziehen.
+- **Stellung analysieren** mit der Schach-Engine Stockfish, die nach Rückfrage einmalig geladen wird.
 
-- **macOS**: `…-mac-arm64.dmg` (Apple Silicon) oder `…-mac-x64.dmg` (Intel)
-- **Windows**: `…-windows-x64.msi`
+## Synchronisierung
 
-Die Installer sind nicht mit einem kostenpflichtigen Entwicklerzertifikat signiert. Beim ersten Start warnt das
-Betriebssystem deshalb:
-
-- macOS: App einmal öffnen, die Meldung schließen, dann unter *Systemeinstellungen → Datenschutz & Sicherheit* auf
-  „Dennoch öffnen“ klicken.
-- Windows: im SmartScreen-Hinweis „Weitere Informationen“ und dann „Trotzdem ausführen“ wählen.
-
-## Erste Schritte
-
-1. Unter **Einstellungen** den eigenen Verein suchen und übernehmen. Damit sind Vereinsnummer (ZPS) und
-   Landesverband gesetzt.
-2. Unter **Import** die bisherige Mitgliederliste (Excel oder CSV) übernehmen – oder Mitglieder von Hand anlegen.
-3. Unter **DWZ** die aktuelle Liste laden.
+Ohne Synchronisierung bleiben alle Daten auf dem einen Gerät. Mit ihr gleichen alle Geräte des Vereins über einen
+**eigenen Sync-Dienst** ab: Jede Person bekommt Rechte über Berechtigungsgruppen, neue Geräte kommen per 6-stelligem Code
+dazu. Wie man den Dienst betreibt, steht in [server/README.md](server/README.md); ein Docker-Container genügt.
 
 ## Daten und Datenschutz
 
-- Die App speichert ihre Daten als JSON-Dateien in einem Ordner auf dem eigenen Rechner. Der Ordner steht in den
-  Einstellungen und kann dort verschoben werden.
-- Vor jedem Import, jedem DWZ-Abgleich mit Änderungen und jedem Löschen wird eine Sicherung im Unterordner
-  `backups` abgelegt.
-- Die App verbindet sich mit `schachbund.de`, um die öffentliche DWZ-Liste und die Vereinsliste zu laden, und mit
-  `github.com`, um nach neuen Versionen zu suchen (abschaltbar). Mitgliederdaten werden nirgendwohin übertragen.
-- Das Vereinslogo liegt wie alle anderen Daten im Datenordner, nicht in diesem Repository.
-- Dieses Repository enthält keine Mitgliederdaten. Tests und Beispieldaten verwenden erfundene Namen.
+- **Ohne Synchronisierung** liegen alle Daten als JSON-Dateien in einem Ordner auf dem eigenen Rechner, mit automatischen
+  Sicherungen.
+- **Mit Synchronisierung** liegen sie zusätzlich auf dem Sync-Dienst des Vereins. Wer ihn betreibt, kann sie lesen; er
+  sollte daher dem Verein oder einem Mitglied gehören.
+- Die App ruft öffentliche Daten ab: die DWZ-Liste bei `schachbund.de`, Spielpläne beim Ergebnisdienst des Verbands
+  (`*.liga.nu`), Adressen und Karten bei OpenStreetMap, neue Versionen bei GitHub. Stockfish kommt nur nach Rückfrage von
+  GitHub. Mitgliederdaten gehen an keinen dieser Dienste.
+- Dieses Repository enthält keine Mitgliederdaten. Tests, Beispieldaten und Bilder verwenden erfundene Namen.
 
 ## Entwicklung
 
-Voraussetzung: Node.js 22.
+Voraussetzung: Node.js 22, für die iOS-App zusätzlich Xcode und [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
 ```bash
 npm install
-npm run dev          # App im Entwicklungsmodus starten
-npm test             # Tests
-npm run typecheck    # Typprüfung
-npm run dist:mac     # dmg bauen (auf macOS)
-npm run dist:win     # msi bauen (auf Windows)
+npm run dev            # Desktop-App im Entwicklungsmodus
+npm test               # Tests
+npm run typecheck      # Typprüfung
+npm run dist:mac       # dmg bauen (auf macOS)
+npm run dist:win       # msi bauen (auf Windows)
+npm run build:server   # Sync-Dienst als eine Datei (server/dist/sync-server.mjs)
+npm run ios:project    # Engine für iOS bauen und das Xcode-Projekt erzeugen
 ```
 
 Erfundene Beispieldaten zum Ausprobieren:
@@ -94,23 +91,26 @@ node scripts/demo-data.mjs ~/Desktop/demo-verein
 
 Danach den Ordner in den Einstellungen als Speicherort wählen („Vorhandene verwenden“).
 
-Den Import mit eigenen Dateien prüfen, ohne dass diese ins Repository gelangen (ausgegeben werden nur Zählwerte):
-
-```bash
-MV_FILES="/pfad/liste.xlsx:/pfad/export.csv" npm test
-```
-
 ### Aufbau
 
-| Ordner          | Inhalt                                                                   |
-| --------------- | ------------------------------------------------------------------------ |
-| `src/shared`    | Fachlogik ohne Abhängigkeiten: Import, Statistik, DWZ-Abgleich, CSV      |
-| `src/main`      | Electron-Hauptprozess: Speicherung, Dateien, Download, Fenster           |
-| `src/preload`   | Schmale, typisierte Brücke zwischen Oberfläche und Hauptprozess          |
-| `src/renderer`  | Oberfläche (React)                                                       |
+| Ordner | Inhalt |
+|---|---|
+| `src/shared` | Fachlogik ohne Abhängigkeiten: Import, Statistik, DWZ, Spielpläne, Partien, Explorer |
+| `src/main` | Electron-Hauptprozess: Speicherung, Synchronisierung, Updates, Stockfish laden |
+| `src/preload` | Schmale, typisierte Brücke zwischen Oberfläche und Hauptprozess |
+| `src/renderer` | Oberfläche der Desktop-App (React) |
+| `src/engine` | Dieselbe Logik als JavaScript-Engine für die iOS-App |
+| `ios` | iOS-App in SwiftUI |
+| `server` | Sync-Dienst mit Partiendienst (Node.js) |
 
 Ein Release entsteht automatisch, sobald ein Tag `v*` gepusht wird (`.github/workflows/release.yml`).
 
 ## Lizenz
 
-[MIT](LICENSE)
+[MIT](LICENSE). Fremde Bestandteile:
+
+- Schachfiguren „Cburnett“ von Colin M. L. Burnett, BSD-Lizenz ([LIZENZ.md](src/renderer/src/assets/pieces/LIZENZ.md))
+- [chess.js](https://github.com/jhlywa/chess.js), BSD-Lizenz
+- [Stockfish.js](https://github.com/nmrugg/stockfish.js), GPL-3.0 – nicht mitgeliefert, auf Wunsch zur Laufzeit geladen
+- Partien: [LumbrasGigabase](https://lumbrasgigabase.com), CC BY-NC 4.0, und
+  [Übertragungen auf Lichess](https://database.lichess.org), CC BY-SA 4.0

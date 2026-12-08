@@ -260,8 +260,11 @@ struct GamesGameView: View {
                                 .monospacedDigit()
                             moveButton(ply)
                         }
+                        // Nie kürzen: sonst stand mitten in der Zugliste „…“ statt des Zugs
+                        .fixedSize()
                     } else {
                         moveButton(ply)
+                            .fixedSize()
                     }
                 }
                 if let k = data.kopf {
@@ -284,6 +287,8 @@ struct GamesGameView: View {
         } label: {
             Text(ply.zug)
                 .font(.subheadline.weight(index == ply.ply ? .semibold : .regular))
+                .lineLimit(1)
+                .fixedSize()
                 .padding(.horizontal, 5)
                 .padding(.vertical, 2)
                 .background(index == ply.ply ? Color.accentColor.opacity(0.2) : Color.clear, in: RoundedRectangle(cornerRadius: 5))
@@ -341,7 +346,8 @@ struct FlowLayout: Layout {
                 x = bounds.minX
                 lineHeight = 0
             }
-            view.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+            // Ohne feste Vorgabe: Mit genau der gemessenen Breite kürzte SwiftUI Text durch Rundung manchmal zu „…“
+            view.place(at: CGPoint(x: x, y: y), proposal: .unspecified)
             x += size.width + spacing
             lineHeight = max(lineHeight, size.height)
         }

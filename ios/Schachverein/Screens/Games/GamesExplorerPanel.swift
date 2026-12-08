@@ -18,6 +18,8 @@ struct GamesExplorerPanel: View {
     @State private var selected: String?
     /// Gedreht gegenüber der eigenen Sicht
     @State private var turned = false
+    /// Verfügbare Breite im schmalen Layout
+    @State private var width: CGFloat = 0
 
     private static let startFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
 
@@ -31,6 +33,7 @@ struct GamesExplorerPanel: View {
                 HStack(alignment: .top, spacing: 20) {
                     VStack(spacing: 10) {
                         board
+                            .frame(width: Self.fit(boardSide), height: Self.fit(boardSide))
                         controls
                         GamesAnalysisSection(analysis: analysis, fen: data.fen ?? Self.startFen, onPlay: play)
                     }
@@ -40,9 +43,12 @@ struct GamesExplorerPanel: View {
                 }
             } else {
                 VStack(alignment: .leading, spacing: 12) {
+                    // Feste Größe nur aus der Breite: die Liste schlägt je nach Inhalt darunter mal etwas weniger Höhe vor,
+                    // dann sprang das Brett von Zug zu Zug
                     board
-                        .frame(maxWidth: 520)
+                        .frame(width: Self.fit(min(520, width)), height: Self.fit(min(520, width)))
                         .frame(maxWidth: .infinity)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
                     controls
                     GamesAnalysisSection(analysis: analysis, fen: data.fen ?? Self.startFen, onPlay: play)
                     side
@@ -53,6 +59,9 @@ struct GamesExplorerPanel: View {
         .onChange(of: data.fen) { selected = nil }
         .onChange(of: data.farbe) { turned = false }
     }
+
+    /// Kantenlänge auf ganze Felder gerundet, damit sich das Brett nicht verzieht
+    private static func fit(_ side: CGFloat) -> CGFloat { max(0, floor(side / 8) * 8) }
 
     // MARK: Brett
 
