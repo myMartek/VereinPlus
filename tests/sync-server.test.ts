@@ -158,6 +158,42 @@ describe('Sync-Dienst', () => {
     await reader.cancel()
   })
 
+  it('liefert ein Kalender-Abo je Nutzer, mit dessen Rechten und den gewählten Arten', async () => {
+    const day = new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10)
+    const event = { id: 'e2', titel: 'Blitzturnier', datum: day, zeit: '19:00', ort: 'Vereinsheim', notiz: '', wiederholung: 'keine', bis: '' }
+    await call('POST', '/api/sync/push', { ops: [{ col: 'events', id: 'e2', data: event }] }, admin)
+    expect((await call('GET', '/api/me/kalender', undefined, admin)).abo).toBeNull()
+    const a = await call('POST', '/api/me/kalender', { kinds: ['termin', 'geburtstag'] }, admin)
+    expect(a.abo.schluessel).toMatch(/^[0-9a-f]{64}$/)
+    expect(a.abo.kinds).toEqual(['termin', 'geburtstag'])
+    const res = await fetch(`${base}/kalender/${a.abo.schluessel}.ics`)
+    expect(res.headers.get('content-type')).toContain('text/calendar')
+    const text = await res.text()
+    expect(text).toContain('SUMMARY:Blitzturnier')
+    expect(text).toContain('SUMMARY:Geburtstag: Aktiv')
+    expect(text).toContain('\r\nMETHOD:PUBLISH\r\n')
+    expect(text).toContain('REFRESH-INTERVAL;VALUE=DURATION:PT3H')
+    // Ein Mitglied ohne „alle Mitgliederdaten“ sieht im Abo keine Geburtstage, wie in der App
+    const b = await call('POST', '/api/me/kalender', { kinds: ['termin', 'geburtstag'] }, mitglied)
+    const own = await (await fetch(`${base}/kalender/${b.abo.schluessel}.ics`)).text()
+    expect(own).toContain('SUMMARY:Blitzturnier')
+    expect(own).not.toContain('Geburtstag')
+    // Arten ändern behält den Link; ein neuer Link macht den alten ungültig
+    const same = await call('POST', '/api/me/kalender', { kinds: ['spiel'] }, admin)
+    expect(same.abo.schluessel).toBe(a.abo.schluessel)
+    expect(await (await fetch(`${base}/kalender/${a.abo.schluessel}.ics`)).text()).not.toContain('Blitzturnier')
+    const renewed = await call('POST', '/api/me/kalender', { kinds: ['termin'], neu: true }, admin)
+    expect(renewed.abo.schluessel).not.toBe(a.abo.schluessel)
+    expect((await fetch(`${base}/kalender/${a.abo.schluessel}.ics`)).status).toBe(404)
+    expect((await fetch(`${base}/kalender/${renewed.abo.schluessel}.ics`)).status).toBe(200)
+    // Löschen beendet das Abo
+    expect((await call('DELETE', '/api/me/kalender', undefined, admin)).abo).toBeNull()
+    expect((await fetch(`${base}/kalender/${renewed.abo.schluessel}.ics`)).status).toBe(404)
+    expect((await call('DELETE', '/api/me/kalender', undefined, mitglied)).abo).toBeNull()
+    // Spätere Tests zählen die Datensätze
+    await call('POST', '/api/sync/push', { ops: [{ col: 'events', id: 'e2', data: null }] }, admin)
+  })
+
   it('verbindet ein weiteres Gerät desselben Nutzers und stellt über den Schlüssel wieder her', async () => {
     const start = await call('POST', '/api/pair/start', { kind: 'device' })
     // ein Mitglied darf sein eigenes Gerät hinzufügen

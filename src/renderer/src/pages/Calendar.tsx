@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { calendarEntries, toIcs, type CalEntry, type CalKind } from '../../../shared/calendar'
 import { formatDate } from '../../../shared/dates'
 import type { ClubEvent } from '../../../shared/types'
+import { CalendarFeedDialog } from '../CalendarFeedDialog'
 import { EventList } from '../EventList'
 import { Icon, Modal, Segmented, Toolbar, useApp, useCan } from '../ui'
 
@@ -109,6 +110,7 @@ export function CalendarPage() {
   const [kinds, setKinds] = useState<Set<CalKind>>(new Set(['spiel', 'termin', 'geburtstag', 'jubilaeum']))
   const [editing, setEditing] = useState<ClubEvent | null>(null)
   const [view, setView] = useState<'monat' | 'liste'>('monat')
+  const [subscribing, setSubscribing] = useState(false)
   /** Gezeigtes Jahr der Liste; der Export nimmt in der Liste genau dieses Jahr */
   const [listYear, setListYear] = useState(Number(today.slice(0, 4)))
 
@@ -210,6 +212,11 @@ export function CalendarPage() {
         >
           Exportieren…
         </button>
+        {state.sync && (
+          <button className="btn" onClick={() => setSubscribing(true)} title="Link für Outlook, Google- oder Apple-Kalender, der sich selbst aktualisiert">
+            Abonnieren…
+          </button>
+        )}
         {may('kalender.bearbeiten') && (
           <button className="btn primary" onClick={() => setEditing(emptyEvent(view === 'liste' || (today >= from && today <= to) ? today : from))}>
             <Icon name="plus" size={14} />
@@ -300,6 +307,7 @@ export function CalendarPage() {
         </>
       )}
       {editing && <EventDialog event={editing} onClose={() => setEditing(null)} />}
+      {subscribing && <CalendarFeedDialog onClose={() => setSubscribing(false)} />}
     </>
   )
 }

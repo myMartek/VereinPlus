@@ -475,7 +475,8 @@ function registerIpc(): void {
     return true
   })
   handle('openExternal', (url: string) => {
-    if (/^https:\/\//.test(url)) void shell.openExternal(url)
+    // webcal: Kalender-Abo im Kalender des Rechners öffnen
+    if (/^(https|webcal):\/\//.test(url)) void shell.openExternal(url)
   })
 
   // Gerät und private Angaben
@@ -501,6 +502,9 @@ function registerIpc(): void {
   handle('manualPage', (name: string) => loadManual(String(name ?? ''), true))
   handle('syncPushPrefs', () => sync.pushPrefs())
   handle('syncSavePushPrefs', (prefs: PushPrefs) => sync.savePushPrefs(prefs, 'desktop'))
+  handle('syncCalendarFeed', () => sync.calendarFeed())
+  handle('syncSaveCalendarFeed', (kinds: string[], neu: boolean) => sync.saveCalendarFeed(Array.isArray(kinds) ? kinds : [], neu === true))
+  handle('syncDeleteCalendarFeed', () => sync.deleteCalendarFeed())
   handle('syncConflicts', () => sync.conflicts())
   handle('syncResolveConflicts', (erledigt: string[], verworfen: string[]) =>
     sync.resolveConflicts(Array.isArray(erledigt) ? erledigt.map(String) : [], Array.isArray(verworfen) ? verworfen.map(String) : [])

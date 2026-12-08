@@ -188,7 +188,7 @@ const VTIMEZONE = [
 ]
 
 /** Kalenderdatei (iCalendar) für Handy- und Rechner-Kalender. Zeiten gelten als deutsche Ortszeit. */
-export function toIcs(entries: CalEntry[], name: string, stamp = new Date()): string {
+export function toIcs(entries: CalEntry[], name: string, stamp = new Date(), options: { abo?: boolean } = {}): string {
   const compact = (iso: string) => iso.replace(/-/g, '')
   const dtstamp = stamp.toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z'
   const lines = [
@@ -199,6 +199,8 @@ export function toIcs(entries: CalEntry[], name: string, stamp = new Date()): st
     'METHOD:PUBLISH',
     `X-WR-CALNAME:${escapeIcs(name)}`,
     `X-WR-TIMEZONE:${TZID}`,
+    // Abo: Kalender-Apps sollen alle paar Stunden nachsehen
+    ...(options.abo ? ['REFRESH-INTERVAL;VALUE=DURATION:PT3H', 'X-PUBLISHED-TTL:PT3H'] : []),
     ...VTIMEZONE
   ]
   for (const e of entries) {

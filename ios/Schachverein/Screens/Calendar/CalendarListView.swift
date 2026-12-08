@@ -17,6 +17,8 @@ struct CalendarListView: View {
     @State private var selected: Set<String> = []
     /// Termine, die nach der Rückfrage gelöscht werden
     @State private var pending: [String]?
+    /// Blatt für das Kalender-Abo
+    @State private var subscribing = false
 
     private var args: CalendarListArgs {
         CalendarListArgs(
@@ -75,6 +77,10 @@ struct CalendarListView: View {
             .toolbar { toolbar(data, own: own) }
             .safeAreaInset(edge: .bottom) {
                 if selecting { selectionBar(own: own, chosen: chosen) }
+            }
+            .sheet(isPresented: $subscribing) {
+                NavigationStack { CalendarFeedSheet() }
+                    .appMessages()
             }
             .confirmationDialog(
                 title(pending?.count ?? 0),
@@ -158,12 +164,23 @@ struct CalendarListView: View {
     private func toolbar(_ data: CalendarListData, own: [String]) -> some ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
             CalendarKindsMenu(kinds: $kinds)
-            Button {
-                exportIcs()
+            Menu {
+                Button {
+                    exportIcs()
+                } label: {
+                    Label("Kalenderdatei teilen …", systemImage: "square.and.arrow.up")
+                }
+                .help("Die gewählten Einträge des Jahres als Kalenderdatei teilen")
+                if model.state?.sync != nil {
+                    Button {
+                        subscribing = true
+                    } label: {
+                        Label("Kalender abonnieren …", systemImage: "link")
+                    }
+                }
             } label: {
-                Label("Kalenderdatei teilen …", systemImage: "square.and.arrow.up")
+                Label("Exportieren", systemImage: "square.and.arrow.up")
             }
-            .help("Die gewählten Einträge des Jahres als Kalenderdatei teilen")
             .accessibilityIdentifier("calendar.list.export")
             if data.darfBearbeiten {
                 Button(selecting ? "Fertig" : "Auswählen") {

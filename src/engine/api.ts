@@ -372,6 +372,11 @@ export function createMobileApi(platform: 'ios' | 'android'): Api {
     syncSavePushPrefs: handle('syncSavePushPrefs', (prefs: PushPrefs, token?: string) =>
       sync.savePushPrefs(prefs, platform, typeof token === 'string' ? token : undefined)
     ),
+    syncCalendarFeed: handle('syncCalendarFeed', () => sync.calendarFeed()),
+    syncSaveCalendarFeed: handle('syncSaveCalendarFeed', (kinds: string[], neu: boolean) =>
+      sync.saveCalendarFeed(Array.isArray(kinds) ? kinds : [], neu === true)
+    ),
+    syncDeleteCalendarFeed: handle('syncDeleteCalendarFeed', () => sync.deleteCalendarFeed()),
     syncConflicts: handle('syncConflicts', () => sync.conflicts()),
     syncResolveConflicts: handle('syncResolveConflicts', (erledigt: string[], verworfen: string[]) =>
       sync.resolveConflicts(Array.isArray(erledigt) ? erledigt.map(String) : [], Array.isArray(verworfen) ? verworfen.map(String) : [])

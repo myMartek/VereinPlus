@@ -79,6 +79,9 @@ const channels = [
   'loadStockfish',
   'syncPushPrefs',
   'syncSavePushPrefs',
+  'syncCalendarFeed',
+  'syncSaveCalendarFeed',
+  'syncDeleteCalendarFeed',
   'syncConflicts',
   'syncResolveConflicts',
   'manualPage'

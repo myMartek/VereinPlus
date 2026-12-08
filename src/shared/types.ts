@@ -660,6 +660,11 @@ export interface Api {
   /** Benachrichtigungen dieses Geräts (nur mit Synchronisierung) */
   syncPushPrefs(): Promise<PushStatus>
   syncSavePushPrefs(prefs: PushPrefs): Promise<PushStatus>
+  /** Kalender-Abo dieses Nutzers (nur mit Synchronisierung); null, solange es keins gibt */
+  syncCalendarFeed(): Promise<CalendarFeed | null>
+  /** Abo anlegen oder die Arten ändern; `neu` erstellt einen neuen Link, der alte gilt dann nicht mehr */
+  syncSaveCalendarFeed(kinds: string[], neu: boolean): Promise<CalendarFeed | null>
+  syncDeleteCalendarFeed(): Promise<CalendarFeed | null>
   /** Abweichende Ergebnisse beim Verband, die auf Bestätigung warten (Recht „Ergebnisse eintragen“) */
   syncConflicts(): Promise<ResultConflict[]>
   /** `erledigt`: in der App übernommen; `verworfen`: derselbe Stand wird nicht noch einmal gemeldet */
@@ -669,6 +674,18 @@ export interface Api {
   manualPage(name: string): Promise<ManualPage>
   /** Antippen einer Mitteilung: dorthin wechseln */
   onNavigate(cb: (ziel: PushMessage['ziel']) => void): () => void
+}
+
+/** Kalender-Abo eines Nutzers beim Sync-Dienst: Kalender-Apps holen den Kalender über den Link selbst ab */
+export interface CalendarFeed {
+  /** https-Adresse, etwa für Outlook („Aus dem Internet abonnieren“) und Google-Kalender */
+  url: string
+  /** Dieselbe Adresse mit webcal://; öffnet auf Mac und iPhone direkt den Kalender */
+  webcal: string
+  /** Gewählte Arten: spiel, termin, geburtstag, jubilaeum */
+  kinds: string[]
+  /** Angelegt am (ISO) */
+  seit: string
 }
 
 /** Benachrichtigungen dieses Geräts laut Sync-Dienst */

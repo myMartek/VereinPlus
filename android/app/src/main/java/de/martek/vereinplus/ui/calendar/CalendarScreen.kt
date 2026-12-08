@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EditCalendar
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
@@ -199,6 +200,13 @@ fun CalendarScreen() {
                         leadingIcon = { Icon(Icons.Outlined.EditCalendar, contentDescription = null) },
                         onClick = { exportMenu = false; app.push { CalendarSyncScreen() } },
                     )
+                    if (app.info.sync) {
+                        DropdownMenuItem(
+                            text = { Text("Kalender abonnieren …") },
+                            leadingIcon = { Icon(Icons.Outlined.Link, contentDescription = null) },
+                            onClick = { exportMenu = false; app.push { CalendarFeedScreen() } },
+                        )
+                    }
                 }
             }
             if (data?.darfBearbeiten == true) {

@@ -32,7 +32,7 @@ import { displayName } from '../shared/fields'
 import type { GamesContext, GamesPlayer, GamesPlayerData, GamesPlayers, GamesStatus, StoredGame } from '../shared/games'
 import { DEFAULT_SETTINGS, emptyMember, type ClubEvent, type MatchPlan, type Member, type Settings, type TeamResult } from '../shared/types'
 import { cleanPushPrefs, type PushMessage, type PushPrefs, type ResultConflict } from '../shared/push'
-import type { PushStatus } from '../shared/types'
+import type { CalendarFeed, PushStatus } from '../shared/types'
 import { writeFileSafe } from './safeWrite'
 import type { Store } from './store'
 
@@ -939,6 +939,37 @@ export class SyncClient {
     if (!this.config) throw new Error('Benachrichtigungen gibt es nur mit Synchronisierung.')
     const kennung = !token ? {} : plattform === 'ios' ? { apns: token } : plattform === 'android' ? { fcm: token } : {}
     return cleanPushStatus(await this.request<unknown>('POST', '/api/me/push', { prefs: cleanPushPrefs(prefs), plattform, ...kennung }))
+  }
+
+  // ---------- Kalender-Abo ----------
+
+  private feedOf(r: unknown): CalendarFeed | null {
+    const abo = (r as { abo?: { schluessel?: unknown; kinds?: unknown; seit?: unknown } | null })?.abo
+    if (!abo || typeof abo.schluessel !== 'string' || !/^[0-9a-f]{64}$/.test(abo.schluessel) || !this.config) return null
+    const url = `${this.config.server.replace(/\/+$/, '')}/kalender/${abo.schluessel}.ics`
+    return {
+      url,
+      webcal: url.replace(/^https?:/, 'webcal:'),
+      kinds: Array.isArray(abo.kinds) ? abo.kinds.filter((k): k is string => typeof k === 'string') : [],
+      seit: typeof abo.seit === 'string' ? abo.seit : ''
+    }
+  }
+
+  /** Kalender-Abo dieses Nutzers; null, solange es keins gibt */
+  async calendarFeed(): Promise<CalendarFeed | null> {
+    if (!this.config) throw new Error('Ein Kalender-Abo gibt es nur mit Synchronisierung.')
+    return this.feedOf(await this.request<unknown>('GET', '/api/me/kalender'))
+  }
+
+  /** Abo anlegen oder die Arten ändern; `neu` erstellt einen neuen Link, der alte gilt dann nicht mehr */
+  async saveCalendarFeed(kinds: string[], neu: boolean): Promise<CalendarFeed | null> {
+    if (!this.config) throw new Error('Ein Kalender-Abo gibt es nur mit Synchronisierung.')
+    return this.feedOf(await this.request<unknown>('POST', '/api/me/kalender', { kinds: kinds.map(String), neu: neu === true }))
+  }
+
+  async deleteCalendarFeed(): Promise<CalendarFeed | null> {
+    if (!this.config) throw new Error('Ein Kalender-Abo gibt es nur mit Synchronisierung.')
+    return this.feedOf(await this.request<unknown>('DELETE', '/api/me/kalender'))
   }
 
   async conflicts(): Promise<ResultConflict[]> {

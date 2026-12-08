@@ -13,6 +13,8 @@ struct CalendarPage: View {
     @State private var deleting: ClubEvent?
     /// Blatt für den Abgleich mit dem Kalender des Geräts
     @State private var syncing = false
+    /// Blatt für das Kalender-Abo (Link für Outlook, Google- und Apple-Kalender)
+    @State private var subscribing = false
     /// Monatsraster oder Liste der eigenen Termine
     @State private var mode = CalendarMode.monat
     /// Breite der Seite; großes Raster mit Liste daneben erst ab genug Platz
@@ -62,6 +64,10 @@ struct CalendarPage: View {
         }
         .sheet(isPresented: $syncing) {
             NavigationStack { CalendarSyncSheet() }
+                .appMessages()
+        }
+        .sheet(isPresented: $subscribing) {
+            NavigationStack { CalendarFeedSheet() }
                 .appMessages()
         }
         .confirmationDialog(
@@ -192,6 +198,13 @@ struct CalendarPage: View {
                     syncing = true
                 } label: {
                     Label("Mit iPhone-Kalender abgleichen …", systemImage: "calendar.badge.plus")
+                }
+                if model.state?.sync != nil {
+                    Button {
+                        subscribing = true
+                    } label: {
+                        Label("Kalender abonnieren …", systemImage: "link")
+                    }
                 }
             } label: {
                 Label("Exportieren", systemImage: "square.and.arrow.up")

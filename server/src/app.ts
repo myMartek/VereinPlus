@@ -31,7 +31,8 @@ import {
 } from '../../src/shared/sync'
 import { gamesContext, type NuligaRequest } from '../../src/shared/nuliga'
 import { anyPush, cleanPushPrefs, wantsPush, type PushMessage, type PushPrefs } from '../../src/shared/push'
-import type { LeagueGames, Member, Schedule, Settings, TeamResult } from '../../src/shared/types'
+import { calendarEntries, toIcs, type CalKind } from '../../src/shared/calendar'
+import type { ClubEvent, LeagueGames, Member, Schedule, Settings, TeamResult } from '../../src/shared/types'
 import { cleanContext, createGamesService, type GamesContext, type GamesOptions } from './games/service'
 import { createApns, type ApnsOptions } from './push/apns'
 import { createFcm, type FcmOptions } from './push/fcm'
@@ -51,6 +52,31 @@ interface User {
   memberId?: string
   /** Steigt, wenn sich Profil oder Rechte ändern; die Geräte gleichen dann alles neu ab */
   rev: number
+  /**
+   * Kalender-Abo (ab 2.12.2): geheimer Schlüssel der Adresse /kalender/<schlüssel>.ics und die gewählten Arten.
+   * Der Schlüssel liegt im Klartext, damit der Nutzer den Link auf jedem seiner Geräte wieder abrufen kann; er öffnet nur
+   * diesen Kalender, mit den Rechten des Nutzers, und lässt sich jederzeit erneuern.
+   */
+  kalender?: { token: string; kinds: CalKind[]; seit: string }
+}
+
+const CAL_KINDS: CalKind[] = ['spiel', 'termin', 'geburtstag', 'jubilaeum']
+
+/** Gewählte Arten des Abos; ohne gültige Angabe Spieltage und Termine */
+function cleanKinds(list: unknown): CalKind[] {
+  const kinds = Array.isArray(list) ? CAL_KINDS.filter((k) => list.includes(k)) : []
+  return kinds.length ? kinds : ['spiel', 'termin']
+}
+
+/** Heute in deutscher Ortszeit als ISO-Datum; der Dienst läuft meist in UTC */
+function berlinToday(now = new Date()): string {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(now)
+}
+
+function shiftDays(iso: string, days: number): string {
+  const d = new Date(`${iso}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + days)
+  return d.toISOString().slice(0, 10)
 }
 
 interface Device {
@@ -418,6 +444,41 @@ export function createSyncServer(options: SyncServerOptions) {
   }
 
   /** `ended`: auch mit beendetem Zugang erlaubt (eigener Stand, Live-Kanal, Abmelden) */
+  /** Nutzer zu einem Abo-Schlüssel */
+  function calendarOwner(key: string): { club: Club; user: User } | null {
+    for (const club of clubs.values()) {
+      const user = club.meta.users.find((u) => u.kalender?.token === key)
+      if (user) return { club, user }
+    }
+    return null
+  }
+
+  /**
+   * Kalenderdatei des Abos: was der Nutzer in der App sieht (Mitglieder nach seinen Rechten), von zwei Monaten vor heute
+   * bis gut ein Jahr nach heute, nur die gewählten Arten. null, wenn der Nutzer den Kalender nicht (mehr) sehen darf.
+   */
+  function calendarFeed(club: Club, user: User): string | null {
+    const access = accessOf(club, user)
+    if (access.quelle === 'beendet' || !access.rechte.includes('tab.kalender')) return null
+    const rechte = access.rechte
+    const all = <T>(col: string) =>
+      Object.values(club.records[col] ?? {})
+        .map((r) => (col === 'members' ? visibleRecord(rechte, 'members', r.data) : r.data))
+        .filter((d): d is T => d !== null && d !== undefined)
+    const schedule = (club.records.schedule?.main?.data ?? null) as Schedule | null
+    const settings = (club.records.settings?.main?.data ?? null) as Partial<Settings> | null
+    const today = berlinToday()
+    const kinds = new Set(user.kalender?.kinds ?? CAL_KINDS)
+    const entries = calendarEntries({
+      members: all<Member>('members'),
+      schedule,
+      events: all<ClubEvent>('events'),
+      from: shiftDays(today, -61),
+      to: shiftDays(today, 400)
+    }).filter((e) => kinds.has(e.art))
+    return toIcs(entries, settings?.vereinsname || club.meta.verein, new Date(), { abo: true })
+  }
+
   function auth(req: http.IncomingMessage, ended = false) {
     const header = req.headers.authorization ?? ''
     const m = /^Bearer ([0-9a-f]{64})$/.exec(header)
@@ -745,6 +806,27 @@ export function createSyncServer(options: SyncServerOptions) {
 
     if (m === 'GET' && p === '/api/health') return { ok: true, dienst: 'mitgliederverwaltung-sync' }
 
+    // Kalender-Abo: Outlook, Google- und Apple-Kalender holen die Datei selbst ab, ohne Anmeldung, nur mit dem Schlüssel
+    const feed = /^\/kalender\/([0-9a-f]{64})\.ics$/.exec(p)
+    if ((m === 'GET' || m === 'HEAD') && feed) {
+      const owner = calendarOwner(feed[1])
+      const text = owner ? calendarFeed(owner.club, owner.user) : null
+      if (!text) {
+        // Falsche Schlüssel bremsen, damit niemand Adressen durchprobiert
+        limited(ip, 30)
+        throw new HttpError(404, 'Diesen Kalender gibt es nicht (mehr).')
+      }
+      const bytes = Buffer.from(text, 'utf8')
+      res.writeHead(200, {
+        'Content-Type': 'text/calendar; charset=utf-8',
+        'Content-Length': String(bytes.length),
+        'Cache-Control': 'no-cache',
+        'Content-Disposition': 'inline; filename="kalender.ics"'
+      })
+      res.end(m === 'HEAD' ? undefined : bytes)
+      return undefined
+    }
+
     if (m === 'POST' && p === '/api/clubs') {
       if (options.allowNewClubs === false) throw new HttpError(403, 'Auf diesem Server lassen sich keine neuen Vereine anlegen.')
       limited(ip, 20)
@@ -874,6 +956,23 @@ export function createSyncServer(options: SyncServerOptions) {
         set.delete(entry)
       })
       return undefined
+    }
+
+    // Kalender-Abo des Nutzers: Link holen, anlegen oder erneuern, Arten wählen, löschen
+    if (p === '/api/me/kalender') {
+      const { club, user, rechte } = auth(req)
+      requireRight(rechte, 'tab.kalender')
+      if (m === 'POST') {
+        const b = await body(req)
+        const kinds = cleanKinds(b.kinds)
+        if (!user.kalender || b.neu === true) user.kalender = { token: token(), kinds, seit: new Date().toISOString() }
+        else user.kalender.kinds = kinds
+        save(club)
+      } else if (m === 'DELETE') {
+        delete user.kalender
+        save(club)
+      } else if (m !== 'GET') throw new HttpError(405, 'Nicht erlaubt.')
+      return { abo: user.kalender ? { schluessel: user.kalender.token, kinds: user.kalender.kinds, seit: user.kalender.seit } : null }
     }
 
     // Benachrichtigungen dieses Geräts
