@@ -5,6 +5,7 @@ import { views as backup } from './backup'
 import { views as calendar } from './calendar'
 import { views as dashboard } from './dashboard'
 import { views as dwz } from './dwz'
+import { views as forme } from './forme'
 import { views as gamesViews } from './games'
 import { views as honors } from './honors'
 import { views as importer } from './importer'
@@ -24,6 +25,7 @@ const groups: Record<string, Record<string, View>> = {
   calendar,
   dashboard,
   dwz,
+  forme,
   games: gamesViews,
   honors,
   importer,

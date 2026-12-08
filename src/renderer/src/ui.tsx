@@ -93,10 +93,24 @@ const ICONS: Record<string, string> = {
   right: 'M9 5l7 7-7 7',
   first: 'M17 5l-7 7 7 7M7 5v14',
   last: 'M7 5l7 7-7 7M17 5v14',
-  flip: 'M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3'
+  flip: 'M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3',
+  // Für mich: Symbole der Achievements und Feiern
+  flame: 'M12 21a6 6 0 0 0 6-6c0-4.6-3.6-6.8-4.6-11.5C10.9 5.6 9.4 8.2 9.6 11.2 8.5 10.7 7.7 9.6 7.4 8.4 6.4 10 6 12.3 6 15a6 6 0 0 0 6 6Z',
+  crown: 'M4.5 19h15M5 15.5 3.5 7.5l4.8 3.6L12 5l3.7 6.1 4.8-3.6-1.5 8z',
+  heart: 'M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20Z',
+  bolt: 'M13 2.8 5 13.5h6.2L10.5 21.2l8-10.7h-6.2z',
+  shield: 'M12 3 5 6v5.5c0 4.4 3 8 7 9.5 4-1.5 7-5.1 7-9.5V6z',
+  star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z',
+  hand: 'M8.5 12.5V6a1.5 1.5 0 0 1 3 0v5.5M11.5 11V4.5a1.5 1.5 0 0 1 3 0V11M14.5 11.5V6.5a1.5 1.5 0 0 1 3 0v7.5a7 7 0 0 1-7 7h-.6a6 6 0 0 1-4.6-2.2l-2.6-3.3a1.6 1.6 0 0 1 2.4-2.1l1.9 1.6V8.5a1.5 1.5 0 0 1 3 0',
+  plusCircle: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 8v8M8 12h8',
+  sparkle: 'M11 3.5l1.9 5.1 5.1 1.9-5.1 1.9L11 17.5l-1.9-5.1L4 10.5l5.1-1.9zM18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+  lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3'
 }
 
-export function Icon({ name, size = 16 }: { name: keyof typeof ICONS; size?: number }) {
+export type IconName = keyof typeof ICONS
+
+export function Icon({ name, size = 16, stroke = 1.8 }: { name: IconName; size?: number; stroke?: number }) {
   return (
     <svg
       width={size}
@@ -104,7 +118,7 @@ export function Icon({ name, size = 16 }: { name: keyof typeof ICONS; size?: num
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.8"
+      strokeWidth={stroke}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden

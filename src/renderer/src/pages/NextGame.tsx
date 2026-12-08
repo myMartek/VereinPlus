@@ -2,7 +2,7 @@
  * Nächstes Spiel: die kommenden Begegnungen für „Ich bin“ mit Ort, Brett, Farbe, voraussichtlichem Gegner,
  * Gegnerprofil und dem Spielplan der Liga. Rechnet mit src/shared/nextgame.ts wie die iOS-App.
  */
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Farbe } from '../../../shared/chess'
 import {
   currentMe,
@@ -24,8 +24,9 @@ import { MeSelect } from '../Me'
 import { OpponentProfile } from '../OpponentProfile'
 import { PlannerDialog } from '../Planner'
 import { message } from '../syncAccess'
-import { Icon, Modal, Toolbar, fmt, useApp } from '../ui'
+import { Icon, Modal, Segmented, Toolbar, fmt, useApp } from '../ui'
 import { MapsButtons, OsmMap } from '../Venue'
+import { ForMe, useAnsicht } from './ForMe'
 import { Fixtures, LeagueTable, ReportDialog, day } from './Schedule'
 
 const FARBE: Record<Farbe, string> = { weiss: 'Weiß', schwarz: 'Schwarz' }
@@ -470,14 +471,58 @@ function GameDetail({
   )
 }
 
+/** Oben auf der Seite: „Spiel“ (die Begegnung) oder „Für mich“ (Stufe, Statistik, Achievements); pro Gerät gemerkt */
 export function NextGamePage() {
+  const [ansicht, setAnsicht] = useAnsicht()
+  const [gameKey, setGameKey] = useState<string | null>(null)
+  const umschalter = (
+    <Segmented
+      value={ansicht}
+      options={[
+        { value: 'spiel', label: 'Spiel' },
+        { value: 'forme', label: 'Für mich' }
+      ]}
+      onChange={setAnsicht}
+    />
+  )
+  const showGame = (key: string) => {
+    setGameKey(key)
+    setAnsicht('spiel')
+  }
+  if (ansicht === 'forme') return <ForMePage umschalter={umschalter} onGame={showGame} />
+  return <GamePage umschalter={umschalter} startKey={gameKey} />
+}
+
+function ForMePage({ umschalter, onGame }: { umschalter: ReactNode; onGame: (key: string) => void }) {
+  const { state } = useApp()
+  const me = currentMe(state)
+  return (
+    <>
+      <Toolbar title="Nächstes Spiel">
+        {umschalter}
+        <div className="spacer" />
+        {me.id && (
+          <span className="inline muted ng-me" style={{ gap: 6 }}>
+            Ich bin
+            <MeSelect width={200} />
+          </span>
+        )}
+      </Toolbar>
+      <div className="content">
+        <ForMe onGame={onGame} />
+      </div>
+    </>
+  )
+}
+
+function GamePage({ umschalter, startKey }: { umschalter: ReactNode; startKey: string | null }) {
   const { state, today, navigate } = useApp()
   const me = currentMe(state)
   const synced = !!state.sync
   const players = useGamesPlayers(synced)
   const online = players.data?.spieler ?? null
   const refs = useMemo(() => upcomingGames(state, me.id, today), [state, me.id, today])
-  const [key, setKey] = useState<string | null>(null)
+  const [key, setKey] = useState<string | null>(startKey)
   const ref = refs.find((r) => r.key === key) ?? (key ? findGame(state, key) : null) ?? refs[0] ?? null
   const index = ref ? refs.findIndex((r) => r.key === ref.key) : -1
   const model = useMemo(() => (ref ? nextGameModel(state, ref, { meId: me.id, online }) : null), [state, ref, me.id, online])
@@ -489,6 +534,7 @@ export function NextGamePage() {
   return (
     <>
       <Toolbar title="Nächstes Spiel">
+        {umschalter}
         {refs.length > 1 && (
           <span className="inline ng-pager">
             <button className="btn small" disabled={index <= 0} onClick={() => go(index - 1)} title="Früheres Spiel">

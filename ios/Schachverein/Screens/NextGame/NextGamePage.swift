@@ -2,7 +2,7 @@ import SwiftUI
 
 /// „Nächstes Spiel“: die kommenden Begegnungen für „Ich bin“ mit Spielstätte, eigenem Brett und Farbe,
 /// voraussichtlichem Gegner samt Profil und der ganzen Liga. Gerechnet in src/engine/views/nextgame.ts.
-struct NextGamePage: View {
+struct NextGameGamePage: View {
     @Environment(AppModel.self) private var model
     /// Gewählte Begegnung; nil = die nächste
     @State private var key: String?

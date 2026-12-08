@@ -9,9 +9,7 @@ import {
   derivedLineup,
   latestSeason,
   matchGroups,
-  partien,
   ratingRule,
-  ratingState,
   reportedLineup,
   seasonLabel,
   suspectRating,
@@ -48,24 +46,8 @@ interface ResultsArgs {
 
 const SECTION: Record<string, string> = { ersatz: 'Ersatz laut Meldung', aushilfe: 'Ausgeholfen' }
 
-/** Leistungszahl nach den Schwellen der Einstellungen, wie <Leistung> am Desktop */
-export function rating(t: { leistung: number | null; gewertet: number }, rule: RatingRule) {
-  if (t.leistung === null) {
-    return {
-      text: '–',
-      state: 'keine',
-      hint: t.gewertet === 0 ? 'Keine Partie mit bekannter Gegner-DWZ' : `Erst ${t.gewertet} von ${rule.ab} nötigen Partien mit bekannter Gegner-DWZ`
-    }
-  }
-  if (ratingState(t.gewertet, rule) === 'grau') {
-    return {
-      text: fmt(t.leistung),
-      state: 'grau',
-      hint: `Nur ${partien(t.gewertet)} mit bekannter Gegner-DWZ; unter ${rule.grauUnter} steht die Leistung grau`
-    }
-  }
-  return { text: fmt(t.leistung), state: 'normal', hint: '' }
-}
+export { rating } from './rating'
+import { rating } from './rating'
 
 const gegner = (v: number | null) => (v === null ? '' : fmt(v))
 
