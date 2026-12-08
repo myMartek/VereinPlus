@@ -18,6 +18,8 @@ struct GamesProfilePage: View {
     @State private var pfad: [String] = []
     @State private var explorer: GamesExplorerData?
     @State private var explorerError: String?
+    /// Stockfish im Explorer; bleibt an, bis man sie beendet oder die Seite verlässt
+    @State private var analysis = StockfishAnalysis()
 
     private var wide: Bool { width >= 720 }
     /// Neu rechnen, sobald ein neuer Stand der Partien auf dem Gerät liegt
@@ -35,6 +37,7 @@ struct GamesProfilePage: View {
             }
         }
         .navigationTitle(data?.spieler?.name ?? name)
+        .onDisappear { analysis.stop() }
         .navigationBarTitleDisplayMode(.inline)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .task(id: "\(fideId)|\(stand)") { await load(fresh: false) }
@@ -192,6 +195,7 @@ struct GamesProfilePage: View {
                     data: explorer,
                     wide: wide,
                     boardSide: min(460, max(280, (width - 140) * 0.5)),
+                    analysis: analysis,
                     onPfad: { pfad = $0 }
                 )
             } else if let explorer, !explorer.fehler.isEmpty || !explorer.verfuegbar {

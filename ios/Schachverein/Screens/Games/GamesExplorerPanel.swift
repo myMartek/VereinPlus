@@ -9,6 +9,8 @@ struct GamesExplorerPanel: View {
     let wide: Bool
     /// Kantenlänge des Bretts im breiten Layout
     var boardSide: CGFloat = 400
+    /// Stockfish-Analyse der Seite
+    let analysis: StockfishAnalysis
     /// Neuer Pfad (SAN englisch ab der Grundstellung)
     let onPfad: ([String]) -> Void
 
@@ -30,6 +32,7 @@ struct GamesExplorerPanel: View {
                     VStack(spacing: 10) {
                         board
                         controls
+                        GamesAnalysisSection(analysis: analysis, fen: data.fen ?? Self.startFen, onPlay: play)
                     }
                     .frame(width: boardSide)
                     side
@@ -41,6 +44,7 @@ struct GamesExplorerPanel: View {
                         .frame(maxWidth: 520)
                         .frame(maxWidth: .infinity)
                     controls
+                    GamesAnalysisSection(analysis: analysis, fen: data.fen ?? Self.startFen, onPlay: play)
                     side
                 }
             }
@@ -63,6 +67,7 @@ struct GamesExplorerPanel: View {
             ghost: selected == nil ? data.vorschau.flatMap { v in
                 v.figur.first.map { ChessBoardGhost(from: v.von, to: v.nach, piece: $0, text: v.text) }
             } : nil,
+            bestMove: selected == nil ? analysis.bestMove : nil,
             onSquare: tap,
             draggable: movable,
             onDragStart: { selected = $0 },

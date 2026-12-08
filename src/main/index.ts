@@ -35,6 +35,7 @@ import { Store } from './store'
 import type { PairTarget, Right, SyncFunctionsPatch, SyncUserPatch } from '../shared/sync'
 import { READ_ONLY_CHANNELS, guardChannel } from './guard'
 import { SyncClient } from './sync'
+import { loadStockfish } from './stockfish'
 import { checkForUpdate, installUpdate, markCodeUpdateGood } from './updater'
 
 const isMac = process.platform === 'darwin'
@@ -460,6 +461,9 @@ function registerIpc(): void {
   handle('gamesPlayer', (fideId: string) => offline.player(String(fideId)))
   handle('gamesUpdate', () => offline.update())
   handle('gamesRefresh', () => sync.gamesRefresh())
+
+  // Stellungsanalyse: Stockfish liegt auf dem Gerät oder wird nach Rückfrage geladen
+  handle('loadStockfish', (download: boolean) => loadStockfish(download === true))
 
   // Synchronisierung
   const syncState = async <T>(fn: () => Promise<T>) => {

@@ -347,6 +347,8 @@ export function createMobileApi(platform: 'ios' | 'android'): Api {
     gamesPlayers: handle('gamesPlayers', () => games.players()),
     gamesPlayer: handle('gamesPlayer', (fideId: string) => games.player(String(fideId))),
     gamesUpdate: handle('gamesUpdate', () => offline!.update()),
+    // Auf iOS lädt und startet die App Stockfish selbst (StockfishEngine.swift)
+    loadStockfish: async () => null,
     gamesRefresh: handle('gamesRefresh', () => sync.gamesRefresh()),
     onStateChanged: (cb) => {
       stateListeners.add(cb)

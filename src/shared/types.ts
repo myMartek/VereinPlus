@@ -633,6 +633,8 @@ export interface Api {
   /** Aus dem Stand auf dem Gerät; nur ohne ihn übers Netz */
   gamesPlayers(): Promise<GamesPlayers>
   gamesPlayer(fideId: string): Promise<GamesPlayerData>
+  /** Stockfish-Dateien; mit `download` werden fehlende von GitHub geladen, sonst null */
+  loadStockfish(download: boolean): Promise<{ js: string; wasm: Uint8Array } | null>
   /** Partien auf dem Gerät jetzt aktualisieren (nur geänderter Stand wird geladen) */
   gamesUpdate(): Promise<GamesCacheInfo>
   /** Sofort prüfen und neu einlesen; nur mit sync.verwalten */

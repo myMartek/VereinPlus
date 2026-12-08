@@ -17,6 +17,7 @@ struct GamesGameView: View {
     /// Gedreht gegenüber der Standardansicht
     @State private var turned = false
     @State private var width: CGFloat = 0
+    @State private var analysis = StockfishAnalysis()
 
     var body: some View {
         Group {
@@ -33,6 +34,14 @@ struct GamesGameView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .task(id: gameId) { await load() }
+        .onDisappear { analysis.stop() }
+    }
+
+    private static let startFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+
+    /// Stellung nach dem aktuellen Halbzug
+    private func currentFen(_ data: GamesGameData, _ plies: [GamesPly]) -> String {
+        index > 0 && index <= plies.count ? plies[index - 1].fen : (data.start ?? Self.startFen)
     }
 
     private func load() async {
@@ -66,6 +75,7 @@ struct GamesGameView: View {
                     .frame(maxWidth: 560)
                     ScrollView {
                         VStack(alignment: .leading, spacing: 16) {
+                            GamesAnalysisSection(analysis: analysis, fen: currentFen(data, plies))
                             header(data)
                             moves(data, plies)
                             credit
@@ -81,6 +91,7 @@ struct GamesGameView: View {
                     controls(plies)
                     ScrollView {
                         VStack(alignment: .leading, spacing: 14) {
+                            GamesAnalysisSection(analysis: analysis, fen: currentFen(data, plies))
                             header(data)
                             moves(data, plies)
                             credit
@@ -104,7 +115,7 @@ struct GamesGameView: View {
     private func board(_ data: GamesGameData, _ plies: [GamesPly]) -> some View {
         let ply = index > 0 && index <= plies.count ? plies[index - 1] : nil
         let fen = ply?.fen ?? data.start ?? "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
-        return ChessBoardView(fen: fen, flipped: flipped(data), lastMove: ply.map { ($0.von, $0.nach) })
+        return ChessBoardView(fen: fen, flipped: flipped(data), lastMove: ply.map { ($0.von, $0.nach) }, bestMove: analysis.bestMove)
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 24)

@@ -1,6 +1,7 @@
 /** FIDE-Partien und Gegnerprofil (Desktop: pages/Games.tsx); nur online, nichts wird gespeichert */
 import { colorOf, gameRows, openingTree, playerProfile, replay, type Farbe } from '../../shared/chess'
 import { ecoName } from '../../shared/eco'
+import { ENGINE_DEPTH, ENGINE_LINES, formatLines, STOCKFISH, type EngineInfo } from '../../shared/engine'
 import { explore, EXPLORER_PLIES } from '../../shared/explorer'
 import { fastGamesShort, fastGamesText, gameTempo, GAMES_CREDIT, sourceText, tempoLine } from '../../shared/games'
 import { filterPlayers, PLAYER_SORTS, playerFilterOptions, sortAscendingByDefault, type PlayerSortKey } from '../../shared/nextgame'
@@ -18,6 +19,15 @@ const pathOf = (pfad: unknown): string[] =>
   Array.isArray(pfad) ? pfad.map(String).filter(Boolean) : typeof pfad === 'string' ? pfad.split(/\s+/).filter(Boolean) : []
 
 export const views: Record<string, View> = {
+  /** Stockfish: Dateien mit Prüfsumme, Größe, Lizenz und Einstellungen; die iOS-App lädt und startet die Engine selbst */
+  stockfish: () => ({ ...STOCKFISH, varianten: ENGINE_LINES, tiefe: ENGINE_DEPTH }),
+
+  /** Varianten der Engine für die Anzeige: `infos` je multipv (UCI geparst), Bewertung aus Sicht von Weiß, Züge deutsch */
+  analysis: (_ctx, args: { fen: string; infos: EngineInfo[] }) => {
+    const lines = formatLines(String(args?.fen ?? ''), Array.isArray(args?.infos) ? args.infos : [])
+    return { fen: args?.fen ?? '', lines, tiefe: lines.reduce((d, l) => Math.max(d, l.depth), 0) }
+  },
+
   /** Beliebige Zugfolge nachspielen (SAN durch Leerzeichen); ohne Netz */
   replay: (_ctx, args: { zuege: string }) => replay(String(args?.zuege ?? '')),
 

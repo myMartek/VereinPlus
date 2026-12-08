@@ -72,7 +72,8 @@ const channels = [
   'gamesPlayers',
   'gamesPlayer',
   'gamesRefresh',
-  'gamesUpdate'
+  'gamesUpdate',
+  'loadStockfish'
 ] as const
 
 const api = Object.fromEntries(channels.map((c) => [c, call(c)])) as unknown as Api

@@ -43,6 +43,7 @@ export const READ_ONLY_CHANNELS = new Set([
   'openMail',
   'openExternal',
   'checkForUpdate',
+  'loadStockfish',
   'searchClubs',
   'pickDataDir',
   'revealDataDir',

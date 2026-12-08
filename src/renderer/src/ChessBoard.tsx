@@ -6,6 +6,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { replay, type Farbe } from '../../shared/chess'
 import { ecoName } from '../../shared/eco'
 import { gameTempo, sourceText, tempoLine, type StoredGame } from '../../shared/games'
+import { AnalysisButton, AnalysisPanel, useAnalysis } from './Analysis'
 import { Icon, Modal } from './ui'
 
 import bB from './assets/pieces/bB.svg'
@@ -77,6 +78,7 @@ export function Board({
   targets,
   marks,
   ghost,
+  arrow,
   onSquare,
   canDrag,
   onDragStart,
@@ -89,6 +91,8 @@ export function Board({
   targets?: string[]
   marks?: string[]
   ghost?: { von: string; nach: string; figur: string; text: string } | null
+  /** Bester Zug der Engine als grüner Pfeil */
+  arrow?: { von: string; nach: string } | null
   onSquare?: (square: string) => void
   canDrag?: (square: string) => boolean
   onDragStart?: (square: string) => void
@@ -197,6 +201,32 @@ export function Board({
       )
     }
   }
+  let arrowSvg = null
+  if (arrow) {
+    const a = at(arrow.von)
+    const b = at(arrow.nach)
+    const dx = b.x - a.x
+    const dy = b.y - a.y
+    const len = Math.hypot(dx, dy) || 1
+    const end = Math.max(0, len - 0.3) / len
+    arrowSvg = (
+      <g className="best" aria-hidden>
+        <defs>
+          <marker id={`${arrowId}b`} viewBox="0 0 10 10" refX="5" refY="5" markerWidth="2.6" markerHeight="2.6" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" className="best-head" />
+          </marker>
+        </defs>
+        <line
+          x1={a.x + 0.5}
+          y1={a.y + 0.5}
+          x2={a.x + 0.5 + dx * end}
+          y2={a.y + 0.5 + dy * end}
+          className="best-arrow"
+          markerEnd={`url(#${arrowId}b)`}
+        />
+      </g>
+    )
+  }
   let ghostSvg = null
   if (ghost && PIECES[ghost.figur]) {
     const a = at(ghost.von)
@@ -246,6 +276,7 @@ export function Board({
     >
       {squares}
       {ghostSvg}
+      {arrowSvg}
       {drag && <PieceImage piece={drag.piece} x={drag.x - 0.5} y={drag.y - 0.5} />}
     </svg>
   )
@@ -280,6 +311,7 @@ export function GameViewer({ game, ansicht, startPly = 0, onClose }: { game: Sto
 
   const fen = ply === 0 ? r.start : r.zuege[ply - 1].fen
   const last = ply === 0 ? null : r.zuege[ply - 1]
+  const analysis = useAnalysis(fen)
   const pairs: { nr: number; w?: number; b?: number }[] = []
   for (const z of r.zuege) {
     if (z.weiss || !pairs.length) pairs.push({ nr: z.nr })
@@ -328,7 +360,7 @@ export function GameViewer({ game, ansicht, startPly = 0, onClose }: { game: Sto
       )}
       <div className="game-view">
         <div className="game-board">
-          <Board fen={fen} flipped={flipped} last={last} />
+          <Board fen={fen} flipped={flipped} last={last} arrow={analysis.modus === 'an' ? (analysis.lines[0] ?? null) : null} />
           <div className="game-controls">
             <button className="btn small" onClick={() => go(0)} disabled={ply === 0} title="Anfang (Pos1)">
               <Icon name="first" size={14} />
@@ -348,7 +380,9 @@ export function GameViewer({ game, ansicht, startPly = 0, onClose }: { game: Sto
             <button className="btn small" onClick={() => setFlipped(!flipped)} title="Brett drehen">
               <Icon name="flip" size={14} /> Drehen
             </button>
+            <AnalysisButton a={analysis} />
           </div>
+          <AnalysisPanel a={analysis} />
         </div>
         <div className="move-list" ref={listRef}>
           {pairs.length === 0 ? (

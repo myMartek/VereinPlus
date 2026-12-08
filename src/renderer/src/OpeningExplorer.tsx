@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { gameDateText, type Farbe } from '../../shared/chess'
 import { EXPLORER_PLIES, type ExplorerMove, type ExplorerResult } from '../../shared/explorer'
 import { fastGamesShort, fastGamesText } from '../../shared/games'
+import { AnalysisButton, AnalysisPanel, useAnalysis } from './Analysis'
 import { Board, PieceIcon } from './ChessBoard'
 import { Icon, Segmented } from './ui'
 
@@ -56,6 +57,7 @@ export function OpeningExplorer({
     setHover(null)
   }, [r])
 
+  const analysis = useAnalysis(r.fen)
   const go = (next: string[]) => onPfad(next)
   const back = () => pfad.length && go(pfad.slice(0, -1))
 
@@ -133,6 +135,7 @@ export function OpeningExplorer({
             targets={targets}
             marks={hover ? [hover.von, hover.nach] : undefined}
             ghost={sel || !r.vorschau ? null : r.vorschau}
+            arrow={analysis.modus === 'an' && !sel ? (analysis.lines[0] ?? null) : null}
             onSquare={onSquare}
             canDrag={movable}
             onDragStart={setSel}
@@ -150,6 +153,10 @@ export function OpeningExplorer({
               <Icon name="flip" size={14} /> Drehen
             </button>
           </div>
+          <div className="game-controls">
+            <AnalysisButton a={analysis} />
+          </div>
+          <AnalysisPanel a={analysis} onPlay={play} />
         </div>
 
         <div className="explorer-side">

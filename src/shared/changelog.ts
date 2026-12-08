@@ -12,6 +12,17 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.7.0',
+    datum: '2026-12-08',
+    titel: 'Stellung analysieren mit Stockfish',
+    aenderungen: [
+      'Eröffnungen erkunden und Partien durchspielen: neuer Knopf „Stellung analysieren“ – die Schach-Engine Stockfish bewertet die Stellung und zeigt die drei besten Fortsetzungen, der beste Zug erscheint als grüner Pfeil auf dem Brett',
+      'Beim ersten Mal fragt die App, ob sie Stockfish (freie Software, etwa 1,9 MB) von GitHub laden darf; danach startet die Analyse sofort',
+      'Die Analyse bleibt an und rechnet jede neue Stellung mit, bis du „Analyse beenden“ wählst oder die Ansicht verlässt',
+      'Im Explorer zieht ein Klick auf eine Variante deren ersten Zug'
+    ]
+  },
+  {
     version: '2.6.0',
     datum: '2026-12-08',
     titel: 'Kleinere Updates',

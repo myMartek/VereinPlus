@@ -3348,6 +3348,99 @@ tr.off td {
 
 /* ───────── Eröffnungs-Explorer ───────── */
 
+/* Stellungsanalyse mit Stockfish */
+.board .best {
+  pointer-events: none;
+}
+
+.board .best-arrow {
+  stroke: rgba(21, 128, 61, 0.75);
+  stroke-width: 0.16;
+  stroke-linecap: round;
+}
+
+.board .best-head {
+  fill: rgba(21, 128, 61, 0.75);
+}
+
+.analysis {
+  display: grid;
+  gap: 4px;
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.analysis-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 2px;
+}
+
+.analysis-eval {
+  min-width: 58px;
+  padding: 2px 8px;
+  border-radius: var(--radius-s);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  background: var(--gray-bg);
+}
+
+.analysis-eval.white {
+  background: #f4f4f4;
+  color: #111;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.analysis-eval.black {
+  background: #222;
+  color: #f4f4f4;
+}
+
+.analysis-line {
+  display: block;
+  overflow: hidden;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.analysis-line b {
+  display: inline-block;
+  min-width: 52px;
+  font-variant-numeric: tabular-nums;
+}
+
+.analysis-line.clickable {
+  cursor: pointer;
+}
+
+.analysis-line.clickable:hover {
+  background: var(--bg-hover);
+}
+
+.analysis-line:disabled {
+  cursor: default;
+}
+
+.analysis-credit {
+  margin-top: 2px;
+  font-size: calc(var(--fs) - 2px);
+}
+
+.analysis-ask {
+  margin-top: 10px;
+}
+
 /* Sein wahrscheinlichster Zug: blass auf dem Brett, mit Anteil daneben */
 .board .ghost {
   pointer-events: none;

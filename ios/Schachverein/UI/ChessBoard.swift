@@ -95,6 +95,8 @@ struct ChessBoardView: View {
     var selected: String?
     var targets: Set<String> = []
     var ghost: ChessBoardGhost?
+    /// Bester Zug der Engine als grüner Pfeil
+    var bestMove: (from: String, to: String)?
     var onSquare: ((String) -> Void)?
     var draggable: Set<String> = []
     var onDragStart: ((String) -> Void)?
@@ -135,6 +137,13 @@ struct ChessBoardView: View {
                 }
             }
             .overlay(alignment: .topLeading) {
+                if let bestMove, dragFrom == nil, let a = corner(bestMove.from, size: s), let b = corner(bestMove.to, size: s) {
+                    bestArrow(from: a, to: b, size: s)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .overlay(alignment: .topLeading) {
                 if let ghost, dragFrom == nil {
                     ghostView(ghost, size: s)
                         .allowsHitTesting(false)
@@ -155,6 +164,18 @@ struct ChessBoardView: View {
         let col = flipped ? 7 - file : file
         let row = flipped ? rank - 1 : 8 - rank
         return CGPoint(x: CGFloat(col) * s, y: CGFloat(row) * s)
+    }
+
+    private func bestArrow(from a: CGPoint, to b: CGPoint, size s: CGFloat) -> some View {
+        let start = CGPoint(x: a.x + s / 2, y: a.y + s / 2)
+        let dx = b.x - a.x
+        let dy = b.y - a.y
+        let len = max(1, (dx * dx + dy * dy).squareRoot())
+        let k = max(0, len - s * 0.3) / len
+        let end = CGPoint(x: start.x + dx * k, y: start.y + dy * k)
+        return GhostArrow(from: start, to: end, width: s * 0.16)
+            .fill(Color(red: 0.08, green: 0.5, blue: 0.24).opacity(0.75))
+            .frame(width: s * 8, height: s * 8, alignment: .topLeading)
     }
 
     @ViewBuilder
