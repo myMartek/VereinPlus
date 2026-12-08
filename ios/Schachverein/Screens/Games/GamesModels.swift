@@ -76,43 +76,6 @@ struct GamesProfileHead: Decodable, Sendable {
     let quoteText: String
 }
 
-/// Knoten des Eröffnungsbaums
-struct GamesTreeNode: Decodable, Sendable {
-    let san: String
-    /// "1.e4", "1…c5" (deutsch)
-    let zug: String
-    let anzahl: Int
-    /// Punkte in Prozent aus seiner Sicht
-    let punkte: Double?
-    let kinder: [GamesTreeNode]
-}
-
-/// Knoten mit eindeutiger id (Pfad der Züge) für die aufklappbare Liste
-struct OpeningNode: Identifiable, Hashable, Sendable {
-    let id: String
-    let zug: String
-    let anzahl: Int
-    let punkte: Double?
-    let children: [OpeningNode]?
-
-    static func build(_ nodes: [GamesTreeNode], path: String = "") -> [OpeningNode] {
-        nodes.map { n in
-            let id = path + "/" + n.san
-            let kids = build(n.kinder, path: id)
-            return OpeningNode(id: id, zug: n.zug, anzahl: n.anzahl, punkte: n.punkte, children: kids.isEmpty ? nil : kids)
-        }
-    }
-}
-
-struct GamesSide: Decodable, Sendable, Identifiable {
-    /// weiss oder schwarz
-    let farbe: String
-    let titel: String
-    let baum: [GamesTreeNode]
-
-    var id: String { farbe }
-}
-
 struct GamesRow: Decodable, Sendable, Hashable, Identifiable {
     let id: String
     let datum: String
@@ -129,6 +92,8 @@ struct GamesRow: Decodable, Sendable, Hashable, Identifiable {
     let eco: String
     let eroeffnung: String
     let zuege: Int
+    /// Nur in der Liste des Explorers: Halbzug, an dem die Partie die Stellung erreichte (Startindex in games.game)
+    var ply: Int?
 }
 
 struct GamesProfileArgs: Encodable, Hashable {
@@ -145,9 +110,107 @@ struct GamesProfileData: Decodable, Sendable {
     let quelle: String?
     let spieler: GamesPlayer?
     let kopf: GamesProfileHead?
+    /// Seine Farbe, die zuerst gilt (seine Farbe am Brett, sonst die mit mehr Partien)
     let zuerst: String?
-    let seiten: [GamesSide]?
-    let partien: [GamesRow]?
+}
+
+// MARK: Eröffnungs-Explorer (games.explorer)
+
+struct GamesExplorerArgs: Encodable, Hashable {
+    let fideId: String
+    /// Seine Farbe: weiss oder schwarz
+    let farbe: String
+    /// Züge ab der Grundstellung, SAN englisch
+    let pfad: [String]
+}
+
+/// Felder eines Zugs ("e2", "e4")
+struct GamesSquares: Decodable, Sendable, Hashable {
+    let von: String
+    let nach: String
+}
+
+/// Ein in dieser Stellung gespielter Zug mit Häufigkeit und Ergebnis aus seiner Sicht
+struct GamesExplorerMove: Decodable, Sendable, Hashable, Identifiable {
+    let san: String
+    /// deutsch, "Sf3"
+    let sanDe: String
+    /// "2.Sf3" oder "2…Sc6"
+    let zug: String
+    let von: String
+    let nach: String
+    let anzahl: Int
+    /// Anteil an allen Zügen dieser Stellung in Prozent
+    let anteil: Double
+    /// Punkte in Prozent für ihn
+    let punkte: Double?
+    let siege: Int
+    let remis: Int
+    let niederlagen: Int
+    /// Jüngstes Datum (ISO, ggf. nur Jahr und Monat)
+    let zuletzt: String
+
+    var id: String { san }
+}
+
+/// Ein erlaubter Zug in der Stellung (Umwandlung: je Figur ein Eintrag)
+struct GamesLegalMove: Decodable, Sendable, Hashable {
+    let san: String
+    let sanDe: String
+    let von: String
+    let nach: String
+    let promotion: String?
+}
+
+/// Ein Zug im Pfad ab der Grundstellung
+struct GamesPathStep: Decodable, Sendable, Hashable {
+    let san: String
+    let sanDe: String
+    /// "1.e4" oder "1…c5"
+    let zug: String
+    let nr: Int
+    let weiss: Bool
+    let von: String
+    let nach: String
+}
+
+struct GamesColorCounts: Decodable, Sendable, Hashable {
+    let weiss: Int
+    let schwarz: Int
+}
+
+struct GamesExplorerData: Decodable, Sendable {
+    let verfuegbar: Bool
+    let hinweis: String
+    let fehler: String
+    let quelle: String?
+    /// Seine Farbe
+    let farbe: String
+    /// Farbe unten = eigene Farbe (Gegenfarbe von `farbe`)
+    let ansicht: String
+    let tiefe: Int?
+    let spieler: GamesPlayer?
+    let farben: GamesColorCounts?
+    let fen: String?
+    let lastMove: GamesSquares?
+    let amZug: String?
+    let erAmZug: Bool?
+    /// "Er ist am Zug – so hat er hier gespielt" oder "Du bist am Zug – …"
+    let kopf: String?
+    let partienText: String?
+    let ende: String?
+    let partien: Int?
+    let siege: Int?
+    let remis: Int?
+    let niederlagen: Int?
+    let punkte: Double?
+    let zuege: [GamesExplorerMove]?
+    let legal: [GamesLegalMove]?
+    let pfad: [GamesPathStep]?
+    let zurueck: [String]?
+    let eco: String?
+    let listeTitel: String?
+    let liste: [GamesRow]?
 }
 
 // MARK: Partie

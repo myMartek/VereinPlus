@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// „Gegner wählen“: Suche über alle bekannten Spieler des gegnerischen Vereins und freie Eingabe eines Namens.
+/// „Gegner wählen“: Spieler des gegnerischen Vereins nach Mannschaftsmeldung (gemeldet, eingesetzt, übrige des Vereins),
+/// Suche und freie Eingabe eines Namens.
 /// Die Wahl gilt für diesen Spieltag und ist privat.
 struct NextGameOpponentSheet: View {
     @Environment(AppModel.self) private var model
@@ -27,6 +28,30 @@ struct NextGameOpponentSheet: View {
                     }
                 }
             }
+            let groups = Self.groups(list)
+            if groups.isEmpty {
+                Section {
+                    Text(query.isEmpty ? "Keine Spieler dieses Vereins bekannt." : "Niemand mit „\(query)“.")
+                        .foregroundStyle(.secondary)
+                } header: {
+                    groupHeader(nil, first: true)
+                }
+            }
+            ForEach(Array(groups.enumerated()), id: \.element.id) { i, group in
+                Section {
+                    ForEach(group.items) { c in
+                        Button {
+                            choose(PrivateGame.Gegner(name: c.name, fideId: c.fideId.isEmpty ? nil : c.fideId, zps: c.zps.isEmpty ? nil : c.zps))
+                            dismiss()
+                        } label: {
+                            candidateRow(c)
+                        }
+                        .tint(.primary)
+                    }
+                } header: {
+                    groupHeader(group.title, first: i == 0)
+                }
+            }
             Section {
                 TextField("Name, z. B. Muster, Max", text: $freeName)
                     .textInputAutocapitalization(.words)
@@ -38,33 +63,11 @@ struct NextGameOpponentSheet: View {
             } header: {
                 Text("Anderer Name")
             } footer: {
-                Text("Für einen Gegner, der hier nicht steht.")
-            }
-            Section {
-                if list.isEmpty {
-                    Text(query.isEmpty ? "Keine Spieler dieses Vereins bekannt." : "Niemand mit „\(query)“.")
-                        .foregroundStyle(.secondary)
-                }
-                ForEach(list) { c in
-                    Button {
-                        choose(PrivateGame.Gegner(name: c.name, fideId: c.fideId.isEmpty ? nil : c.fideId, zps: c.zps.isEmpty ? nil : c.zps))
-                        dismiss()
-                    } label: {
-                        candidateRow(c)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Für einen Gegner, der hier nicht steht.")
+                    if online?.verfuegbar != true || online?.geladen != true {
+                        Text("Ohne Partien auf dem Gerät nur Spieler aus den Spielberichten der eigenen Ligen.")
                     }
-                    .tint(.primary)
-                }
-            } header: {
-                HStack {
-                    Text(spiel.gegnerVerein?.name ?? spiel.gegner)
-                    if searching {
-                        Spacer()
-                        ProgressView().controlSize(.small)
-                    }
-                }
-            } footer: {
-                if online?.verfuegbar != true || online?.geladen != true {
-                    Text("Ohne Partien auf dem Gerät nur Spieler aus den Spielberichten der eigenen Ligen.")
                 }
             }
         }
@@ -79,19 +82,70 @@ struct NextGameOpponentSheet: View {
         .task(id: query) { await search() }
     }
 
+    /// Abschnitte in der Reihenfolge der Engine (gemeldet, eingesetzt, verein); ohne Gruppe ein Abschnitt
+    private struct Group: Identifiable {
+        let id: String
+        let title: String?
+        var items: [NextGameCandidate]
+    }
+
+    private static func groups(_ list: [NextGameCandidate]) -> [Group] {
+        var result: [Group] = []
+        for c in list {
+            let key = c.gruppe ?? ""
+            if let last = result.indices.last, result[last].id == key {
+                result[last].items.append(c)
+            } else if let index = result.firstIndex(where: { $0.id == key }) {
+                result[index].items.append(c)
+            } else {
+                result.append(Group(id: key, title: c.gruppeText.flatMap { $0.isEmpty ? nil : $0 }, items: [c]))
+            }
+        }
+        return result
+    }
+
+    /// Überschrift: beim ersten Abschnitt zusätzlich der Verein und der Suchfortschritt
+    private func groupHeader(_ title: String?, first: Bool) -> some View {
+        HStack(alignment: .lastTextBaseline) {
+            VStack(alignment: .leading, spacing: 2) {
+                if first {
+                    Text(spiel.gegnerVerein?.name ?? spiel.gegner)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .textCase(nil)
+                }
+                if let title { Text(title) }
+            }
+            if first, searching {
+                Spacer()
+                ProgressView().controlSize(.small)
+            }
+        }
+    }
+
     private func candidateRow(_ c: NextGameCandidate) -> some View {
-        HStack(spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(c.rang.map { "\($0)" } ?? "–")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(c.rang == nil ? .tertiary : .secondary)
+                .monospacedDigit()
+                .frame(width: 28, alignment: .trailing)
+                .accessibilityLabel(c.rang.map { "Rang \($0)" } ?? "ohne Rang")
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     if !c.titel.isEmpty { Badge(text: c.titel, color: .orange) }
                     Text(c.name).fontWeight(.medium)
+                    if c.partien > 0 {
+                        Badge(text: c.partien == 1 ? "1 Partie" : "\(c.partien) Partien", color: .blue)
+                    }
                 }
-                let detail = [
-                    c.dwz.map { "DWZ \($0)" },
-                    c.elo.map { "Elo \($0)" },
-                    c.spiele > 0 ? "\(Fmt.decimal(c.punkte)) aus \(c.spiele)" : nil,
-                    c.mannschaften.isEmpty ? nil : c.mannschaften.joined(separator: ", ")
-                ].compactMap { $0 }
+                if c.gruppe == "verein", !c.mannschaften.isEmpty {
+                    Text(c.mannschaften.joined(separator: ", "))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                let detail = Self.details(c)
                 if !detail.isEmpty {
                     Text(detail.joined(separator: " · "))
                         .font(.footnote)
@@ -107,6 +161,24 @@ struct NextGameOpponentSheet: View {
             }
         }
         .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    /// DWZ, Saison für diese Mannschaft (bei „verein“ ersatzweise über den Verein), Bretter
+    private static func details(_ c: NextGameCandidate) -> [String] {
+        var parts: [String] = []
+        parts.append(c.dwz.map { "DWZ \($0)" } ?? "ohne DWZ")
+        if let elo = c.elo { parts.append("Elo \(elo)") }
+        if let text = c.punkteText, !text.isEmpty {
+            parts.append(text)
+        } else if c.punkteText == nil || c.gruppe == "verein", c.spiele > 0 {
+            // Ältere Engine ohne punkteText oder übrige Vereinsspieler: Punkte über alle Mannschaften
+            parts.append("\(Fmt.decimal(c.punkte)) aus \(c.spiele)")
+        }
+        if let bretter = c.bretter, !bretter.isEmpty {
+            parts.append("Bretter \(bretter)")
+        }
+        return parts
     }
 
     private func isChosen(_ c: NextGameCandidate) -> Bool {

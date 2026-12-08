@@ -86,6 +86,18 @@ struct NextGameCandidate: Decodable, Sendable, Hashable, Identifiable {
     let partien: Int
     /// online oder spielberichte
     let quelle: String
+    /// Rang in der Meldung dieser Mannschaft; nil wenn nicht gemeldet
+    var rang: Int?
+    /// gemeldet, eingesetzt oder verein (Reihenfolge der Engine bleibt)
+    var gruppe: String?
+    /// Abschnittsüberschrift zur Gruppe
+    var gruppeText: String?
+    /// Einsätze für diese Mannschaft diese Saison
+    var einsaetze: Int?
+    /// "1,5 aus 2" für diese Mannschaft; leer ohne Einsatz
+    var punkteText: String?
+    /// Gespielte Bretter in dieser Mannschaft, "1, 2, 2"; leer ohne Einsatz
+    var bretter: String?
 
     var id: String { "\(fideId)|\(name)" }
 }

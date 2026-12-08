@@ -716,7 +716,64 @@ export async function loadSchedule(options: ScheduleOptions): Promise<Schedule> 
       // Vereinsseite nicht erreichbar: ohne Spielstätte
     }
   }
+  // Meldungen der anderen Mannschaften in den eigenen Ligen: je Verein einmal die Übersicht, dann je Mannschaft die Meldung.
+  // Fehler einzelner Seiten überspringen still; dann bleibt es bei den Spielberichten.
+  await loadOtherMeldungen({ ligen, vereine, ownClub: club.id, fetchPage: options.fetchPage, wait, absolute, base: `${fed.origin}${APP}` })
   return { ...base, ok: true, verein: club.name, ligen, vereine }
+}
+
+/** Nummer einer Mannschaft aus ihrem Namen: "SK Beispielhausen 2" → "2", ohne Zahl "1" */
+export const teamNumber = (team: string) => /\s(\d+)$/.exec(team.trim())?.[1] ?? '1'
+
+async function loadOtherMeldungen(o: {
+  ligen: League[]
+  vereine: Record<string, ScheduleClub>
+  ownClub: string
+  fetchPage: (request: NuligaRequest) => Promise<string>
+  wait: () => Promise<unknown>
+  absolute: (path: string) => string
+  base: string
+}): Promise<void> {
+  const schedule = { ligen: o.ligen, vereine: o.vereine }
+  // Verein → Mannschaften (Name wie in der Tabelle) mit ihrer Liga
+  const byClub = new Map<string, { team: string; liga: League }[]>()
+  for (const liga of o.ligen) {
+    const teams = new Set([...liga.tabelle.map((t) => t.mannschaft), ...liga.spiele.flatMap((f) => [f.heim, f.gast])])
+    for (const team of teams) {
+      if (!team || team === liga.mannschaft || /spielfrei/i.test(team)) continue
+      const club = clubOfTeam(schedule, team)
+      if (!club || club.id === o.ownClub) continue
+      const list = byClub.get(club.id) ?? []
+      if (!list.some((x) => x.team === team && x.liga === liga)) list.push({ team, liga })
+      byClub.set(club.id, list)
+    }
+  }
+  const pages = new Map<string, MeldungPlayer[]>()
+  for (const [clubId, teams] of byClub) {
+    let overview: { saison: string; pools: Map<string, string> }
+    try {
+      await o.wait()
+      overview = parseClubPools(await o.fetchPage({ url: `${o.base}/clubPools?club=${clubId}` }))
+    } catch {
+      continue
+    }
+    for (const { team, liga } of teams) {
+      const path = overview.pools.get(teamNumber(team))
+      const season = /\d{4}\/\d{2}/.exec(liga.saison)?.[0] ?? ''
+      if (!path || (season && overview.saison && season !== overview.saison)) continue
+      try {
+        let meldung = pages.get(path)
+        if (!meldung) {
+          await o.wait()
+          meldung = parseMeldung(await o.fetchPage({ url: o.absolute(path) }))
+          pages.set(path, meldung)
+        }
+        if (meldung.length) liga.meldungen = { ...liga.meldungen, [team]: meldung }
+      } catch {
+        // Meldung dieser Mannschaft nicht erreichbar
+      }
+    }
+  }
 }
 
 /** Partien beider Mannschaften aus einem Spielbericht; kampflose und offene Bretter entfallen. */

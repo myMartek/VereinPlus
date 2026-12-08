@@ -440,6 +440,8 @@ export interface League {
   spiele: Fixture[]
   /** Mannschaftsmeldung der laufenden Saison; fehlt, wenn der Verband keine zeigt */
   meldung?: MeldungPlayer[]
+  /** Meldungen der anderen Mannschaften dieser Liga, nach Mannschaftsname wie in der Tabelle; fehlt bei älteren Abrufen */
+  meldungen?: Record<string, MeldungPlayer[]>
 }
 
 /** Spielpläne und Tabellen der Ligen, in denen der Verein spielt */

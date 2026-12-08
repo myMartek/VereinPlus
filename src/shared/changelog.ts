@@ -12,6 +12,25 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.4.0',
+    datum: '2026-12-08',
+    titel: 'Eröffnungen eines Gegners erkunden',
+    aenderungen: [
+      'Gegnerprofil: neuer Bereich „Eröffnungen erkunden“ mit Brett aus deiner Sicht – du siehst, welchen Zug er in einer Stellung am häufigsten gespielt hat, dazu alle anderen mit Anteil und Ergebnis für ihn',
+      'Zug anklicken oder selbst auf dem Brett ziehen: Dann siehst du, wie er darauf reagiert hat; Zugumstellungen werden zusammengefasst',
+      'Wahl, ob er Weiß oder Schwarz hat; aus „Nächstes Spiel“ ist seine Farbe am Brett schon eingestellt',
+      'Der Explorer ersetzt die aufklappbaren Eröffnungsbäume; daneben stehen genau die Partien, die die gezeigte Stellung erreichten – ein Klick öffnet die Partie an dieser Stelle',
+      'Zu jeder Stellung der Eröffnungsname, soweit er feststeht',
+      'Neue Schachfiguren im klassischen Stil auf allen Brettern',
+      'FIDE-Partien: Die Spielerliste zeigt nur noch Spieler, zu denen Partien bekannt sind; bei der Gegnerwahl stehen weiter alle zur Auswahl',
+      'Nächstes Spiel: Farbe nach der richtigen Regel – die Gastmannschaft hat an den ungeraden Brettern Weiß; angezeigt wird nur noch deine Farbe',
+      'Gegner wählen: Spieler in der Reihenfolge der Mannschaftsmeldung des Gegners mit Rang, DWZ, Punkten und Brettern dieser Saison und der Zahl bekannter Partien; danach weitere Eingesetzte und der übrige Verein',
+      'Spielpläne: Beim Abruf kommen jetzt auch die Mannschaftsmeldungen der anderen Mannschaften in deinen Ligen; die voraussichtliche Aufstellung des Gegners füllt freie Bretter daraus auf',
+      'Nächstes Spiel: unten nur noch die Tabelle und der Spieltag dieser Begegnung statt aller Runden',
+      'Spielernamen mit Umlauten erscheinen bei den FIDE-Partien wieder richtig'
+    ]
+  },
+  {
     version: '2.3.1',
     datum: '2026-12-08',
     titel: 'Eröffnungsnamen auf Deutsch',

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// FIDE-Partien: Spieler der Vereine in den eigenen Ligen mit ihren Partien. Die Daten kommen vom Partiendienst des
+/// FIDE-Partien: Spieler der Vereine in den eigenen Ligen, zu denen Partien bekannt sind. Die Daten kommen vom Partiendienst des
 /// Sync-Servers und liegen auf dem Gerät, die Seite geht also auch ohne Netz.
 struct GamesPlayersPage: View {
     @Environment(AppModel.self) private var model
@@ -150,7 +150,7 @@ struct GamesPlayersPage: View {
     private func players(_ data: GamesPlayersData) -> some View {
         Section {
             if data.spieler.isEmpty {
-                Text(query.isEmpty ? "Keine Spieler für diese Auswahl." : "Niemand mit „\(query)“.")
+                Text(query.isEmpty ? "Keine Spieler mit Partien für diese Auswahl." : "Niemand mit „\(query)“.")
                     .foregroundStyle(.secondary)
             }
             ForEach(data.spieler) { player in
@@ -167,14 +167,14 @@ struct GamesPlayersPage: View {
         } header: {
             if width >= 700 {
                 HStack {
-                    Text("Spieler · \(data.anzahl)")
+                    Text("Spieler mit Partien · \(data.anzahl)")
                     Spacer()
                     Text("DWZ").frame(width: 56, alignment: .trailing)
                     Text("Elo").frame(width: 56, alignment: .trailing)
                     Text("Partien").frame(width: 64, alignment: .trailing)
                 }
             } else {
-                Text(data.anzahl > data.spieler.count ? "Spieler · \(data.spieler.count) von \(data.anzahl)" : "Spieler · \(data.anzahl)")
+                Text(data.anzahl > data.spieler.count ? "Spieler mit Partien · \(data.spieler.count) von \(data.anzahl)" : "Spieler mit Partien · \(data.anzahl)")
             }
         } footer: {
             if data.anzahl > data.spieler.count {

@@ -147,7 +147,7 @@ export function PlannerDialog({ league, fixture, onClose }: { league: League; fi
   }
 
   const preview = useMemo(() => opponentPreview(leagueGames, league.mannschaft, opponent), [leagueGames, league.mannschaft, opponent])
-  const expected = expectedLineup(preview, plan.bretter)
+  const expected = expectedLineup(preview, plan.bretter, league.meldungen?.[opponent])
   const avg = (values: (number | null | undefined)[]) => {
     const v = values.filter((x): x is number => typeof x === 'number')
     return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null

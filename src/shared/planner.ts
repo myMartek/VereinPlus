@@ -198,11 +198,27 @@ export function opponentPreview(games: LeagueGame[], liga: string, team: string)
     .sort((a, b) => a.brett - b.brett || b.spiele - a.spiele || (b.dwz ?? 0) - (a.dwz ?? 0))
 }
 
-/** Wahrscheinliche Aufstellung des Gegners: je Brett der Spieler, der dort am ehesten sitzt. */
-export function expectedLineup(players: OpponentPlayer[], bretter: number): (OpponentPlayer | null)[] {
+/**
+ * Wahrscheinliche Aufstellung des Gegners: je Brett der Spieler, der dort am ehesten sitzt. Bleiben Bretter frei
+ * (noch wenige oder keine Spielberichte), rücken mit `meldung` die bestgemeldeten noch fehlenden Spieler nach.
+ */
+export function expectedLineup(
+  players: OpponentPlayer[],
+  bretter: number,
+  meldung?: { rang: number; name: string; dwz: number | null }[]
+): (OpponentPlayer | null)[] {
   const pool = [...players].sort((a, b) => b.spiele - a.spiele || a.brett - b.brett)
   const chosen = pool.slice(0, bretter).sort((a, b) => a.brett - b.brett || (b.dwz ?? 0) - (a.dwz ?? 0))
-  return Array.from({ length: bretter }, (_, i) => chosen[i] ?? null)
+  const lineup: (OpponentPlayer | null)[] = Array.from({ length: bretter }, (_, i) => chosen[i] ?? null)
+  if (meldung?.length && chosen.length < bretter) {
+    const used = new Set(chosen.map((p) => playerKey(p.spieler)))
+    const rest = [...meldung].sort((a, b) => a.rang - b.rang).filter((m) => !used.has(playerKey(m.name)))
+    for (let i = chosen.length; i < bretter && rest.length; i++) {
+      const m = rest.shift()!
+      lineup[i] = { spieler: m.name, dwz: m.dwz, spiele: 0, punkte: 0, brett: m.rang, bretter: [] }
+    }
+  }
+  return lineup
 }
 
 /** Aufstellung als Text zum Verschicken. */

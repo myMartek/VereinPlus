@@ -153,7 +153,8 @@ describe('Nächstes Spiel', () => {
     expect(m.heimspiel).toBe(true)
     expect(m.bretter).toBe(4)
     expect(m.brett).toMatchObject({ brett: 3, quelle: 'aufstellung', geschaetzt: false })
-    expect(m.farbe).toBe('weiss')
+    // Gastmannschaft hat an ungeraden Brettern Weiß: daheim an Brett 3 also Schwarz
+    expect(m.farbe).toBe('schwarz')
     expect(m.gegnerRang).toBe(1)
     expect(m.spielstaette?.name).toBe('Bürgerhaus')
     expect(m.spielstaette?.karten.apple).toContain('maps.apple.com')
@@ -164,10 +165,11 @@ describe('Nächstes Spiel', () => {
     ])
     expect(m.gegnerSpieler?.name).toBe('Drei, Dirk')
     // auswärts kehren sich die Farben um
-    expect(nextGameModel(s, away, { meId: 'c' }).farbe).toBe('schwarz')
-    expect(boardColor(1, true)).toBe('weiss')
-    expect(boardColor(2, true)).toBe('schwarz')
-    expect(boardColor(1, false)).toBe('schwarz')
+    expect(nextGameModel(s, away, { meId: 'c' }).farbe).toBe('weiss')
+    expect(boardColor(1, true)).toBe('schwarz')
+    expect(boardColor(2, true)).toBe('weiss')
+    expect(boardColor(1, false)).toBe('weiss')
+    expect(boardColor(2, false)).toBe('schwarz')
   })
 
   it('nimmt private Angaben vor und ergänzt Elo aus dem Partiendienst', () => {

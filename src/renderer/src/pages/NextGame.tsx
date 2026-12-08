@@ -2,7 +2,7 @@
  * Nächstes Spiel: die kommenden Begegnungen für „Ich bin“ mit Ort, Brett, Farbe, voraussichtlichem Gegner,
  * Gegnerprofil und dem Spielplan der Liga. Rechnet mit src/shared/nextgame.ts wie die iOS-App.
  */
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import type { Farbe } from '../../../shared/chess'
 import {
   currentMe,
@@ -48,6 +48,7 @@ const ANSWER: Record<string, { text: string; badge: string }> = {
 }
 
 /** Punkte aus Einsätzen, etwa „2,5 aus 4“ */
+const GROUP = { gemeldet: 'Gemeldet', eingesetzt: 'Diese Saison eingesetzt, nicht gemeldet', verein: 'Weitere Spieler des Vereins' } as const
 const score = (p: { punkte: number; spiele: number }) => (p.spiele ? `${fmt(p.punkte, p.punkte % 1 ? 1 : 0)} aus ${p.spiele}` : '')
 
 /** Gegner wählen: alle bekannten Spieler des gegnerischen Vereins oder ein freier Name */
@@ -70,6 +71,7 @@ function OpponentPicker({
   return (
     <Modal
       title="Gegner wählen"
+      wide
       onClose={onClose}
       footer={
         <>
@@ -101,18 +103,37 @@ function OpponentPicker({
             {suche ? 'Niemand gefunden. Trag den Namen unten frei ein.' : 'Zu diesem Verein sind keine Spieler bekannt. Trag den Namen unten frei ein.'}
           </div>
         ) : (
-          list.map((c) => (
-            <button key={c.name + c.fideId} className="picker-row" onClick={() => onPick({ name: c.name, ...(c.fideId ? { fideId: c.fideId } : {}), ...(c.zps ? { zps: c.zps } : {}) })}>
-              <span className="grow">
-                <b>{c.name}</b>
-                {c.titel && <span className="badge blue" style={{ marginLeft: 6 }}>{c.titel}</span>}
-                {c.mannschaften.length > 0 && <span className="faint"> · {c.mannschaften.join(', ')}</span>}
-              </span>
-              <span className="muted nowrap">
-                {[c.dwz ? `DWZ ${c.dwz}` : '', c.elo ? `Elo ${c.elo}` : '', score(c), c.partien ? `${c.partien} Partien` : ''].filter(Boolean).join(' · ')}
-              </span>
-            </button>
-          ))
+          <>
+            <div className="cand-row cand-head faint">
+              <span className="num" title="Rang in der Mannschaftsmeldung">Rang</span>
+              <span>Name</span>
+              <span className="num">DWZ</span>
+              <span className="num" title="Punkte für diese Mannschaft in dieser Saison">Saison</span>
+              <span title="Bretter in dieser Saison">Bretter</span>
+              <span />
+            </div>
+            {list.map((c, i) => (
+              <Fragment key={c.name + c.fideId}>
+                {(i === 0 || list[i - 1].gruppe !== c.gruppe) && <div className="cand-group faint">{GROUP[c.gruppe]}</div>}
+                <button
+                  className="cand-row picker-row"
+                  onClick={() => onPick({ name: c.name, ...(c.fideId ? { fideId: c.fideId } : {}), ...(c.zps ? { zps: c.zps } : {}) })}
+                  title={[c.elo ? `Elo ${c.elo}` : '', c.mannschaften.length ? `Spielte für ${c.mannschaften.join(', ')}` : ''].filter(Boolean).join(' · ') || undefined}
+                >
+                  <span className="num muted">{c.rang ?? ''}</span>
+                  <span className="cand-name">
+                    <b>{c.name}</b>
+                    {c.titel && <span className="badge blue" style={{ marginLeft: 6 }}>{c.titel}</span>}
+                    {c.gruppe === 'verein' && c.mannschaften.length > 0 && <span className="faint"> · {c.mannschaften.join(', ')}</span>}
+                  </span>
+                  <span className="num">{c.dwz ?? ''}</span>
+                  <span className="num muted">{c.punkteText || (c.gruppe === 'verein' ? score(c) : '')}</span>
+                  <span className="muted cand-boards">{c.bretter}</span>
+                  <span>{c.partien > 0 && <span className="badge">{c.partien} Partien</span>}</span>
+                </button>
+              </Fragment>
+            ))}
+          </>
         )}
       </div>
     </Modal>
@@ -300,28 +321,21 @@ function GameDetail({
               <div className="faint" style={{ marginTop: 4 }}>
                 Nur für dich; erscheint nicht im Planer.
               </div>
-              {model.farbe && model.gegnerFarbe && (
-                <div className="ng-colors">
-                  <div className="ng-color">
-                    <PieceIcon farbe={model.farbe} size={58} />
-                    <div>
-                      <div className="faint">Du spielst</div>
-                      <div className="ng-color-name">{FARBE[model.farbe]}</div>
-                    </div>
-                  </div>
-                  <div className="ng-color">
-                    <PieceIcon farbe={model.gegnerFarbe} size={58} />
-                    <div>
-                      <div className="faint">Dein Gegner</div>
-                      <div className="ng-color-name">{FARBE[model.gegnerFarbe]}</div>
-                    </div>
-                  </div>
-                </div>
-              )}
               {model.farbe && (
-                <div className="faint" style={{ marginTop: 6 }}>
-                  {model.heimspiel ? 'Heimspiel: an ungeraden Brettern Weiß.' : 'Auswärts: an ungeraden Brettern Schwarz.'}
-                </div>
+                <>
+                  <div className="ng-colors">
+                    <div className="ng-color">
+                      <PieceIcon farbe={model.farbe} size={58} />
+                      <div>
+                        <div className="faint">Du spielst</div>
+                        <div className="ng-color-name">{FARBE[model.farbe]}</div>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="faint" style={{ marginTop: 6 }}>
+                    Die Gastmannschaft hat an den ungeraden Brettern Weiß.
+                  </div>
+                </>
               )}
               <div className="ng-answer">
                 <span className="muted">Im Planer:</span>{' '}
@@ -440,9 +454,16 @@ function GameDetail({
         <LeagueTable league={gameRef.league} highlight={model.gegner} />
         <div className="card flush">
           <h2>
-            Spielplan <span className="muted">· {gameRef.league.liga} · alle Runden</span>
+            Spieltag <span className="muted">· {gameRef.league.liga} · Runde {gameRef.fixture.runde}</span>
           </h2>
-          <Fixtures league={gameRef.league} own={false} highlight={gameRef.fixture.id} onOpen={onReport} onPlan={onPlan} />
+          {/* Nur die Paarungen dieses Spieltags, nicht der ganze Spielplan */}
+          <Fixtures
+            league={{ ...gameRef.league, spiele: gameRef.league.spiele.filter((f) => f.runde === gameRef.fixture.runde) }}
+            own={false}
+            highlight={gameRef.fixture.id}
+            onOpen={onReport}
+            onPlan={onPlan}
+          />
         </div>
       </div>
     </>

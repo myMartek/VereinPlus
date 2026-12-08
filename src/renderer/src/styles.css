@@ -3187,36 +3187,20 @@ tr.off td {
   fill: #f0d9b5;
 }
 
-.piece {
-  font-family: 'Apple Symbols', 'Segoe UI Symbol', 'Noto Sans Symbols 2', 'DejaVu Sans', serif;
-  font-size: 0.84px;
-  stroke-linejoin: round;
-  paint-order: stroke;
-}
-
-.piece.w {
-  fill: #ffffff;
-  stroke: #1b1b1b;
-  stroke-width: 0.045px;
-}
-
-.piece.b {
-  fill: #141414;
-  stroke: #141414;
-  stroke-width: 0.02px;
+.board .piece {
+  pointer-events: none;
 }
 
 .piece-icon {
   flex: none;
-  overflow: visible;
   vertical-align: middle;
+  user-select: none;
 }
 
 @media (prefers-color-scheme: dark) {
-  /* Schwarze Figuren auf dunklem Grund brauchen einen hellen Rand */
-  .piece-icon .piece.b {
-    stroke: #8e8e93;
-    stroke-width: 0.04px;
+  /* Schwarze Figuren auf dunklem Grund brauchen einen hellen Schein */
+  .piece-icon.b {
+    filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.75));
   }
 }
 
@@ -3338,59 +3322,9 @@ tr.off td {
   align-items: start;
 }
 
-.profile-games,
-.tree {
+.profile-games {
   max-height: 540px;
   overflow: auto;
-}
-
-.tree {
-  font-variant-numeric: tabular-nums;
-}
-
-.tree-row {
-  display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) 56px 56px;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 16px 4px 10px;
-  border-top: 1px solid var(--border);
-}
-
-.tree-row.clickable {
-  cursor: pointer;
-}
-
-.tree-row.clickable:hover {
-  background: var(--bg-hover);
-}
-
-.tree-headrow {
-  border-top: 0;
-  font-size: calc(var(--fs) - 1px);
-}
-
-.tree-toggle {
-  color: var(--text-3);
-  font-size: 10px;
-}
-
-.tree-moves span + span {
-  margin-left: 6px;
-  color: var(--text-2);
-}
-
-.tree-first {
-  font-weight: 600;
-}
-
-.tree-count,
-.tree-score {
-  text-align: right;
-}
-
-.tree-score {
-  color: var(--text-2);
 }
 
 .result.rwin {
@@ -3410,6 +3344,217 @@ tr.off td {
 .credit {
   margin-top: 14px;
   font-size: calc(var(--fs) - 1px);
+}
+
+/* ───────── Eröffnungs-Explorer ───────── */
+
+.board .sq-mark {
+  fill: rgba(37, 99, 235, 0.28);
+}
+
+.board .sq-sel {
+  fill: rgba(20, 85, 30, 0.5);
+}
+
+.board .sq-dot {
+  fill: rgba(20, 85, 30, 0.45);
+  pointer-events: none;
+}
+
+.board .sq-ring {
+  fill: none;
+  stroke: rgba(20, 85, 30, 0.5);
+  stroke-width: 0.08px;
+  pointer-events: none;
+}
+
+.board.interactive g {
+  cursor: pointer;
+}
+
+.profile-grid.explorer-grid {
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+}
+
+.explorer-grid .profile-games {
+  max-height: 760px;
+}
+
+.explorer-card {
+  container-type: inline-size;
+}
+
+/* Schmal: Brett oben, Züge darunter; breit: nebeneinander */
+.explorer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px 18px;
+  align-items: start;
+}
+
+@container (min-width: 720px) {
+  .explorer {
+    grid-template-columns: minmax(260px, 400px) minmax(0, 1fr);
+  }
+}
+
+.explorer-board .board,
+.explorer-board .game-controls {
+  max-width: 420px;
+}
+
+.explorer-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.xp-turn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.xp-path {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.xp-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+
+.xp-eco {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.xp-moves {
+  max-height: 380px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  font-variant-numeric: tabular-nums;
+}
+
+.xp-row {
+  display: grid;
+  grid-template-columns: minmax(64px, 1fr) 56px minmax(90px, 1.4fr) minmax(70px, 1fr) 56px;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 10px;
+  border-top: 1px solid var(--border);
+}
+
+.xp-row.xp-head {
+  position: sticky;
+  top: 0;
+  border-top: 0;
+  background: var(--bg);
+  font-size: calc(var(--fs) - 1px);
+}
+
+.xp-row.clickable {
+  cursor: pointer;
+}
+
+.xp-row.clickable:hover {
+  background: var(--bg-hover);
+}
+
+.xp-row .num {
+  text-align: right;
+}
+
+.xp-move {
+  font-weight: 600;
+}
+
+.xp-share {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.xp-share .num {
+  width: 38px;
+  flex: none;
+  color: var(--text-2);
+}
+
+.xp-bar {
+  flex: 1;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--gray-bg);
+}
+
+.xp-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.xp-wdl {
+  display: flex;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--gray-bg);
+}
+
+.xp-wdl .w {
+  background: var(--green);
+}
+
+.xp-wdl .d {
+  background: var(--text-3);
+}
+
+.xp-wdl .l {
+  background: var(--red);
+}
+
+.xp-label {
+  margin-bottom: 4px;
+  font-size: calc(var(--fs) - 1px);
+}
+
+.xp-example {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) 28px;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 4px;
+}
+
+.xp-example {
+  cursor: pointer;
+}
+
+.xp-example:hover {
+  background: var(--bg-hover);
+}
+
+.xp-example .nowrap {
+  white-space: nowrap;
+}
+
+.xp-example .num {
+  text-align: right;
+}
+
+.xp-opp {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .games-filter {
@@ -3639,10 +3784,51 @@ tr.off td {
   white-space: nowrap;
 }
 
+.picker-list {
+  font-variant-numeric: tabular-nums;
+}
+
+.cand-row {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 48px 78px minmax(60px, 110px) 92px;
+  align-items: center;
+  gap: 10px;
+}
+
+.cand-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  font-size: calc(var(--fs) - 1px);
+}
+
+.cand-row .num {
+  text-align: right;
+}
+
+.cand-name,
+.cand-boards {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cand-group {
+  padding: 8px 10px 4px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-soft);
+  font-size: calc(var(--fs) - 1px);
+  font-weight: 600;
+}
+
 /* Schmale Fenster: Spalten untereinander */
 @media (max-width: 1240px) {
   .ng-grid,
-  .profile-grid {
+  .profile-grid,
+  .profile-grid.explorer-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 

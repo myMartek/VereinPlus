@@ -64,6 +64,8 @@ function listRow(ctx: ViewContext, r: GameRef) {
   }
 }
 
+const GRUPPE = { gemeldet: 'Gemeldet', eingesetzt: 'Diese Saison eingesetzt, nicht gemeldet', verein: 'Weitere Spieler des Vereins' } as const
+
 export const views: Record<string, View> = {
   /** Kommende Spiele für „Ich bin“, dazu die Auswahl „Ich bin“, solange sie nicht von der Synchronisierung kommt */
   list: (ctx) => {
@@ -110,11 +112,17 @@ export const views: Record<string, View> = {
       anzahl: refs.length,
       vorher: i > 0 ? refs[i - 1].key : null,
       nachher: i !== -1 && i < refs.length - 1 ? refs[i + 1].key : null,
-      kandidaten: opponentCandidates(state, ref, online.spieler, args?.suche ?? '').slice(0, 200),
+      // Reihenfolge: gemeldet (Rang), diese Saison eingesetzt, übriger Verein; gruppeText als Abschnittsüberschrift
+      kandidaten: opponentCandidates(state, ref, online.spieler, args?.suche ?? '')
+        .slice(0, 200)
+        .map((c) => ({ ...c, gruppeText: GRUPPE[c.gruppe] })),
       online: { verfuegbar: online.verfuegbar, geladen: !!online.spieler, fehler: online.fehler },
       liga: {
         ...liga,
-        runden: liga.runden.map((r) => ({ ...r, spiele: r.spiele.map((f) => ({ ...f, hervorgehoben: f.id === ref.fixture.id })) }))
+        // Nur der Spieltag dieser Begegnung mit allen Paarungen, nicht der ganze Spielplan
+        runden: liga.runden
+          .filter((r) => r.spiele.some((f) => f.id === ref.fixture.id))
+          .map((r) => ({ ...r, spiele: r.spiele.map((f) => ({ ...f, hervorgehoben: f.id === ref.fixture.id })) }))
       }
     }
   }

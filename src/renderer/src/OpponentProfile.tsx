@@ -1,74 +1,25 @@
 /**
- * Gegnerprofil eines Spielers mit FIDE-ID: Kennzahlen, Eröffnungsbäume mit Weiß und Schwarz, Partienliste
- * und Brett zum Durchspielen. Die Partien kommen vom Partiendienst des Sync-Dienstes und liegen auf dem Gerät.
+ * Gegnerprofil eines Spielers mit FIDE-ID: Kennzahlen, Eröffnungs-Explorer und daneben die Partien, die die
+ * Stellung im Explorer erreichten; Brett zum Durchspielen. Die Partien kommen vom Partiendienst des Sync-Dienstes
+ * und liegen auf dem Gerät.
  */
 import { useEffect, useMemo, useState } from 'react'
-import { colorOf, gameRows, openingTree, playerProfile, type ColorStats, type Farbe, type TreeNode } from '../../shared/chess'
+import { colorOf, playerProfile, type ColorStats, type Farbe } from '../../shared/chess'
+import { explore, type ExplorerResult } from '../../shared/explorer'
 import { GAMES_CREDIT } from '../../shared/games'
 import { GameViewer, PieceIcon } from './ChessBoard'
 import { useGamesPlayer } from './gamesCache'
-import { Segmented, fmt } from './ui'
+import { OpeningExplorer } from './OpeningExplorer'
+import { fmt } from './ui'
 
 const other = (f: Farbe): Farbe => (f === 'weiss' ? 'schwarz' : 'weiss')
 const quote = (q: number | null) => (q === null ? '–' : `${q} %`)
 const statText = (s: ColorStats) => `${s.partien} · ${quote(s.quote)}`
 
-/** Zeile im Eröffnungsbaum; Züge ohne Verzweigung (gleiche Anzahl) stehen in einer Zeile hintereinander */
-function TreeRow({ node, depth }: { node: TreeNode; depth: number }) {
-  const [open, setOpen] = useState(false)
-  const chain = [node]
-  let tail = node
-  while (tail.kinder.length === 1 && tail.kinder[0].anzahl === tail.anzahl) {
-    tail = tail.kinder[0]
-    chain.push(tail)
-  }
-  const kids = tail.kinder
-  return (
-    <>
-      <div
-        className={'tree-row' + (kids.length ? ' clickable' : '')}
-        style={{ paddingLeft: 10 + depth * 16 }}
-        onClick={() => kids.length && setOpen(!open)}
-      >
-        <span className="tree-toggle">{kids.length ? (open ? '▾' : '▸') : ''}</span>
-        <span className="tree-moves">
-          {chain.map((c, i) => (
-            <span key={i} className={i === 0 ? 'tree-first' : ''}>
-              {i === 0 || c.zug.includes('.') ? c.zug : c.zug.replace(/^\d+…/, '')}
-            </span>
-          ))}
-        </span>
-        <span className="tree-count">{node.anzahl}</span>
-        <span className="tree-score" title="Punkte aus seiner Sicht">
-          {node.punkte === null ? '' : `${node.punkte} %`}
-        </span>
-      </div>
-      {open && kids.map((k) => <TreeRow key={k.san} node={k} depth={depth + 1} />)}
-    </>
-  )
-}
-
-export function OpeningTree({ nodes }: { nodes: TreeNode[] }) {
-  if (!nodes.length) return <div className="faint" style={{ padding: '8px 16px 12px' }}>Keine Partien mit dieser Farbe.</div>
-  return (
-    <div className="tree">
-      <div className="tree-row tree-headrow faint">
-        <span className="tree-toggle" />
-        <span className="tree-moves">Züge</span>
-        <span className="tree-count">Partien</span>
-        <span className="tree-score">Punkte</span>
-      </div>
-      {nodes.map((n) => (
-        <TreeRow key={n.san} node={n} depth={0} />
-      ))}
-    </div>
-  )
-}
-
 const PAGE = 60
 
 /**
- * Profil eines Spielers. `seineFarbe`: seine Farbe am Brett, wenn sie feststeht (dann diese Seite zuerst);
+ * Profil eines Spielers. `seineFarbe`: seine Farbe am Brett, wenn sie feststeht (dann startet der Explorer damit);
  * `meineFarbe`: eigene Farbe gegen ihn, damit steht das Brett beim Durchspielen aus eigener Sicht.
  */
 export function OpponentProfile({
@@ -81,23 +32,35 @@ export function OpponentProfile({
   meineFarbe?: Farbe | null
 }) {
   const { data, loading, error, reload } = useGamesPlayer(fideId)
-  const games = data?.partien ?? []
+  const games = useMemo(() => data?.partien ?? [], [data])
   const id = data?.spieler.fideId || fideId
   const profile = useMemo(() => playerProfile(games, id), [games, id])
-  const zuerst: Farbe = seineFarbe ?? (profile.schwarz.partien > profile.weiss.partien ? 'schwarz' : 'weiss')
-  const [side, setSide] = useState<Farbe>(zuerst)
-  const [filter, setFilter] = useState<'alle' | Farbe>('alle')
+  // Explorer: seine Farbe am Brett, sonst die Gegenfarbe der eigenen; ohne Angabe Weiß (wenn es Weißpartien gibt)
+  const startFarbe: Farbe =
+    seineFarbe ?? (meineFarbe ? other(meineFarbe) : profile.weiss.partien || !profile.schwarz.partien ? 'weiss' : 'schwarz')
+  const [farbe, setFarbe] = useState<Farbe>(startFarbe)
+  const [pfad, setPfad] = useState<string[]>([])
   const [shown, setShown] = useState(PAGE)
-  const [viewing, setViewing] = useState<string | null>(null)
-  useEffect(() => setSide(zuerst), [zuerst, fideId])
+  const [viewing, setViewing] = useState<{ id: string; ply: number } | null>(null)
+  useEffect(() => setFarbe(startFarbe), [startFarbe, fideId])
   useEffect(() => {
-    setFilter('alle')
+    setPfad([])
     setShown(PAGE)
-    setViewing(null)
-  }, [fideId])
+  }, [farbe, fideId])
+  useEffect(() => setViewing(null), [fideId])
+  useEffect(() => setShown(PAGE), [pfad])
 
-  const tree = useMemo(() => openingTree(games, id, side, 10), [games, id, side])
-  const rows = useMemo(() => gameRows(games, id, filter === 'alle' ? null : filter), [games, id, filter])
+  const result: ExplorerResult | null = useMemo(() => {
+    try {
+      return explore(games, id, farbe, pfad)
+    } catch {
+      return null
+    }
+  }, [games, id, farbe, pfad])
+  // Ein Pfad, der nicht (mehr) passt, fängt von vorn an
+  useEffect(() => {
+    if (!result && pfad.length) setPfad([])
+  }, [result, pfad.length])
 
   if (loading && !data)
     return (
@@ -118,8 +81,9 @@ export function OpponentProfile({
   if (!data) return null
 
   const p = data.spieler
-  const open = viewing ? games.find((g) => g.id === viewing) : undefined
-  const sides = [zuerst, other(zuerst)].map((f) => ({ value: f, label: f === 'weiss' ? 'Mit Weiß' : 'Mit Schwarz' }))
+  const open = viewing ? games.find((g) => g.id === viewing.id) : undefined
+  const rows = result?.liste ?? []
+  const listTitle = pfad.length ? 'Partien in dieser Stellung' : farbe === 'weiss' ? 'Seine Partien mit Weiß' : 'Seine Partien mit Schwarz'
 
   return (
     <div className="profile">
@@ -156,66 +120,66 @@ export function OpponentProfile({
       {profile.partien === 0 ? (
         <div className="note">Zu diesem Spieler sind keine Partien bekannt.</div>
       ) : (
-        <div className="profile-grid">
+        <div className="profile-grid explorer-grid">
+          {result && (
+            <OpeningExplorer
+              key={id}
+              result={result}
+              farbe={farbe}
+              counts={{ weiss: profile.weiss.partien, schwarz: profile.schwarz.partien }}
+              pfad={pfad}
+              paused={!!open}
+              onFarbe={setFarbe}
+              onPfad={setPfad}
+            />
+          )}
           <div className="card flush">
-            <h2 className="inline" style={{ justifyContent: 'space-between' }}>
-              <span>
-                Eröffnungen <span className="muted">· bis 10 Halbzüge</span>
-              </span>
-              <Segmented value={side} onChange={setSide} options={sides} />
-            </h2>
-            <OpeningTree key={side + id} nodes={tree} />
-          </div>
-          <div className="card flush">
-            <h2 className="inline" style={{ justifyContent: 'space-between' }}>
-              <span>
-                Partien <span className="muted">· {rows.length}</span>
-              </span>
-              <Segmented
-                value={filter}
-                onChange={(v) => {
-                  setFilter(v)
-                  setShown(PAGE)
-                }}
-                options={[
-                  { value: 'alle', label: 'Alle' },
-                  { value: 'weiss', label: 'Weiß', count: profile.weiss.partien },
-                  { value: 'schwarz', label: 'Schwarz', count: profile.schwarz.partien }
-                ]}
-              />
+            <h2>
+              {listTitle} <span className="muted">· {fmt(rows.length)}</span>
             </h2>
             <div className="profile-games">
-              <table className="table compact">
-                <thead>
-                  <tr>
-                    <th>Datum</th>
-                    <th />
-                    <th>Gegner</th>
-                    <th className="num">Erg.</th>
-                    <th>Eröffnung</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.slice(0, shown).map((g) => (
-                    <tr key={g.id} className="clickable" onClick={() => setViewing(g.id)} title={[g.turnier, g.runde && `Runde ${g.runde}`].filter(Boolean).join(', ')}>
-                      <td className="nowrap muted">{g.datumText}</td>
-                      <td title={g.farbe === 'weiss' ? 'Er hatte Weiß' : 'Er hatte Schwarz'}>
-                        <PieceIcon farbe={g.farbe} size={16} />
-                      </td>
-                      <td>
-                        {g.gegner}
-                        {g.gegnerElo ? <span className="faint"> {g.gegnerElo}</span> : null}
-                        {g.turnier && <div className="faint sub-line">{g.turnier}</div>}
-                      </td>
-                      <td className={'num result r' + (g.ergebnis === '1' ? 'win' : g.ergebnis === '0' ? 'loss' : 'draw')}>{g.ergebnis}</td>
-                      <td className="muted">
-                        {g.eco && <span className="faint">{g.eco} </span>}
-                        {g.eroeffnung}
-                      </td>
+              {rows.length === 0 ? (
+                <div className="faint" style={{ padding: '4px 16px 14px' }}>
+                  Keine seiner Partien erreichte diese Stellung.
+                </div>
+              ) : (
+                <table className="table compact">
+                  <thead>
+                    <tr>
+                      <th>Datum</th>
+                      <th />
+                      <th>Gegner</th>
+                      <th className="num">Erg.</th>
+                      <th>Eröffnung</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {rows.slice(0, shown).map((g) => (
+                      <tr
+                        key={g.id}
+                        className="clickable"
+                        onClick={() => setViewing({ id: g.id, ply: g.ply })}
+                        title={[g.turnier, g.runde && `Runde ${g.runde}`].filter(Boolean).join(', ')}
+                      >
+                        <td className="nowrap muted">{g.datumText}</td>
+                        <td title={g.farbe === 'weiss' ? 'Er hatte Weiß' : 'Er hatte Schwarz'}>
+                          <PieceIcon farbe={g.farbe} size={18} />
+                        </td>
+                        <td>
+                          {g.gegner}
+                          {g.gegnerElo ? <span className="faint"> {g.gegnerElo}</span> : null}
+                          {g.turnier && <div className="faint sub-line">{g.turnier}</div>}
+                        </td>
+                        <td className={'num result r' + (g.ergebnis === '1' ? 'win' : g.ergebnis === '0' ? 'loss' : 'draw')}>{g.ergebnis}</td>
+                        <td className="muted">
+                          {g.eco && <span className="faint">{g.eco} </span>}
+                          {g.eroeffnung}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
               {rows.length > shown && (
                 <div style={{ padding: '8px 16px' }}>
                   <button className="link" onClick={() => setShown(shown + PAGE * 3)}>
@@ -233,6 +197,7 @@ export function OpponentProfile({
           game={open}
           // Aus eigener Sicht, wenn die Farbe gegen ihn feststeht; sonst aus Sicht seines Gegners in dieser Partie
           ansicht={meineFarbe ?? other(colorOf(open, id) ?? 'schwarz')}
+          startPly={viewing?.ply ?? 0}
           onClose={() => setViewing(null)}
         />
       )}

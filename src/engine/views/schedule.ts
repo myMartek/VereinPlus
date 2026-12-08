@@ -220,7 +220,7 @@ function planner(ctx: ViewContext, args: { mannschaft: string; fixture: string; 
   const when = `${day(fixture.datum)}${fixture.zeit ? `, ${fixture.zeit} Uhr` : ''} · ${league.liga}, Runde ${fixture.runde} · ${home ? 'Heimspiel' : 'Auswärtsspiel'}`
 
   const preview = opponentPreview(leagueGames, league.mannschaft, opponent)
-  const expected = expectedLineup(preview, plan.bretter)
+  const expected = expectedLineup(preview, plan.bretter, league.meldungen?.[opponent])
   const avg = (values: (number | null | undefined)[]) => {
     const v = values.filter((x): x is number => typeof x === 'number')
     return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null

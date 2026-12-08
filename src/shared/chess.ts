@@ -216,28 +216,36 @@ export interface GameRow {
   zuege: number
 }
 
+/** Zeile der Partienliste aus Sicht des Spielers mit Farbe `f` */
+export function gameRow(g: StoredGame, f: Farbe): GameRow {
+  const s = scoreFor(g.ergebnis, f)
+  return {
+    id: g.id,
+    datum: gameDate(g.datum),
+    datumText: gameDateText(g.datum),
+    turnier: g.event === '?' ? '' : g.event,
+    runde: g.runde === '?' ? '' : g.runde,
+    farbe: f,
+    gegner: f === 'weiss' ? g.schwarz : g.weiss,
+    gegnerElo: f === 'weiss' ? g.schwarzElo : g.weissElo,
+    eigeneElo: f === 'weiss' ? g.weissElo : g.schwarzElo,
+    ergebnis: s === null ? '*' : s === 0.5 ? '½' : String(s),
+    eco: g.eco,
+    eroeffnung: g.eco ? ecoName(g.eco) : '',
+    zuege: Math.ceil(moveList(g.zuege).length / 2)
+  }
+}
+
+/** Neueste zuerst, bei gleichem Datum nach id */
+export const byNewest = (a: Pick<GameRow, 'datum' | 'id'>, b: Pick<GameRow, 'datum' | 'id'>) => b.datum.localeCompare(a.datum) || a.id.localeCompare(b.id)
+
 /** Partienliste des Spielers, neueste zuerst; mit `farbe` nur die mit dieser Farbe */
 export function gameRows(games: StoredGame[], fideId: string, farbe?: Farbe | null): GameRow[] {
   const rows: GameRow[] = []
   for (const g of games) {
     const f = colorOf(g, fideId)
     if (!f || (farbe && f !== farbe)) continue
-    const s = scoreFor(g.ergebnis, f)
-    rows.push({
-      id: g.id,
-      datum: gameDate(g.datum),
-      datumText: gameDateText(g.datum),
-      turnier: g.event === '?' ? '' : g.event,
-      runde: g.runde === '?' ? '' : g.runde,
-      farbe: f,
-      gegner: f === 'weiss' ? g.schwarz : g.weiss,
-      gegnerElo: f === 'weiss' ? g.schwarzElo : g.weissElo,
-      eigeneElo: f === 'weiss' ? g.weissElo : g.schwarzElo,
-      ergebnis: s === null ? '*' : s === 0.5 ? '½' : String(s),
-      eco: g.eco,
-      eroeffnung: g.eco ? ecoName(g.eco) : '',
-      zuege: Math.ceil(moveList(g.zuege).length / 2)
-    })
+    rows.push(gameRow(g, f))
   }
-  return rows.sort((a, b) => b.datum.localeCompare(a.datum) || a.id.localeCompare(b.id))
+  return rows.sort(byNewest)
 }

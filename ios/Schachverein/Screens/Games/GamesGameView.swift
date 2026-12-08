@@ -7,6 +7,8 @@ struct GamesGameView: View {
     let gameId: String
     /// Eigene Farbe gegen ihn, wenn bekannt (dann diese Seite unten)
     var meineFarbe: String?
+    /// Startet bei diesem Halbzug (0 = Ausgangsstellung), etwa an der Stellung aus dem Eröffnungs-Explorer
+    var startIndex = 0
 
     @State private var data: GamesGameData?
     @State private var loadError: String?
@@ -36,6 +38,7 @@ struct GamesGameView: View {
     private func load() async {
         do {
             let result: GamesGameData = try await model.view("games.game", GamesGameArgs(fideId: fideId, id: gameId, meineFarbe: meineFarbe))
+            if data == nil { index = max(0, min(startIndex, result.zuege?.count ?? 0)) }
             data = result
             loadError = nil
         } catch {
@@ -208,8 +211,7 @@ struct GamesGameView: View {
 
     private func playerLine(piece: Character, name: String, elo: Int?) -> some View {
         HStack(spacing: 6) {
-            ChessPieceGlyph(piece: piece, size: 18)
-                .frame(width: 20)
+            ChessPieceImage(piece: piece, size: 20)
             Text(name).fontWeight(.medium)
             if let elo {
                 Text(verbatim: String(elo)).foregroundStyle(.secondary).monospacedDigit()
@@ -252,6 +254,10 @@ struct GamesGameView: View {
             .onChange(of: index) { _, value in
                 if value > 0 { withAnimation { proxy.scrollTo(value, anchor: .center) } }
             }
+            .onAppear {
+                // Start mitten in der Partie (aus dem Explorer): den Zug gleich zeigen
+                if index > 0 { proxy.scrollTo(index, anchor: .center) }
+            }
         }
     }
 
@@ -272,7 +278,10 @@ struct GamesGameView: View {
     }
 
     private var credit: some View {
-        Text(gamesCredit)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(gamesCredit)
+            Text(piecesCredit)
+        }
             .font(.footnote)
             .foregroundStyle(.secondary)
             .padding(.vertical, 8)

@@ -1,50 +1,48 @@
 import SwiftUI
 
-// Schachbrett in SwiftUI mit Unicode-Figuren (keine Grafiken Dritter): gefüllte Zeichen ♚♛♜♝♞♟ für beide Farben,
-// Weiß weiß mit dunklem Rand, Schwarz dunkel gefüllt.
+// Schachbrett in SwiftUI. Figuren als Vektorgrafiken im Asset-Katalog (Resources/Assets.xcassets/Pieces, „Cburnett“
+// von Colin M. L. Burnett, BSD-Lizenz): Pieces/wK … Pieces/bP.
+
+/// Herkunft und Lizenz der Figuren, unter den Partienseiten zu nennen
+let piecesCredit = "Figuren: Colin M. L. Burnett, BSD-Lizenz"
 
 /// Eine Figur aus der FEN-Schreibweise (K, Q, R, B, N, P; klein = Schwarz)
-struct ChessPieceGlyph: View {
+struct ChessPieceImage: View {
     let piece: Character
     let size: CGFloat
 
-    private var isWhite: Bool { piece.isUppercase }
-
-    /// Gefülltes Zeichen; U+FE0E erzwingt die Textdarstellung (der Bauer wäre sonst ein Emoji)
-    private var glyph: String {
-        let base: String
+    /// Name im Asset-Katalog, etwa "Pieces/wK"
+    static func assetName(_ piece: Character) -> String {
+        let kind: String
         switch piece.lowercased() {
-        case "k": base = "\u{265A}"
-        case "q": base = "\u{265B}"
-        case "r": base = "\u{265C}"
-        case "b": base = "\u{265D}"
-        case "n": base = "\u{265E}"
-        default: base = "\u{265F}"
+        case "k": kind = "K"
+        case "q": kind = "Q"
+        case "r": kind = "R"
+        case "b": kind = "B"
+        case "n": kind = "N"
+        default: kind = "P"
         }
-        return base + "\u{FE0E}"
+        return "Pieces/\(piece.isUppercase ? "w" : "b")\(kind)"
     }
 
     var body: some View {
-        let text = Text(glyph).font(.system(size: size))
-        ZStack {
-            if isWhite {
-                // Dunkler Rand: das Zeichen leicht versetzt in alle Richtungen darunter
-                let w = max(0.8, size * 0.035)
-                ForEach(0..<8, id: \.self) { i in
-                    let angle = Double(i) * .pi / 4
-                    text
-                        .foregroundStyle(Color(white: 0.1))
-                        .offset(x: CGFloat(cos(angle)) * w, y: CGFloat(sin(angle)) * w)
-                }
-                text.foregroundStyle(Color.white)
-            } else {
-                text
-                    .foregroundStyle(Color(white: 0.1))
-                    .shadow(color: .white.opacity(0.35), radius: 0.5)
-            }
-        }
-        .fixedSize()
-        .accessibilityHidden(true)
+        Image(Self.assetName(piece))
+            .renderingMode(.original)
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+}
+
+/// König einer Farbe ("weiss" oder "schwarz") als Symbol in Listen und Kacheln
+struct ChessColorIcon: View {
+    let farbe: String
+    var size: CGFloat = 20
+
+    var body: some View {
+        ChessPieceImage(piece: farbe == "schwarz" ? "k" : "K", size: size)
     }
 }
 
@@ -77,15 +75,21 @@ struct ChessPosition: Equatable {
     }
 }
 
-/// Das Brett; `flipped`: Schwarz unten. `lastMove`: Felder des letzten Zugs ("e2", "e4")
+/// Das Brett; `flipped`: Schwarz unten. `lastMove`: Felder des letzten Zugs ("e2", "e4").
+/// Mit `onSquare` ist jedes Feld antippbar; `selected` hebt ein Feld hervor, `targets` markiert Zielfelder.
 struct ChessBoardView: View {
     let fen: String
     var flipped = false
     var lastMove: (from: String, to: String)?
+    var selected: String?
+    var targets: Set<String> = []
+    var onSquare: ((String) -> Void)?
 
     private static let light = Color(red: 0.94, green: 0.85, blue: 0.71)
     private static let dark = Color(red: 0.71, green: 0.53, blue: 0.39)
     private static let mark = Color(red: 0.96, green: 0.84, blue: 0.25)
+    private static let select = Color(red: 0.42, green: 0.62, blue: 0.30)
+    private static let target = Color(red: 0.13, green: 0.30, blue: 0.10)
 
     var body: some View {
         let position = ChessPosition(fen: fen)
@@ -107,36 +111,84 @@ struct ChessBoardView: View {
         .aspectRatio(1, contentMode: .fit)
     }
 
+    private static func squareName(file: Int, rank: Int) -> String {
+        "\(Character(UnicodeScalar(97 + file)!))\(rank)"
+    }
+
+    @ViewBuilder
     private func square(_ position: ChessPosition, row: Int, col: Int, size: CGFloat) -> some View {
         let file = flipped ? 7 - col : col
         let rank = flipped ? row + 1 : 8 - row
         let isLight = (file + rank) % 2 == 1
-        let name = "\(Character(UnicodeScalar(97 + file)!))\(rank)"
+        let name = Self.squareName(file: file, rank: rank)
         let marked = lastMove.map { $0.from == name || $0.to == name } ?? false
         let labelColor = isLight ? Self.dark : Self.light
-        return ZStack {
+        let piece = position.piece(file: file, rank: rank)
+        let isTarget = targets.contains(name)
+        let cell = ZStack {
             Rectangle().fill(isLight ? Self.light : Self.dark)
             if marked {
                 Rectangle().fill(Self.mark.opacity(0.55))
             }
+            if selected == name {
+                Rectangle().fill(Self.select.opacity(0.6))
+            }
             if col == 0 {
-                Text("\(rank)")
+                Text(verbatim: "\(rank)")
                     .font(.system(size: max(7, size * 0.2), weight: .semibold))
                     .foregroundStyle(labelColor)
                     .padding(2)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
             if row == 7 {
-                Text(String(Character(UnicodeScalar(97 + file)!)))
+                Text(verbatim: String(Character(UnicodeScalar(97 + file)!)))
                     .font(.system(size: max(7, size * 0.2), weight: .semibold))
                     .foregroundStyle(labelColor)
                     .padding(2)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             }
-            if let piece = position.piece(file: file, rank: rank) {
-                ChessPieceGlyph(piece: piece, size: size * 0.78)
+            if let piece {
+                ChessPieceImage(piece: piece, size: size * 0.9)
+            }
+            if isTarget {
+                if piece == nil {
+                    Circle()
+                        .fill(Self.target.opacity(0.4))
+                        .frame(width: size * 0.32, height: size * 0.32)
+                } else {
+                    Circle()
+                        .strokeBorder(Self.target.opacity(0.45), lineWidth: max(2, size * 0.08))
+                        .frame(width: size * 0.96, height: size * 0.96)
+                }
             }
         }
         .frame(width: size, height: size)
+
+        if let onSquare {
+            cell
+                .contentShape(Rectangle())
+                .onTapGesture { onSquare(name) }
+                .accessibilityElement()
+                .accessibilityLabel(Self.accessibilityText(name: name, piece: piece))
+                .accessibilityAddTraits(selected == name ? [.isButton, .isSelected] : .isButton)
+                .accessibilityHint(isTarget ? "Zieht hierher" : "")
+        } else {
+            cell
+        }
+    }
+
+    private static func accessibilityText(name: String, piece: Character?) -> String {
+        guard let piece else { return name }
+        let color = piece.isUppercase ? "weißer" : "schwarzer"
+        let kind: String
+        switch piece.lowercased() {
+        case "k": kind = "König"
+        case "q": kind = "Dame"
+        case "r": kind = "Turm"
+        case "b": kind = "Läufer"
+        case "n": kind = "Springer"
+        default: kind = "Bauer"
+        }
+        return "\(name), \(color) \(kind)"
     }
 }

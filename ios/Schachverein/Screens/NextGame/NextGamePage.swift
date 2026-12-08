@@ -274,9 +274,9 @@ struct NextGamePage: View {
                 }
             }
             if let farbe = spiel.farbe {
-                colors(farbe: farbe, gegnerFarbe: spiel.gegnerFarbe)
+                colorTile(farbe: farbe)
             } else {
-                Text("Die Farbe steht fest, sobald dein Brett bekannt ist: Beim Heimspiel haben ungerade Bretter Weiß, auswärts die geraden.")
+                Text("Die Farbe steht fest, sobald dein Brett bekannt ist: Die Gastmannschaft hat an den ungeraden Brettern Weiß.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -323,36 +323,19 @@ struct NextGamePage: View {
         }
     }
 
-    private func colors(farbe: String, gegnerFarbe: String?) -> some View {
-        let mine = colorTile(title: "Du spielst", farbe: farbe, prominent: true)
-        let theirs = gegnerFarbe.map { colorTile(title: "Gegner", farbe: $0, prominent: false) }
-        return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) {
-                mine
-                theirs
-            }
-            VStack(spacing: 12) {
-                mine
-                theirs
-            }
-        }
-        .padding(.vertical, 4)
-    }
-
-    private func colorTile(title: String, farbe: String, prominent: Bool) -> some View {
+    /// Eigene Farbe: König und „Du spielst Weiß“
+    private func colorTile(farbe: String) -> some View {
         HStack(spacing: 12) {
-            ChessPieceGlyph(piece: farbe == "weiss" ? "K" : "k", size: prominent ? 52 : 40)
-                .frame(width: prominent ? 60 : 48, height: prominent ? 60 : 48)
+            ChessColorIcon(farbe: farbe, size: 48)
+                .frame(width: 60, height: 60)
                 .background(Color(red: 0.71, green: 0.53, blue: 0.39).opacity(0.35), in: RoundedRectangle(cornerRadius: 10))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.subheadline).foregroundStyle(.secondary)
-                Text(farbe.farbeName)
-                    .font(prominent ? .title.weight(.bold) : .title3.weight(.semibold))
-            }
+            Text("Du spielst \(farbe.farbeName)")
+                .font(.title2.weight(.bold))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(title) \(farbe.farbeName)")
+        .accessibilityLabel("Du spielst \(farbe.farbeName)")
     }
 
     // MARK: Spielstätte
@@ -431,8 +414,7 @@ struct NextGamePage: View {
             row
         } else {
             NavigationLink {
-                GamesProfilePage(fideId: player.fideId, name: player.name, farbe: player.amBrett || chosen ? spiel.gegnerFarbe : nil,
-                                 meineFarbe: player.amBrett || chosen ? spiel.farbe : nil)
+                GamesProfilePage(fideId: player.fideId, name: player.name, farbe: player.amBrett || chosen ? spiel.gegnerFarbe : nil)
             } label: {
                 row
             }
@@ -451,7 +433,7 @@ struct NextGamePage: View {
                         .foregroundStyle(.secondary)
                 } else {
                     NavigationLink {
-                        GamesProfilePage(fideId: opponent.fideId, name: opponent.name, farbe: spiel.gegnerFarbe, meineFarbe: spiel.farbe)
+                        GamesProfilePage(fideId: opponent.fideId, name: opponent.name, farbe: spiel.gegnerFarbe)
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Profil von \(opponent.name)").fontWeight(.medium)
@@ -465,7 +447,7 @@ struct NextGamePage: View {
                 Text("Gegnerprofil")
             } footer: {
                 if let farbe = spiel.gegnerFarbe, !opponent.fideId.isEmpty {
-                    Text("Eröffnungen und Partien, zuerst mit \(farbe.farbeName), der Farbe, die er gegen dich hat.")
+                    Text("Der Eröffnungs-Explorer zeigt zuerst seine Partien mit \(farbe.farbeName), der Farbe, die er gegen dich hat.")
                 }
             }
         }

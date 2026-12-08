@@ -130,9 +130,19 @@ export function findGame(state: Pick<AppState, 'schedule'>, key: string): GameRe
 
 // ---------- Brett, Farbe, Gegner ----------
 
-/** Farbe an einem Brett: Heimspiel ungerade Bretter Weiß, auswärts umgekehrt */
+/** Gespielte Bretter knapp: „1 (3×), 3“ statt „1, 1, 1, 3“; häufigstes zuerst, bei Gleichstand das höhere Brett */
+export function boardSummary(bretter: number[]): string {
+  const count = new Map<number, number>()
+  for (const b of bretter) count.set(b, (count.get(b) ?? 0) + 1)
+  return [...count.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0] - b[0])
+    .map(([b, n]) => (n > 1 ? `${b} (${n}×)` : String(b)))
+    .join(', ')
+}
+
+/** Farbe an einem Brett: die Gastmannschaft hat an den ungeraden Brettern Weiß, die Heimmannschaft an den geraden */
 export function boardColor(brett: number, heimspiel: boolean): Farbe {
-  return (brett % 2 === 1) === heimspiel ? 'weiss' : 'schwarz'
+  return (brett % 2 === 1) === heimspiel ? 'schwarz' : 'weiss'
 }
 
 export interface MyBoard {
@@ -244,7 +254,7 @@ export function nextGameModel(
   const club = clubOfTeam(state.schedule, gegner)
   const index = onlineIndex(options.online, club?.zps ?? '')
   const preview = opponentPreview(state.leagueGames?.spiele ?? [], league.mannschaft, gegner)
-  const expected = expectedLineup(preview, bretter)
+  const expected = expectedLineup(preview, bretter, league.meldungen?.[gegner])
   const info = (p: { spieler: string; dwz: number | null; spiele: number; punkte: number } | null, b: number | null, amBrett: boolean): OpponentInfo | null => {
     if (!p) return null
     const o = index.get(playerKey(p.spieler))
@@ -334,14 +344,25 @@ export interface OpponentCandidate {
   titel: string
   fideId: string
   zps: string
-  /** Einsätze und Punkte laut Spielberichten der eigenen Ligen */
+  /** Einsätze und Punkte laut Spielberichten der eigenen Ligen, über alle Mannschaften des Vereins */
   spiele: number
   punkte: number
   /** Mannschaften laut Spielberichten */
   mannschaften: string[]
+  /** Bekannte Partien beim Partiendienst (FIDE-ID, sonst Name + ZPS); 0 ohne */
   partien: number
   /** 'online': aus der Spielerliste des Partiendienstes, 'spielberichte': nur aus den Spielberichten */
   quelle: 'online' | 'spielberichte'
+  /** Rang in der Mannschaftsmeldung der gegnerischen Mannschaft; null, wenn nicht gemeldet */
+  rang: number | null
+  /** 'gemeldet': in der Meldung dieser Mannschaft, 'eingesetzt': diese Saison für sie gespielt, 'verein': übriger Verein */
+  gruppe: 'gemeldet' | 'eingesetzt' | 'verein'
+  /** Einsätze für diese Mannschaft in dieser Saison (Spielberichte der Liga) */
+  einsaetze: number
+  /** Punkte dafür, z. B. "1,5 aus 3"; leer ohne Einsatz */
+  punkteText: string
+  /** Gespielte Bretter in dieser Mannschaft, z. B. "1, 2, 2"; leer ohne Einsatz */
+  bretter: string
 }
 
 /** Spieler eines Vereins laut Spielberichten der eigenen Ligen (ohne Netz) */
@@ -374,9 +395,14 @@ function clubPlayers(
   return [...byKey.values()]
 }
 
+const pointsText = (punkte: number, spiele: number) =>
+  spiele ? `${punkte.toLocaleString('de-DE', { maximumFractionDigits: 1 })} aus ${spiele}` : ''
+
 /**
- * Wen ich als Gegner wählen kann: alle bekannten Spieler des gegnerischen Vereins. Online aus der Spielerliste
- * des Partiendienstes (nach ZPS), dazu ohne Netz die Spieler aus den Spielberichten. `suche` filtert nach Namen.
+ * Wen ich als Gegner wählen kann: erst die Mannschaftsmeldung der gegnerischen Mannschaft in gemeldeter Rangfolge,
+ * dann wer diese Saison sonst für sie gespielt hat (nach Einsätzen, dann DWZ), dann die übrigen bekannten Spieler
+ * des Vereins (Spielerliste des Partiendienstes nach ZPS und Spielberichte). `suche` filtert nach Namen.
+ * Partien beim Partiendienst: über die FIDE-ID, sonst über Name und ZPS des Vereins.
  */
 export function opponentCandidates(
   state: Pick<AppState, 'leagueGames' | 'schedule'>,
@@ -386,30 +412,55 @@ export function opponentCandidates(
 ): OpponentCandidate[] {
   const gegner = ref.fixture.heim === ref.league.mannschaft ? ref.fixture.gast : ref.fixture.heim
   const club = clubOfTeam(state.schedule, gegner)
-  const offline = clubPlayers(state, club, gegner)
-  const byKey = new Map(offline.map((p) => [playerKey(p.name), p]))
+  const zps = club?.zps ?? ''
+  const offline = new Map(clubPlayers(state, club, gegner).map((p) => [playerKey(p.name), p]))
+  const team = new Map(opponentPreview(state.leagueGames?.spiele ?? [], ref.league.mannschaft, gegner).map((p) => [playerKey(p.spieler), p]))
+  const meldung = ref.league.meldungen?.[gegner] ?? []
+  const byName = onlineIndex(online, zps)
+  const byFide = new Map((online ?? []).filter((o) => o.fideId).map((o) => [o.fideId, o]))
+
   const out: OpponentCandidate[] = []
   const seen = new Set<string>()
-  if (club?.zps) {
-    for (const o of online ?? []) {
-      if (o.zps !== club.zps) continue
-      const k = playerKey(o.name)
-      if (seen.has(k)) continue
-      seen.add(k)
-      const p = byKey.get(k)
-      out.push({ name: o.name, dwz: o.dwz ?? p?.dwz ?? null, elo: o.elo, titel: o.titel, fideId: o.fideId, zps: o.zps, spiele: p?.spiele ?? 0, punkte: p?.punkte ?? 0, mannschaften: p?.mannschaften ?? [], partien: o.partien, quelle: 'online' })
-    }
-  }
-  for (const p of offline) {
-    const k = playerKey(p.name)
-    if (seen.has(k)) continue
+  const add = (name: string, gruppe: OpponentCandidate['gruppe'], extra: { rang?: number; dwz?: number | null; o?: GamesPlayer }) => {
+    const k = playerKey(name)
+    if (!k || seen.has(k)) return
     seen.add(k)
-    out.push({ name: p.name, dwz: p.dwz, elo: null, titel: '', fideId: '', zps: club?.zps ?? '', spiele: p.spiele, punkte: p.punkte, mannschaften: p.mannschaften, partien: 0, quelle: 'spielberichte' })
+    const o = extra.o ?? byName.get(k)
+    const p = offline.get(k)
+    const t = team.get(k)
+    out.push({
+      name,
+      dwz: o?.dwz ?? t?.dwz ?? extra.dwz ?? p?.dwz ?? null,
+      elo: o?.elo ?? null,
+      titel: o?.titel ?? '',
+      fideId: o?.fideId ?? '',
+      zps: o?.zps || zps,
+      spiele: p?.spiele ?? 0,
+      punkte: p?.punkte ?? 0,
+      mannschaften: p?.mannschaften ?? [],
+      partien: (o?.fideId ? byFide.get(o.fideId)?.partien : undefined) ?? o?.partien ?? 0,
+      quelle: o ? 'online' : 'spielberichte',
+      rang: extra.rang ?? null,
+      gruppe,
+      einsaetze: t?.spiele ?? 0,
+      punkteText: t ? pointsText(t.punkte, t.spiele) : '',
+      bretter: t ? boardSummary(t.bretter) : ''
+    })
   }
+  // 1. Gemeldet, in Rangfolge
+  for (const m of [...meldung].sort((a, b) => a.rang - b.rang)) add(m.name, 'gemeldet', { rang: m.rang, dwz: m.dwz })
+  // 2. Diese Saison für die Mannschaft gespielt, nicht gemeldet
+  const played = [...team.values()].sort((a, b) => b.spiele - a.spiele || (b.dwz ?? 0) - (a.dwz ?? 0) || a.spieler.localeCompare(b.spieler, 'de'))
+  for (const t of played) add(t.spieler, 'eingesetzt', {})
+  // 3. Übriger Verein: Partiendienst (nach ZPS) und Spielberichte anderer Mannschaften
+  const rest: { name: string; o?: GamesPlayer; spiele: number; dwz: number | null }[] = []
+  if (zps) for (const o of online ?? []) if (o.zps === zps) rest.push({ name: o.name, o, spiele: offline.get(playerKey(o.name))?.spiele ?? 0, dwz: o.dwz })
+  for (const p of offline.values()) rest.push({ name: p.name, spiele: p.spiele, dwz: p.dwz })
+  rest.sort((a, b) => b.spiele - a.spiele || (b.dwz ?? 0) - (a.dwz ?? 0) || a.name.localeCompare(b.name, 'de'))
+  for (const r of rest) add(r.name, 'verein', { o: r.o })
+
   const q = normalize(suche)
-  return out
-    .filter((c) => !q || playerKey(c.name).includes(q))
-    .sort((a, b) => b.spiele - a.spiele || (b.dwz ?? 0) - (a.dwz ?? 0) || a.name.localeCompare(b.name, 'de'))
+  return q ? out.filter((c) => playerKey(c.name).includes(q)) : out
 }
 
 // ---------- Spielerliste des Partiendienstes ----------

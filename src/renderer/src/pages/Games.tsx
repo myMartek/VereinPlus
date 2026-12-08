@@ -71,10 +71,12 @@ export function GamesPage() {
   const [open, setOpen] = useState<GamesPlayer | null>(null)
 
   const data = players.data
-  const options = useMemo(() => (data ? playerFilterOptions(data.spieler, data.ligen, liga) : null), [data, liga])
+  // Nur Spieler mit Partien (die Gegnerwahl in „Nächstes Spiel“ hat ihre eigene, volle Liste)
+  const withGames = useMemo(() => (data ? data.spieler.filter((p) => p.partien > 0) : []), [data])
+  const options = useMemo(() => (data ? playerFilterOptions(withGames, data.ligen, liga) : null), [data, withGames, liga])
   const list = useMemo(
-    () => (data ? filterPlayers(data.spieler, data.ligen, { liga, verein, mannschaft, name }, state.leagueGames) : []),
-    [data, liga, verein, mannschaft, name, state.leagueGames]
+    () => (data ? filterPlayers(withGames, data.ligen, { liga, verein, mannschaft, name }, state.leagueGames) : []),
+    [data, withGames, liga, verein, mannschaft, name, state.leagueGames]
   )
 
   if (!synced)
@@ -162,6 +164,11 @@ export function GamesPage() {
               Ligen spielen.
             </p>
           </div>
+        ) : withGames.length === 0 ? (
+          <div className="empty">
+            <h2>Noch keine Partien</h2>
+            <p>Zu den Spielern in deinen Ligen sind noch keine Turnierpartien bekannt.</p>
+          </div>
         ) : (
           <>
             <div className="games-filter">
@@ -181,7 +188,7 @@ export function GamesPage() {
             </div>
             <div className="card flush">
               <h2>
-                Spieler <span className="muted">· {fmt(list.length)}</span>
+                Spieler mit Partien <span className="muted">· {fmt(list.length)}</span>
               </h2>
               {list.length === 0 ? (
                 <div className="faint" style={{ padding: '4px 16px 14px' }}>

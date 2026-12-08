@@ -1,6 +1,6 @@
 /**
- * Schachbrett und Partie zum Durchspielen. Figuren sind Unicode-Zeichen (gefüllte Formen für beide Farben):
- * Weiß hell gefüllt mit dunklem Rand, Schwarz dunkel gefüllt. Keine Grafikdateien.
+ * Schachbrett und Partie zum Durchspielen. Figuren: klassischer Satz von Colin M. L. Burnett (BSD, siehe
+ * assets/pieces/LIZENZ.md) als SVG; Vite bündelt sie (kleine Dateien als data:-URL, sonst als Datei).
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { replay, type Farbe } from '../../shared/chess'
@@ -8,8 +8,21 @@ import { ecoName } from '../../shared/eco'
 import type { StoredGame } from '../../shared/games'
 import { Icon, Modal } from './ui'
 
-// Gefüllte Formen; ︎ verhindert die Emoji-Darstellung des Bauern
-const GLYPH: Record<string, string> = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟︎' }
+import bB from './assets/pieces/bB.svg'
+import bK from './assets/pieces/bK.svg'
+import bN from './assets/pieces/bN.svg'
+import bP from './assets/pieces/bP.svg'
+import bQ from './assets/pieces/bQ.svg'
+import bR from './assets/pieces/bR.svg'
+import wB from './assets/pieces/wB.svg'
+import wK from './assets/pieces/wK.svg'
+import wN from './assets/pieces/wN.svg'
+import wP from './assets/pieces/wP.svg'
+import wQ from './assets/pieces/wQ.svg'
+import wR from './assets/pieces/wR.svg'
+
+/** Figur als FEN-Buchstabe → Bild */
+const PIECES: Record<string, string> = { K: wK, Q: wQ, R: wR, B: wB, N: wN, P: wP, k: bK, q: bQ, r: bR, b: bB, n: bN, p: bP }
 const FILES = 'abcdefgh'
 
 /** Brett aus der FEN: Zeilen von Reihe 8 bis 1, je Feld Figur ("K", "p" …) oder null */
@@ -26,27 +39,50 @@ function parseFen(fen: string): (string | null)[][] {
   })
 }
 
-/** Eine Figur als SVG-Text; `x`/`y` Mitte des Feldes in Feldeinheiten */
-function PieceText({ piece, x, y }: { piece: string; x: number; y: number }) {
-  const white = piece === piece.toUpperCase()
-  return (
-    <text x={x} y={y} className={'piece ' + (white ? 'w' : 'b')} textAnchor="middle" dominantBaseline="central">
-      {GLYPH[piece.toLowerCase()]}
-    </text>
-  )
+/** Eine Figur im Brett-SVG; `x`/`y` linke obere Ecke des Feldes in Feldeinheiten */
+function PieceImage({ piece, x, y }: { piece: string; x: number; y: number }) {
+  const href = PIECES[piece]
+  return href ? <image href={href} x={x} y={y} width={1} height={1} className="piece" /> : null
 }
 
 /** Einzelne Figur als Bild, etwa für „Du spielst Weiß“ */
 export function PieceIcon({ farbe, piece = 'k', size = 44 }: { farbe: Farbe; piece?: string; size?: number }) {
+  const p = farbe === 'weiss' ? piece.toUpperCase() : piece.toLowerCase()
   return (
-    <svg className="piece-icon" width={size} height={size} viewBox="0 0 1 1" aria-hidden>
-      <PieceText piece={farbe === 'weiss' ? piece.toUpperCase() : piece.toLowerCase()} x={0.5} y={0.54} />
-    </svg>
+    <img
+      className={'piece-icon ' + (farbe === 'weiss' ? 'w' : 'b')}
+      src={PIECES[p]}
+      width={size}
+      height={size}
+      alt=""
+      aria-hidden
+      draggable={false}
+    />
   )
 }
 
-/** Brett in einer Stellung; `flipped`: Schwarz unten; `last` hebt den letzten Zug hervor */
-export function Board({ fen, flipped, last }: { fen: string; flipped: boolean; last?: { von: string; nach: string } | null }) {
+/**
+ * Brett in einer Stellung; `flipped`: Schwarz unten; `last` hebt den letzten Zug hervor.
+ * Mit `onSquare` lassen sich Felder anklicken: `selected` ist das gewählte Feld, `targets` die Zielfelder,
+ * `marks` weitere hervorgehobene Felder (etwa der Zug unter der Maus).
+ */
+export function Board({
+  fen,
+  flipped,
+  last,
+  selected,
+  targets,
+  marks,
+  onSquare
+}: {
+  fen: string
+  flipped: boolean
+  last?: { von: string; nach: string } | null
+  selected?: string | null
+  targets?: string[]
+  marks?: string[]
+  onSquare?: (square: string) => void
+}) {
   const rows = useMemo(() => parseFen(fen), [fen])
   const squares = []
   for (let r = 0; r < 8; r++) {
@@ -57,10 +93,13 @@ export function Board({ fen, flipped, last }: { fen: string; flipped: boolean; l
       const light = (file + rank) % 2 === 0
       const piece = rows[8 - rank][file]
       const hot = !!last && (last.von === name || last.nach === name)
+      const target = !!targets?.includes(name)
       squares.push(
-        <g key={name}>
+        <g key={name} onClick={onSquare ? () => onSquare(name) : undefined}>
           <rect x={f} y={r} width={1} height={1} className={light ? 'sq-light' : 'sq-dark'} />
           {hot && <rect x={f} y={r} width={1} height={1} className="sq-last" />}
+          {marks?.includes(name) && <rect x={f} y={r} width={1} height={1} className="sq-mark" />}
+          {selected === name && <rect x={f} y={r} width={1} height={1} className="sq-sel" />}
           {f === 0 && (
             <text x={0.06} y={r + 0.2} className={'coord ' + (light ? 'on-light' : 'on-dark')}>
               {rank}
@@ -71,22 +110,28 @@ export function Board({ fen, flipped, last }: { fen: string; flipped: boolean; l
               {FILES[file]}
             </text>
           )}
-          {piece && <PieceText piece={piece} x={f + 0.5} y={r + 0.54} />}
+          {piece && <PieceImage piece={piece} x={f} y={r} />}
+          {target &&
+            (piece ? (
+              <circle cx={f + 0.5} cy={r + 0.5} r={0.44} className="sq-ring" />
+            ) : (
+              <circle cx={f + 0.5} cy={r + 0.5} r={0.15} className="sq-dot" />
+            ))}
         </g>
       )
     }
   }
   return (
-    <svg className="board" viewBox="0 0 8 8" role="img" aria-label="Schachbrett">
+    <svg className={'board' + (onSquare ? ' interactive' : '')} viewBox="0 0 8 8" role="img" aria-label="Schachbrett">
       {squares}
     </svg>
   )
 }
 
-/** Partie zum Durchspielen; `ansicht` ist die Farbe unten */
-export function GameViewer({ game, ansicht, onClose }: { game: StoredGame; ansicht: Farbe; onClose: () => void }) {
+/** Partie zum Durchspielen; `ansicht` ist die Farbe unten, `startPly` der Halbzug zu Beginn (0 = Grundstellung) */
+export function GameViewer({ game, ansicht, startPly = 0, onClose }: { game: StoredGame; ansicht: Farbe; startPly?: number; onClose: () => void }) {
   const r = useMemo(() => replay(game.zuege), [game.zuege])
-  const [ply, setPly] = useState(0)
+  const [ply, setPly] = useState(() => Math.max(0, Math.min(r.zuege.length, startPly)))
   const [flipped, setFlipped] = useState(ansicht === 'schwarz')
   const listRef = useRef<HTMLDivElement>(null)
   const n = r.zuege.length

@@ -1,23 +1,27 @@
 import SwiftUI
 
-/// Gegnerprofil eines Spielers mit FIDE-ID: Überblick, Eröffnungsbäume mit Weiß und Schwarz, Partienliste
+/// Gegnerprofil eines Spielers mit FIDE-ID: Überblick, Eröffnungs-Explorer (games.explorer) und die Partien,
+/// die die Stellung im Explorer erreichten
 struct GamesProfilePage: View {
     @Environment(AppModel.self) private var model
     let fideId: String
     /// Name, solange das Profil lädt
     var name = ""
-    /// Seine Farbe am Brett, wenn sie feststeht (diese Seite zuerst)
+    /// Seine Farbe am Brett, wenn sie feststeht (damit beginnt der Explorer)
     var farbe: String?
-    /// Eigene Farbe gegen ihn (Brett der Partien von dieser Seite)
-    var meineFarbe: String?
 
     @State private var data: GamesProfileData?
-    @State private var trees: [String: [OpeningNode]] = [:]
     @State private var loadError: String?
-    @State private var side = ""
-    /// Partienliste: alle, weiss oder schwarz
-    @State private var filter = ""
     @State private var width: CGFloat = 0
+    /// Explorer: seine Farbe ('' bis das Profil da ist) und Züge ab der Grundstellung
+    @State private var xFarbe = ""
+    @State private var pfad: [String] = []
+    @State private var explorer: GamesExplorerData?
+    @State private var explorerError: String?
+
+    private var wide: Bool { width >= 720 }
+    /// Neu rechnen, sobald ein neuer Stand der Partien auf dem Gerät liegt
+    private var stand: String { "\(model.state?.gamesCache?.stand ?? "")|\(model.state?.gamesCache?.partien ?? 0)" }
 
     var body: some View {
         Group {
@@ -33,21 +37,39 @@ struct GamesProfilePage: View {
         .navigationTitle(data?.spieler?.name ?? name)
         .navigationBarTitleDisplayMode(.inline)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        // Neu rechnen, sobald ein neuer Stand der Partien auf dem Gerät liegt
-        .task(id: "\(fideId)|\(model.state?.gamesCache?.stand ?? "")|\(model.state?.gamesCache?.partien ?? 0)") { await load(fresh: false) }
+        .task(id: "\(fideId)|\(stand)") { await load(fresh: false) }
+        .task(id: "\(fideId)|\(xFarbe)|\(pfad.joined(separator: " "))|\(stand)") { await explore() }
     }
 
     private func load(fresh: Bool) async {
         do {
             let result: GamesProfileData = try await model.view("games.profile", GamesProfileArgs(fideId: fideId, farbe: farbe, neu: fresh))
-            var built: [String: [OpeningNode]] = [:]
-            for s in result.seiten ?? [] { built[s.farbe] = OpeningNode.build(s.baum) }
-            trees = built
             data = result
             loadError = nil
-            if side.isEmpty || !built.keys.contains(side) { side = result.zuerst ?? result.seiten?.first?.farbe ?? "weiss" }
+            if xFarbe.isEmpty, let k = result.kopf {
+                // Seine Farbe am Brett; sonst Weiß, außer er hat nur Partien mit Schwarz
+                xFarbe = farbe ?? (k.weiss.partien == 0 && k.schwarz.partien > 0 ? "schwarz" : "weiss")
+            }
         } catch {
             if data == nil { loadError = error.localizedDescription }
+        }
+    }
+
+    private func explore() async {
+        guard !xFarbe.isEmpty else { return }
+        do {
+            let result: GamesExplorerData = try await model.view("games.explorer", GamesExplorerArgs(fideId: fideId, farbe: xFarbe, pfad: pfad))
+            if Task.isCancelled { return }
+            if !result.fehler.isEmpty, !pfad.isEmpty {
+                // Unmöglicher Pfad: zurück zur Grundstellung
+                model.showToast(result.fehler)
+                pfad = []
+                return
+            }
+            explorer = result
+            explorerError = nil
+        } catch {
+            if !Task.isCancelled { explorerError = error.localizedDescription }
         }
     }
 
@@ -76,15 +98,18 @@ struct GamesProfilePage: View {
         } else {
             List {
                 summary(data)
-                if let seiten = data.seiten, (data.kopf?.partien ?? 0) > 0 {
-                    openings(seiten)
+                if (data.kopf?.partien ?? 0) > 0 {
+                    explorerSection(data)
+                    if let explorer, explorer.verfuegbar, explorer.fehler.isEmpty {
+                        gameList(explorer)
+                    }
                 }
-                gameList(data)
                 Section {
                 } footer: {
                     VStack(alignment: .leading, spacing: 6) {
                         if let cache = model.state?.gamesCache, cache.hasData { Text(cache.summary) }
                         Text(data.quelle ?? gamesCredit)
+                        Text(piecesCredit)
                     }
                 }
             }
@@ -136,97 +161,71 @@ struct GamesProfilePage: View {
 
     private func stat(piece: Character, text: String) -> some View {
         HStack(spacing: 6) {
-            ChessPieceGlyph(piece: piece, size: 18).frame(width: 20)
+            ChessPieceImage(piece: piece, size: 20)
             Text(text).monospacedDigit()
         }
     }
 
-    // MARK: Eröffnungen
+    // MARK: Eröffnungs-Explorer
 
-    private func openings(_ seiten: [GamesSide]) -> some View {
+    private func explorerSection(_ data: GamesProfileData) -> some View {
         Section {
-            Picker("Farbe", selection: $side) {
-                ForEach(seiten) { s in
-                    Text(s.titel).tag(s.farbe)
-                }
+            let counts = explorer?.farben
+            Picker("Seine Farbe", selection: Binding(get: { xFarbe }, set: { value in
+                guard value != xFarbe else { return }
+                xFarbe = value
+                pfad = []
+            })) {
+                Text("Er hat Weiß · \(counts?.weiss ?? data.kopf?.weiss.partien ?? 0)").tag("weiss")
+                Text("Er hat Schwarz · \(counts?.schwarz ?? data.kopf?.schwarz.partien ?? 0)").tag("schwarz")
             }
             .pickerStyle(.segmented)
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-            let nodes = trees[side] ?? []
-            if nodes.isEmpty {
-                Text(side == "weiss" ? "Keine Partien mit Weiß bekannt." : "Keine Partien mit Schwarz bekannt.")
-                    .foregroundStyle(.secondary)
+            if let explorer, explorer.verfuegbar, explorer.fehler.isEmpty {
+                GamesExplorerPanel(
+                    data: explorer,
+                    wide: wide,
+                    boardSide: min(460, max(280, (width - 140) * 0.5)),
+                    onPfad: { pfad = $0 }
+                )
+            } else if let explorer, !explorer.fehler.isEmpty || !explorer.verfuegbar {
+                Label(explorer.fehler.isEmpty ? explorer.hinweis : explorer.fehler, systemImage: "exclamationmark.triangle")
+                    .font(.subheadline)
+                    .foregroundStyle(.orange)
+            } else if let explorerError {
+                Label(explorerError, systemImage: "exclamationmark.triangle")
+                    .font(.subheadline)
+                    .foregroundStyle(.orange)
             } else {
-                OutlineGroup(nodes, children: \.children) { node in
-                    OpeningNodeRow(node: node)
-                }
+                ProgressView()
+                    .frame(maxWidth: .infinity, minHeight: 120)
             }
         } header: {
-            Text("Eröffnungen")
+            Text("Eröffnungen erkunden · bis \(explorer?.tiefe ?? 30) Halbzüge")
         } footer: {
-            Text(side == "schwarz"
-                ? "Mit Schwarz: zuerst die Züge seiner Gegner, darunter seine Antworten. Anzahl der Partien und Punkte aus seiner Sicht."
-                : "Mit Weiß: seine Züge und die Antworten der Gegner. Anzahl der Partien und Punkte aus seiner Sicht.")
+            Text("Brett aus deiner Sicht. Zug in der Liste antippen oder selbst ziehen: eigene Figur antippen, dann das Zielfeld. Partien und Punkte aus seiner Sicht.")
         }
     }
 
-    // MARK: Partien
+    // MARK: Partien zur Stellung
 
-    private func gameList(_ data: GamesProfileData) -> some View {
-        let all = data.partien ?? []
-        let rows = filter.isEmpty ? all : all.filter { $0.farbe == filter }
+    private func gameList(_ explorer: GamesExplorerData) -> some View {
+        let rows = explorer.liste ?? []
         return Section {
-            Picker("Farbe", selection: $filter) {
-                Text("Alle").tag("")
-                Text("Mit Weiß").tag("weiss")
-                Text("Mit Schwarz").tag("schwarz")
-            }
-            .pickerStyle(.segmented)
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
             if rows.isEmpty {
-                Text("Keine Partien.").foregroundStyle(.secondary)
+                Text("Keine seiner Partien erreichte diese Stellung.").foregroundStyle(.secondary)
             }
             ForEach(rows) { row in
                 NavigationLink {
-                    GamesGameView(fideId: fideId, gameId: row.id, meineFarbe: meineFarbe)
+                    GamesGameView(fideId: fideId, gameId: row.id, meineFarbe: explorer.ansicht, startIndex: row.ply ?? 0)
                 } label: {
                     GamesRowView(row: row, wide: width >= 700)
                 }
             }
         } header: {
-            Text("Partien · \(rows.count)")
+            Text("\(explorer.listeTitel ?? "Partien") · \(rows.count)")
         }
-    }
-}
-
-/// Zeile im Eröffnungsbaum: Zug, Anzahl, Punkte aus seiner Sicht
-private struct OpeningNodeRow: View {
-    let node: OpeningNode
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Text(node.zug)
-                .font(.body.weight(.medium))
-                .monospacedDigit()
-            Spacer(minLength: 8)
-            Text(node.anzahl == 1 ? "1 Partie" : "\(node.anzahl) Partien")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
-            Text(node.punkte.map { "\(Int($0.rounded())) %" } ?? "–")
-                .font(.subheadline.weight(.semibold))
-                .monospacedDigit()
-                .foregroundStyle(color)
-                .frame(minWidth: 48, alignment: .trailing)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private var color: Color {
-        guard let p = node.punkte else { return .secondary }
-        return p >= 60 ? .green : p <= 40 ? .red : .primary
     }
 }
 
@@ -237,9 +236,8 @@ struct GamesRowView: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            ChessPieceGlyph(piece: row.farbe == "weiss" ? "K" : "k", size: 20)
+            ChessColorIcon(farbe: row.farbe, size: 22)
                 .frame(width: 24)
-                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
                     Text("gegen").foregroundStyle(.secondary)

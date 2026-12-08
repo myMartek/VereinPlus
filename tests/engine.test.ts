@@ -64,8 +64,10 @@ describe.skipIf(!existsSync(file))('Engine der iOS-App', () => {
 
     engine.view(3, 'nextgame.list', 'null')
     engine.view(4, 'games.players', 'null')
+    engine.view(5, 'games.explorer', JSON.stringify({ fideId: '900001', farbe: 'schwarz', pfad: ['e4'] }))
     await settle()
     expect(JSON.parse(replies.get(3)!.payload).spiele).toEqual([])
     expect(JSON.parse(replies.get(4)!.payload).verfuegbar).toBe(false)
+    expect(JSON.parse(replies.get(5)!.payload)).toMatchObject({ verfuegbar: false, farbe: 'schwarz', ansicht: 'weiss' })
   })
 })
