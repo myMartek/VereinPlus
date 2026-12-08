@@ -36,10 +36,21 @@ interface ListData {
  * Alle Einträge des Vereinskalenders eines Jahres als Liste: Spieltage, Termine, Geburtstage und Jubiläen wie im Monat.
  * Eigene Termine öffnen sich zum Bearbeiten und lassen sich anhaken und gemeinsam löschen.
  */
-export function EventList({ kinds, onEdit, onGame }: { kinds: Set<CalKind>; onEdit: (event: ClubEvent) => void; onGame: () => void }) {
+export function EventList({
+  kinds,
+  year,
+  onYear,
+  onEdit,
+  onGame
+}: {
+  kinds: Set<CalKind>
+  year: number
+  onYear: (year: number) => void
+  onEdit: (event: ClubEvent) => void
+  onGame: () => void
+}) {
   const { state, setState, today, toast } = useApp()
   const may = useCan()('kalender.bearbeiten')
-  const [year, setYear] = useState(Number(today.slice(0, 4)))
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [confirm, setConfirm] = useState(false)
@@ -102,7 +113,7 @@ export function EventList({ kinds, onEdit, onGame }: { kinds: Set<CalKind>; onEd
       <div className="subbar" style={{ flexWrap: 'wrap' }}>
         <label className="check" style={{ gap: 6 }}>
           Jahr
-          <select className="input" value={data.jahr} onChange={(e) => setYear(Number(e.target.value))} aria-label="Jahr">
+          <select className="input" value={data.jahr} onChange={(e) => onYear(Number(e.target.value))} aria-label="Jahr">
             {data.jahre.map((j) => (
               <option key={j.value} value={j.value}>
                 {j.label}

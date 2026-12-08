@@ -109,6 +109,8 @@ export function CalendarPage() {
   const [kinds, setKinds] = useState<Set<CalKind>>(new Set(['spiel', 'termin', 'geburtstag', 'jubilaeum']))
   const [editing, setEditing] = useState<ClubEvent | null>(null)
   const [view, setView] = useState<'monat' | 'liste'>('monat')
+  /** Gezeigtes Jahr der Liste; der Export nimmt in der Liste genau dieses Jahr */
+  const [listYear, setListYear] = useState(Number(today.slice(0, 4)))
 
   const days = new Date(year, month + 1, 0).getDate()
   // Montag als erster Wochentag
@@ -151,9 +153,10 @@ export function CalendarPage() {
   }
 
   const exportIcs = async () => {
-    // Ein Jahr ab dem ersten Tag des gezeigten Monats
-    const end = isoOf(year + 1, month, 1)
-    const list = calendarEntries({ members: state.members, schedule: state.schedule, events: state.events, from, to: end }).filter(
+    // Monat: ein Jahr ab dem ersten Tag des gezeigten Monats; Liste: das gewählte Jahr
+    const start = view === 'liste' ? `${listYear}-01-01` : from
+    const end = view === 'liste' ? `${listYear}-12-31` : isoOf(year + 1, month, 1)
+    const list = calendarEntries({ members: state.members, schedule: state.schedule, events: state.events, from: start, to: end }).filter(
       (e) => kinds.has(e.art)
     )
     const name = state.settings.vereinsname || 'Schachverein'
@@ -200,7 +203,11 @@ export function CalendarPage() {
           </>
         )}
         <div className="spacer" />
-        <button className="btn" onClick={exportIcs} title="Die gewählten Einträge für ein Jahr als Kalenderdatei speichern">
+        <button
+          className="btn"
+          onClick={exportIcs}
+          title={view === 'liste' ? `Die gewählten Einträge von ${listYear} als Kalenderdatei speichern` : 'Die gewählten Einträge für ein Jahr ab dem gezeigten Monat als Kalenderdatei speichern'}
+        >
           Exportieren…
         </button>
         {may('kalender.bearbeiten') && (
@@ -225,7 +232,7 @@ export function CalendarPage() {
         )}
       </div>
       {view === 'liste' ? (
-        <EventList kinds={kinds} onEdit={setEditing} onGame={() => navigate('spielplan')} />
+        <EventList kinds={kinds} year={listYear} onYear={setListYear} onEdit={setEditing} onGame={() => navigate('spielplan')} />
       ) : (
         <>
           <div className="content cal-layout">

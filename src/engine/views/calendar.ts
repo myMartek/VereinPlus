@@ -165,11 +165,16 @@ export const views: Record<string, View> = {
       eintraege: entries.map((e) => entryOut(e, state.events))
     }
   },
-  /** Kalenderdatei: die gewählten Einträge für ein Jahr ab dem ersten Tag des gezeigten Monats */
-  ics: (ctx, args: MonthArgs | null) => {
+  /**
+   * Kalenderdatei: die gewählten Einträge für ein Jahr ab dem ersten Tag des gezeigten Monats; aus der Liste
+   * (Angabe `jahr`) genau das gewählte Jahr, wie es die Liste zeigt
+   */
+  ics: (ctx, args: (MonthArgs & { jahr?: number }) | null) => {
     const { state } = ctx
-    const { year, month, from, kinds } = monthOf(ctx, args)
-    const end = isoOf(year + 1, month, 1)
+    const { year, month, kinds } = monthOf(ctx, args)
+    const listYear = args?.jahr && args.jahr > 1900 && args.jahr < 3000 ? Math.trunc(args.jahr) : null
+    const from = listYear ? `${listYear}-01-01` : isoOf(year, month, 1)
+    const end = listYear ? `${listYear}-12-31` : isoOf(year + 1, month, 1)
     const list = calendarEntries({ members: state.members, schedule: state.schedule, events: state.events, from, to: end }).filter((e) =>
       kinds.has(e.art)
     )

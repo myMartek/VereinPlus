@@ -68,6 +68,8 @@ import kotlinx.serialization.json.JsonPrimitive
 @Composable
 fun CalendarList(
     kinds: Set<String>,
+    jahr: Int,
+    onJahr: (Int) -> Unit,
     selecting: Boolean,
     onSelecting: (Boolean) -> Unit,
     eventFor: (CalendarEntry) -> CalendarClubEvent?,
@@ -75,7 +77,6 @@ fun CalendarList(
     toSchedule: () -> Unit,
 ) {
     val app = LocalApp.current
-    var jahr by rememberSaveable { mutableStateOf(java.time.LocalDate.now().year) }
     var suche by rememberSaveable { mutableStateOf("") }
     var checked by remember { mutableStateOf(emptySet<String>()) }
     var confirm by remember { mutableStateOf(false) }
@@ -127,7 +128,7 @@ fun CalendarList(
         Column(Modifier.fillMaxSize()) {
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(data.jahre, key = { it.value }) { y ->
-                    FilterChip(selected = data.jahr == y.value, onClick = { jahr = y.value }, label = { Text(y.label) })
+                    FilterChip(selected = data.jahr == y.value, onClick = { onJahr(y.value) }, label = { Text(y.label) })
                 }
             }
             OutlinedTextField(

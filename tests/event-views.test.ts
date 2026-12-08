@@ -86,6 +86,18 @@ describe('Terminliste (calendar.list)', () => {
     expect((calendar.list(full(['tab.kalender']), null) as Any).darfBearbeiten).toBe(false)
     expect((calendar.list(context([]), { jahr: 2030 }) as Any).leer).toBe('Keine Einträge in 2030.')
   })
+
+  it('exportiert aus der Liste genau das gewählte Jahr', () => {
+    const year = calendar.ics(full(), { jahr: 2027 } as Any) as Any
+    // Nur die Termine, nicht die Regeln der Zeitzone
+    const events = year.text.split('BEGIN:VEVENT').slice(1).join('')
+    const starts = [...events.matchAll(/DTSTART[^:]*:(\d{4})/g)].map((m: Any) => m[1])
+    expect(new Set(starts)).toEqual(new Set(['2027']))
+    // Ohne Jahr wie bisher ein Jahr ab dem gezeigten Monat
+    const month = calendar.ics(full(), { year: 2026, month: 11 } as Any) as Any
+    expect(month.text).toContain('20261220')
+    expect(month.text).toContain('20270131')
+  })
 })
 
 describe('Terminimport (eventimport)', () => {

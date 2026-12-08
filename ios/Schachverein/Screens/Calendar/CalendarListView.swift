@@ -158,6 +158,13 @@ struct CalendarListView: View {
     private func toolbar(_ data: CalendarListData, own: [String]) -> some ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
             CalendarKindsMenu(kinds: $kinds)
+            Button {
+                exportIcs()
+            } label: {
+                Label("Kalenderdatei teilen …", systemImage: "square.and.arrow.up")
+            }
+            .help("Die gewählten Einträge des Jahres als Kalenderdatei teilen")
+            .accessibilityIdentifier("calendar.list.export")
             if data.darfBearbeiten {
                 Button(selecting ? "Fertig" : "Auswählen") {
                     withAnimation { selecting.toggle() }
@@ -202,6 +209,18 @@ struct CalendarListView: View {
     }
 
     // MARK: Aktionen
+
+    /// Kalenderdatei mit den gewählten Einträgen des gezeigten Jahres, wie die Liste sie zeigt
+    private func exportIcs() {
+        let args = CalendarListArgs(jahr: year, kinds: self.args.kinds, suche: "")
+        model.perform {
+            let file: CalendarIcsFile = try await model.view("calendar.ics", args)
+            let shared: Bool = try await model.call("exportText", file.name, file.text)
+            if shared {
+                model.showToast("\(file.anzahl) Einträge exportiert. Die Datei lässt sich im Kalender von Handy oder Rechner öffnen.")
+            }
+        }
+    }
 
     /// Eigene Termine der Ansicht, je Reihe einmal
     private func ownIds(_ data: CalendarListData) -> [String] {

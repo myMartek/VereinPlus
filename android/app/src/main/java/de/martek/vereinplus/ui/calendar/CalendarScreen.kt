@@ -90,6 +90,8 @@ fun CalendarScreen() {
     var year by rememberSaveable { mutableStateOf(now.year) }
     var month by rememberSaveable { mutableStateOf(now.monthValue - 1) }
     var kindsText by rememberSaveable { mutableStateOf(CalendarKind.keys.joinToString(",")) }
+    /** Gezeigtes Jahr der Liste; der Export nimmt in der Liste genau dieses Jahr */
+    var listYear by rememberSaveable { mutableStateOf(now.year) }
     val kinds = kindsText.split(",").filter { it.isNotEmpty() }.toSet()
     /** Gewählter Tag (ISO); null zeigt alle Einträge des Monats */
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
@@ -138,10 +140,11 @@ fun CalendarScreen() {
         }
     }
 
-    /** Kalenderdatei mit den gewählten Einträgen für ein Jahr ab dem gezeigten Monat */
+    /** Kalenderdatei: im Monat ein Jahr ab dem gezeigten Monat, in der Liste das gewählte Jahr */
     fun exportIcs() {
+        val icsArgs = if (list) CalendarListData.args(listYear, kinds, "") else args
         app.perform {
-            val file = app.view<CalendarIcsFile>("calendar.ics", args)
+            val file = app.view<CalendarIcsFile>("calendar.ics", icsArgs)
             val shared = app.call("exportText", JsonPrimitive(file.name), JsonPrimitive(file.text))
             if (shared.trim() == "true") {
                 app.toast("${file.anzahl} Einträge exportiert. Die Datei lässt sich im Kalender von Handy oder Rechner öffnen.")
@@ -225,6 +228,8 @@ fun CalendarScreen() {
         if (list) {
             CalendarList(
                 kinds = kinds,
+                jahr = listYear,
+                onJahr = { listYear = it },
                 selecting = selecting,
                 onSelecting = { selecting = it },
                 eventFor = { eventFor(it) },
