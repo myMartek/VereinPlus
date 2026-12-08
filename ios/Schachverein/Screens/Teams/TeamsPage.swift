@@ -141,16 +141,13 @@ private struct TeamsEditTarget: Identifiable {
     let id: String
 }
 
-/// Feste Leiste oben im Inhalt; ab iOS 26 mit dem Randeffekt der Systemleisten
+/// Feste Leiste oben im Inhalt, auf dem Seitengrund. Bewusst kein safeAreaBar: dessen Randeffekt ließ den großen Titel
+/// verwaschen hinter der Leiste erscheinen.
 private struct TeamsTopBar<Bar: View>: ViewModifier {
     @ViewBuilder let bar: () -> Bar
 
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.safeAreaBar(edge: .top) { bar() }
-        } else {
-            content.safeAreaInset(edge: .top, spacing: 0) { bar().background(.bar) }
-        }
+        content.safeAreaInset(edge: .top, spacing: 0) { bar().background(Color.page) }
     }
 }
 

@@ -196,6 +196,6 @@ struct StatisticsCard<Content: View>: View {
         }
         .padding()
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14))
+        .background(Color.card, in: RoundedRectangle(cornerRadius: 14))
     }
 }

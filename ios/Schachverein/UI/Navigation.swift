@@ -30,10 +30,11 @@ enum RootTab: Hashable {
     case search
 }
 
-/// Wie die globale Suche erscheint: ab iOS 18 im breiten Fenster als Such-Tab, sonst als Blatt
+/// Wie die globale Suche erscheint: ab iOS 18 im breiten Fenster mit System-Seitenleiste (iPad) als Such-Tab, sonst als Blatt.
+/// Das aufgeklappte iPhone Duo hat die eigene Seitenleiste (SplitRoot) ohne Such-Tab und öffnet die Suche als Blatt.
 enum RootLayout {
-    static func searchUsesTab(_ sizeClass: UserInterfaceSizeClass?) -> Bool {
-        if #available(iOS 18.0, *) { return sizeClass == .regular }
+    @MainActor static func searchUsesTab(_ sizeClass: UserInterfaceSizeClass?) -> Bool {
+        if #available(iOS 18.0, *) { return SystemSidebar.available && sizeClass == .regular }
         return false
     }
 }

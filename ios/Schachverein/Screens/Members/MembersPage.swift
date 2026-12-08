@@ -110,6 +110,7 @@ private struct MembersListContent: View {
         } else if table {
             if #available(iOS 17.4, *) {
                 MembersTable(
+                    listWidth: listWidth,
                     data: data,
                     sort: sort,
                     dir: dir,
@@ -137,7 +138,6 @@ private struct MembersListContent: View {
                     }
                 }
             }
-            .listStyle(.plain)
         }
     }
 
@@ -508,6 +508,8 @@ private struct MembersCompactRow: View {
 /// Antippen öffnet das Mitglied.
 @available(iOS 17.4, *)
 private struct MembersTable<RowMenu: View>: View {
+    /// Verfügbare Breite der Liste, für das Weglassen breiter Spalten
+    let listWidth: CGFloat
     let data: MembersList
     let sort: String
     let dir: Int
@@ -534,8 +536,10 @@ private struct MembersTable<RowMenu: View>: View {
         let showAlter = !data.limited && rows.contains { $0.alter != nil }
         let showJahre = !data.limited && has(\.jahre)
         let showEinsaetze = has(\.einsaetze)
-        let showOrt = has(\.ort)
-        let showKontakt = has(\.kontakt)
+        // Schmale Fenster (iPad hochkant): erst Kontakt, dann Ort weglassen, damit die Spalten nicht abgeschnitten werden
+        // (Summe der Mindestbreiten aller Spalten ≈ 1010 pt bei Standardschrift)
+        let showOrt = has(\.ort) && listWidth >= 1040 * unit
+        let showKontakt = has(\.kontakt) && listWidth >= 1180 * unit
         Table(of: MembersRow.self, selection: selection, sortOrder: sortOrder) {
             TableColumn("Status", sortUsing: Self.comparator("status")) { row in
                 StatusBadge(status: row.status)
@@ -549,7 +553,7 @@ private struct MembersTable<RowMenu: View>: View {
             }
             TableColumn("Name", sortUsing: Self.comparator("name")) { row in
                 HStack(spacing: 4) {
-                    Text(row.name).fontWeight(.semibold)
+                    Text(row.name).fontWeight(.semibold).foregroundStyle(.primary)
                     if row.anonym {
                         Image(systemName: "eye.slash").font(.caption).foregroundStyle(.tertiary).accessibilityLabel("Anonym")
                     }

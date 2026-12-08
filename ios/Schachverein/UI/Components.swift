@@ -153,6 +153,22 @@ extension Color {
     }
 }
 
+/// Eine Flächen-Sprache für alle Seiten: grauer, gruppierter Seitengrund und Karten darauf in der Farbe der Listenzellen
+/// (hell weiß, dunkel dunkelgrau). So sehen Listen-Seiten und Karten-Seiten (Übersicht, Für mich) gleich aus.
+extension Color {
+    /// Grund einer Seite, wie hinter einer gruppierten Liste
+    static let page = Color(.systemGroupedBackground)
+    /// Karte, Kachel oder Zelle auf dem Seitengrund
+    static let card = Color(.secondarySystemGroupedBackground)
+}
+
+extension View {
+    /// Seitengrund für Seiten aus ScrollView und Karten, passend zu den Listen-Seiten
+    func pageBackground() -> some View {
+        background(Color.page)
+    }
+}
+
 /// Kennzahl wie die Kacheln der Übersicht
 /// Titel einzeilig (keine Silbentrennung), Zusatz höchstens `detailLines` Zeilen; bei großen Schriftgrößen darf beides umbrechen.
 /// Füllt die Höhe, die ihm ein Grid gibt, damit Kacheln einer Reihe gleich hoch sind.
@@ -188,7 +204,7 @@ struct StatTile: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding()
-        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14))
+        .background(Color.card, in: RoundedRectangle(cornerRadius: 14))
         .accessibilityElement(children: .combine)
     }
 }

@@ -245,6 +245,11 @@ struct PageView: View {
 
     var body: some View {
         content
+            // Eine Flächen-Sprache für alle Seiten: gruppierte Listen mit Rand und grauer Seitengrund, auch hinter
+            // ScrollView-Seiten (Übersicht, Für mich, Statistik-Diagramme, Kalender); Karten darauf in Color.card
+            .listStyle(.insetGrouped)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.page.ignoresSafeArea())
             .toolbar {
                 if let help = Self.help[page], !Self.helpInPageMenu.contains(page) {
                     ToolbarItem(placement: .topBarTrailing) {

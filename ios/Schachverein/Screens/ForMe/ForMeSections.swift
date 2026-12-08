@@ -101,7 +101,7 @@ private struct ResultBadge: View {
         Label(partie.ergebnis, systemImage: symbol)
             .font(.caption.weight(.semibold)).monospacedDigit()
             .padding(.horizontal, 7).padding(.vertical, 2)
-            .foregroundStyle(color)
+            .foregroundStyle(color.badgeText)
             .background(color.opacity(0.14), in: Capsule())
             .accessibilityLabel("\(word), \(partie.ergebnis)")
     }

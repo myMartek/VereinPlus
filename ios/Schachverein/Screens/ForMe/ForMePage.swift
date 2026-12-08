@@ -38,7 +38,7 @@ struct ForMePage: View {
                     Divider()
                     PageHelpButton(page: .fuerMich)
                 } label: {
-                    Label("Mehr", systemImage: "ellipsis.circle")
+                    Label("Weitere Aktionen", systemImage: "ellipsis.circle")
                 }
             }
         }
@@ -170,7 +170,7 @@ private struct ForMeContent: View {
         }
         .padding()
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14))
+        .background(Color.card, in: RoundedRectangle(cornerRadius: 14))
     }
 
     private func boardLine(_ spiel: ForMeData.Spiel) -> String {
@@ -208,7 +208,7 @@ private struct ForMeContent: View {
     private func openAnswers(_ open: Int) -> some View {
         openAnswersRow(open)
             .padding(.horizontal)
-            .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14))
+            .background(Color.card, in: RoundedRectangle(cornerRadius: 14))
     }
 
     /// DWZ, Elo, Mannschaft, Vereinsjahre und aktuelle Serie als Kacheln wie auf der Übersicht
@@ -242,7 +242,7 @@ private struct ForMeContent: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
-        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14))
+        .background(Color.card, in: RoundedRectangle(cornerRadius: 14))
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("forme.serie")
     }
