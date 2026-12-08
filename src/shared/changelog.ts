@@ -12,6 +12,19 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.12.0',
+    datum: '2026-12-08',
+    titel: 'Termine auf iPhone und Android, überarbeitetes iPhone-Design',
+    aenderungen: [
+      'Terminliste im Kalender und Termine aus PDF jetzt auch auf iPhone und Android',
+      'iPhone liest PDFs mit dem eingebauten PDF-Leser; die Erkennung kommt auch mit älteren iOS-Versionen zurecht',
+      'iPhone und iPad: überarbeitetes Design nach Apples Richtlinien – einheitliche Flächen auf allen Seiten, größere Tippflächen, mitwachsende Schrift und bessere Unterstützung für VoiceOver',
+      '„Für mich“ auf dem iPhone im selben Kartenlook wie die übrigen Seiten, Achievements auch mit großer Schrift gut lesbar',
+      'Aufgeklapptes iPhone Duo: Seitenleiste zum Ein- und Ausblenden; eingeklappt eine schmale Leiste am rechten Rand mit den Hauptseiten und „Mehr“, die Suche der Seite steht oben',
+      'Übersicht: kürzere Beschriftungen der Kacheln, die Jahreszahlen der Zu- und Abgänge überlappen nicht mehr'
+    ]
+  },
+  {
     version: '2.11.0',
     datum: '2026-12-08',
     titel: 'Termine aus PDF, Terminliste und „Für mich“',

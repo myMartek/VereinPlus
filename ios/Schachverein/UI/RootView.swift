@@ -429,7 +429,7 @@ struct PageView: View {
 
     /// Wie PAGE_HELP in src/shared/manual.ts
     static let help: [Page: String] = [
-        .uebersicht: "Uebersicht", .naechstes: "Naechstes-Spiel", .fuerMich: "Naechstes-Spiel", .mitglieder: "Mitglieder", .dwz: "DWZ",
+        .uebersicht: "Uebersicht", .naechstes: "Naechstes-Spiel", .fuerMich: "Fuer-mich", .mitglieder: "Mitglieder", .dwz: "DWZ",
         .mannschaft: "Mannschaftskaempfe", .statistik: "Statistiken", .spielplan: "Spielplaene", .partien: "FIDE-Partien",
         .kalender: "Kalender", .ehrungen: "Ehrungen", .listen: "Listen-und-Druck", .import: "Import", .einstellungen: "Einstellungen"
     ]
