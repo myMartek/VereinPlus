@@ -54,8 +54,12 @@ data class CalendarEntry(
     val titel: String = "",
     /** Titel ohne „Geburtstag: “ oder „Jubiläum: “ für das Monatsraster */
     val kurz: String = "",
+    /** "Fr" */
+    val wochentag: String = "",
     /** Uhrzeit, Details und Ort */
     val zeile: String = "",
+    /** Details und Ort ohne Uhrzeit */
+    val info: String = "",
     /** Bei eigenen Terminen die id des Termins, sonst leer */
     val eventId: String = "",
 )
@@ -105,56 +109,35 @@ data class CalendarClubEvent(
     }
 }
 
-/** Ansicht calendar.list: alle eigenen Termine als Liste, wie „Liste“ am Desktop (EventList.tsx) */
+/** Ansicht calendar.list: alle Einträge des Vereinskalenders eines Jahres nach Monaten, wie „Liste“ am Desktop (EventList.tsx) */
 @Serializable
 data class CalendarListData(
     val darfBearbeiten: Boolean = false,
     val heute: String = "",
-    /** kommend, vergangen oder alle */
-    val bereich: String = "kommend",
-    /** Eigene Termine insgesamt, unabhängig von Bereich und Suche */
-    val gesamt: Int = 0,
-    val filter: List<CalendarListFilter> = emptyList(),
+    val jahr: Int = 0,
+    val jahre: List<CalendarListYear> = emptyList(),
+    /** Spielpläne sind geladen */
+    val spielplan: Boolean = false,
+    val anzahl: Int = 0,
+    /** Im laufenden Jahr der erste Eintrag ab heute, sonst leer */
+    val ab: String = "",
     /** Text, wenn die Liste leer ist */
     val leer: String = "",
-    val termine: List<CalendarListEvent> = emptyList(),
+    val monate: List<CalendarListMonth> = emptyList(),
 ) {
     companion object {
         /** Argumente für calendar.list */
-        fun args(bereich: String, suche: String): JsonElement = buildJsonObject {
-            put("bereich", bereich)
+        fun args(jahr: Int, kinds: Set<String>, suche: String): JsonElement = buildJsonObject {
+            put("jahr", jahr)
+            put("kinds", JsonArray(CalendarKind.keys.filter { it in kinds }.map(::JsonPrimitive)))
             put("suche", suche)
         }
     }
 }
 
-@Serializable data class CalendarListFilter(val value: String = "", val label: String = "", val count: Int = 0)
+@Serializable data class CalendarListYear(val value: Int = 0, val label: String = "")
 
-/** Zeile der Terminliste: der Termin selbst und fertige Texte dazu */
-@Serializable
-data class CalendarListEvent(
-    val id: String = "",
-    val datum: String = "",
-    /** "Mo" */
-    val wochentag: String = "",
-    /** "03.12.2026", bei wöchentlichen Terminen "ab 03.12.2026" */
-    val datumText: String = "",
-    val zeit: String = "",
-    /** Uhrzeit oder „ganztägig“ */
-    val zeitText: String = "",
-    val titel: String = "",
-    val ort: String = "",
-    val notiz: String = "",
-    val wiederholung: String = "keine",
-    val bis: String = "",
-    /** Leer oder "jede Woche bis 24.06.2027" */
-    val reihe: String = "",
-    /** Kurze Zeile für die Rückfrage vor dem Löschen */
-    val kurz: String = "",
-) {
-    /** Der Termin für die Bearbeitung */
-    fun event() = CalendarClubEvent(id = id, titel = titel, datum = datum, zeit = zeit, ort = ort, notiz = notiz, wiederholung = wiederholung, bis = bis)
-}
+@Serializable data class CalendarListMonth(val id: String = "", val titel: String = "", val eintraege: List<CalendarEntry> = emptyList())
 
 /** Arten der Einträge mit Farben wie am Desktop */
 enum class CalendarKind(val key: String, val label: String) {

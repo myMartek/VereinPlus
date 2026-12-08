@@ -1,41 +1,69 @@
-import { useMemo, useState } from 'react'
-import { formatDate } from '../../shared/dates'
-import { eventLastDay, sortEvents } from '../../shared/calendar'
-import { normalize } from '../../shared/fields'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { makeContext } from '../../engine/views/context'
+import { views } from '../../engine/views/calendar'
+import type { CalKind } from '../../shared/calendar'
 import type { ClubEvent } from '../../shared/types'
-import { Modal, Segmented, useApp, useCan } from './ui'
+import { Modal, useApp, useCan } from './ui'
 
-type Range = 'kommend' | 'vergangen' | 'alle'
+/** Ergebnis von "calendar.list" (src/engine/views/calendar.ts), wie in den Handy-Apps */
+interface ListEntry {
+  id: string
+  datum: string
+  tag: string
+  wochentag: string
+  zeit: string
+  art: CalKind
+  titel: string
+  kurz: string
+  zeile: string
+  info: string
+  eventId: string
+}
 
-const WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa']
-const weekday = (iso: string) => WEEKDAYS[new Date(`${iso}T12:00:00`).getDay()]
+interface ListData {
+  darfBearbeiten: boolean
+  heute: string
+  jahr: number
+  jahre: { value: number; label: string }[]
+  spielplan: boolean
+  anzahl: number
+  ab: string
+  leer: string
+  monate: { id: string; titel: string; eintraege: ListEntry[] }[]
+}
 
-/** Alle eigenen Termine als Liste: suchen, zum Bearbeiten öffnen, mehrere auf einmal löschen */
-export function EventList({ onEdit }: { onEdit: (event: ClubEvent) => void }) {
+/**
+ * Alle Einträge des Vereinskalenders eines Jahres als Liste: Spieltage, Termine, Geburtstage und Jubiläen wie im Monat.
+ * Eigene Termine öffnen sich zum Bearbeiten und lassen sich anhaken und gemeinsam löschen.
+ */
+export function EventList({ kinds, onEdit, onGame }: { kinds: Set<CalKind>; onEdit: (event: ClubEvent) => void; onGame: () => void }) {
   const { state, setState, today, toast } = useApp()
   const may = useCan()('kalender.bearbeiten')
-  const [range, setRange] = useState<Range>('kommend')
+  const [year, setYear] = useState(Number(today.slice(0, 4)))
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
+  const scroller = useRef<HTMLDivElement>(null)
 
-  const all = useMemo(() => sortEvents(state.events), [state.events])
-  // Eine wöchentliche Reihe gilt als kommend, solange ihr letzter Tag nicht vorbei ist
-  const upcoming = useMemo(() => all.filter((e) => eventLastDay(e) >= today), [all, today])
-  const counts = { kommend: upcoming.length, vergangen: all.length - upcoming.length, alle: all.length }
-
-  const visible = useMemo(() => {
-    const q = normalize(query)
-    const base = range === 'alle' ? all : range === 'kommend' ? upcoming : all.filter((e) => eventLastDay(e) < today)
-    // Vergangenes: das Jüngste zuerst
-    const list = range === 'vergangen' ? [...base].reverse() : base
-    return q ? list.filter((e) => normalize(`${e.titel} ${e.ort} ${e.notiz} ${formatDate(e.datum)}`).includes(q)) : list
-  }, [all, upcoming, range, query, today])
-
+  const data = useMemo(
+    () => views.list(makeContext(state, today), { jahr: year, kinds: [...kinds], suche: query }) as ListData,
+    [state, today, year, kinds, query]
+  )
+  const entries = useMemo(() => data.monate.flatMap((m) => m.eintraege), [data])
+  // Eigene Termine der Ansicht, je Reihe einmal
+  const ownIds = useMemo(() => [...new Set(entries.filter((e) => e.eventId).map((e) => e.eventId))], [entries])
   // Nur was es noch gibt und gerade zu sehen ist, zählt als ausgewählt
-  const chosen = visible.filter((e) => selected.has(e.id))
-  const allChosen = visible.length > 0 && chosen.length === visible.length
+  const chosen = state.events.filter((e) => selected.has(e.id) && ownIds.includes(e.id))
+  const allChosen = ownIds.length > 0 && chosen.length === ownIds.length
+
+  // Im laufenden Jahr beim Öffnen und beim Jahreswechsel zum ersten Eintrag ab heute springen
+  useEffect(() => {
+    const row = data.ab ? scroller.current?.querySelector(`[data-row="${CSS.escape(data.ab)}"]`) : null
+    if (row) row.scrollIntoView({ block: 'start' })
+    else scroller.current?.scrollTo({ top: 0 })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [year])
 
   const toggle = (id: string) => {
     const next = new Set(selected)
@@ -44,13 +72,13 @@ export function EventList({ onEdit }: { onEdit: (event: ClubEvent) => void }) {
     setSelected(next)
   }
 
-  const toggleAll = () => {
-    const next = new Set(selected)
-    for (const e of visible) {
-      if (allChosen) next.delete(e.id)
-      else next.add(e.id)
-    }
-    setSelected(next)
+  const toggleAll = () => setSelected(allChosen ? new Set() : new Set(ownIds))
+
+  const open = (e: ListEntry) => {
+    if (e.eventId) {
+      const event = state.events.find((x) => x.id === e.eventId)
+      if (event && may) onEdit(event)
+    } else if (e.art === 'spiel') onGame()
   }
 
   const remove = async () => {
@@ -67,19 +95,23 @@ export function EventList({ onEdit }: { onEdit: (event: ClubEvent) => void }) {
     setConfirm(false)
   }
 
+  const cols = may ? 5 : 4
+
   return (
     <>
       <div className="subbar" style={{ flexWrap: 'wrap' }}>
-        <Segmented
-          value={range}
-          onChange={setRange}
-          options={[
-            { value: 'kommend', label: 'Kommende', count: counts.kommend },
-            { value: 'vergangen', label: 'Vergangene', count: counts.vergangen },
-            { value: 'alle', label: 'Alle', count: counts.alle }
-          ]}
-        />
+        <label className="check" style={{ gap: 6 }}>
+          Jahr
+          <select className="input" value={data.jahr} onChange={(e) => setYear(Number(e.target.value))} aria-label="Jahr">
+            {data.jahre.map((j) => (
+              <option key={j.value} value={j.value}>
+                {j.label}
+              </option>
+            ))}
+          </select>
+        </label>
         <input className="input" style={{ width: 220 }} placeholder="Termine durchsuchen" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <span className="muted">{data.anzahl === 1 ? '1 Eintrag' : `${data.anzahl} Einträge`}</span>
         <div style={{ flex: 1 }} />
         {may && chosen.length > 0 && (
           <>
@@ -90,14 +122,10 @@ export function EventList({ onEdit }: { onEdit: (event: ClubEvent) => void }) {
           </>
         )}
       </div>
-      <div className="content flush">
-        {visible.length === 0 ? (
+      <div className="content flush" ref={scroller}>
+        {entries.length === 0 ? (
           <div className="empty">
-            <p>
-              {all.length === 0
-                ? 'Noch keine eigenen Termine. Mit „Termin“ legst du einen an; ein Terminplan als PDF lässt sich unter „Import“ einlesen.'
-                : 'Keine Termine in dieser Ansicht.'}
-            </p>
+            <p>{data.leer}</p>
           </div>
         ) : (
           <table className="table">
@@ -105,41 +133,71 @@ export function EventList({ onEdit }: { onEdit: (event: ClubEvent) => void }) {
               <tr>
                 {may && (
                   <th style={{ width: 36 }}>
-                    <input type="checkbox" checked={allChosen} onChange={toggleAll} aria-label="Alle gezeigten Termine auswählen" />
+                    <input
+                      type="checkbox"
+                      checked={allChosen}
+                      disabled={ownIds.length === 0}
+                      onChange={toggleAll}
+                      aria-label="Alle gezeigten eigenen Termine auswählen"
+                    />
                   </th>
                 )}
                 <th>Datum</th>
                 <th>Uhrzeit</th>
-                <th>Termin</th>
-                <th>Ort</th>
-                <th>Wiederholung</th>
+                <th>Eintrag</th>
+                <th>Art</th>
               </tr>
             </thead>
             <tbody>
-              {visible.map((e) => (
-                <tr key={e.id} className={may ? 'clickable' : ''} onClick={() => may && onEdit(e)} title={may ? 'Klick: bearbeiten' : undefined}>
-                  {may && (
-                    <td onClick={(x) => x.stopPropagation()}>
-                      <input type="checkbox" checked={selected.has(e.id)} onChange={() => toggle(e.id)} aria-label={`${e.titel} auswählen`} />
-                    </td>
-                  )}
-                  <td className="nowrap">
-                    <span className="muted">{weekday(e.datum)}</span> {e.wiederholung === 'woechentlich' && <span className="muted">ab </span>}
-                    {formatDate(e.datum)}
-                  </td>
-                  <td className="nowrap">{e.zeit || <span className="faint">ganztägig</span>}</td>
-                  <td>
-                    <span style={{ fontWeight: 550 }}>{e.titel}</span>
-                    {e.notiz && <div className="muted">{e.notiz}</div>}
-                  </td>
-                  <td>{e.ort}</td>
-                  <td className="nowrap">
-                    {e.wiederholung === 'woechentlich' ? `jede Woche bis ${formatDate(eventLastDay(e))}` : <span className="faint">einmalig</span>}
-                  </td>
-                </tr>
+              {data.monate.map((m) => (
+                <MonthRows key={m.id} title={m.titel} count={m.eintraege.length} cols={cols}>
+                  {m.eintraege.map((e) => {
+                    const clickable = (!!e.eventId && may) || e.art === 'spiel'
+                    return (
+                      <tr
+                        key={e.id}
+                        data-row={e.id}
+                        className={(clickable ? 'clickable' : '') + (e.datum === today ? ' highlight' : '')}
+                        onClick={() => clickable && open(e)}
+                        title={e.eventId && may ? 'Klick: bearbeiten' : e.art === 'spiel' ? 'Klick: zu den Spielplänen' : undefined}
+                      >
+                        {may && (
+                          <td onClick={(x) => x.stopPropagation()}>
+                            {e.eventId && (
+                              <input
+                                type="checkbox"
+                                checked={selected.has(e.eventId)}
+                                onChange={() => toggle(e.eventId)}
+                                aria-label={`${e.titel} auswählen`}
+                              />
+                            )}
+                          </td>
+                        )}
+                        <td className="nowrap">
+                          <span className="muted">{e.wochentag}</span> {e.tag}
+                        </td>
+                        <td className="nowrap">{e.zeit || <span className="faint">ganztägig</span>}</td>
+                        <td>
+                          <span style={{ fontWeight: 550 }}>{e.titel}</span>
+                          {e.info && <div className="muted">{e.info}</div>}
+                        </td>
+                        <td className="nowrap">
+                          <i className={`cal-dot ${e.art}`} /> <span className="muted">{KIND_LABEL[e.art]}</span>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </MonthRows>
               ))}
             </tbody>
           </table>
+        )}
+        {!data.spielplan && kinds.has('spiel') && (
+          <p style={{ padding: '0 16px' }}>
+            <button className="link" onClick={onGame}>
+              Spielplan laden, damit die Spieltage erscheinen
+            </button>
+          </p>
         )}
       </div>
       {confirm && (
@@ -163,13 +221,30 @@ export function EventList({ onEdit }: { onEdit: (event: ClubEvent) => void }) {
           <p style={{ margin: 0, lineHeight: 1.5 }}>
             {chosen
               .slice(0, 4)
-              .map((e) => `${formatDate(e.datum)} ${e.titel}`)
+              .map((e) => e.titel)
               .join(', ')}
             {chosen.length > 4 && ` und ${chosen.length - 4} weitere`}. Sie verschwinden aus dem Kalender
-            {state.sync ? ' – auf allen Geräten des Vereins' : ''}. Der Stand von vorher liegt danach als Sicherung im Datenordner unter „backups“.
+            {state.sync ? ' – auf allen Geräten des Vereins' : ''}; wöchentliche Termine mit allen Wiederholungen. Der Stand von vorher
+            liegt danach als Sicherung im Datenordner unter „backups“.
           </p>
         </Modal>
       )}
+    </>
+  )
+}
+
+const KIND_LABEL: Record<CalKind, string> = { spiel: 'Spieltag', termin: 'Termin', geburtstag: 'Geburtstag', jubilaeum: 'Jubiläum' }
+
+/** Überschrift eines Monats in der Tabelle, darunter seine Einträge */
+function MonthRows({ title, count, cols, children }: { title: string; count: number; cols: number; children: React.ReactNode }) {
+  return (
+    <>
+      <tr className="group-head">
+        <td colSpan={cols}>
+          <b>{title}</b> <span className="muted">· {count}</span>
+        </td>
+      </tr>
+      {children}
     </>
   )
 }

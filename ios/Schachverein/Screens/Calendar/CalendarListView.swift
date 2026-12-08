@@ -1,21 +1,29 @@
 import SwiftUI
 
-/// Alle eigenen Termine als Liste: nach Bereich filtern, suchen, zum Bearbeiten öffnen, mehrere auf einmal löschen.
+/// Alle Einträge des Vereinskalenders eines Jahres als Liste, nach Monaten: Spieltage, Termine, Geburtstage und Jubiläen
+/// wie im Monat. Eigene Termine öffnen sich zum Bearbeiten und lassen sich auswählen und gemeinsam löschen.
 /// Gerechnet wird in der Engine (Ansicht calendar.list); hier stehen nur Auswahl und Darstellung.
 struct CalendarListView: View {
     @Environment(AppModel.self) private var model
+    /// Gezeigte Arten, wie im Monat
+    @Binding var kinds: Set<String>
     /// Termin im Blatt öffnen (Bearbeiten oder neu)
     let edit: (ClubEvent) -> Void
 
-    @State private var range = "kommend"
+    @State private var year = Calendar(identifier: .gregorian).component(.year, from: Date())
     @State private var query = ""
     @State private var selecting = false
+    /// Ausgewählte eigene Termine (ids der Termine, nicht der einzelnen Wiederholungen)
     @State private var selected: Set<String> = []
     /// Termine, die nach der Rückfrage gelöscht werden
     @State private var pending: [String]?
 
     private var args: CalendarListArgs {
-        CalendarListArgs(bereich: range, suche: query.trimmingCharacters(in: .whitespacesAndNewlines))
+        CalendarListArgs(
+            jahr: year,
+            kinds: CalendarKind.allCases.map(\.rawValue).filter { kinds.contains($0) },
+            suche: query.trimmingCharacters(in: .whitespacesAndNewlines)
+        )
     }
 
     var body: some View {
@@ -27,103 +35,136 @@ struct CalendarListView: View {
     // MARK: Aufbau
 
     private func list(_ data: CalendarListData) -> some View {
+        let own = ownIds(data)
         // Nur was es noch gibt und gerade zu sehen ist, zählt als ausgewählt
-        let chosen = data.termine.filter { selected.contains($0.id) }
-        return List {
-            Section {
-                Picker("Bereich", selection: $range) {
-                    ForEach(data.filter, id: \.value) { f in
-                        Text("\(f.label) (\(f.count))").tag(f.value)
+        let chosen = own.filter { selected.contains($0) }
+        return ScrollViewReader { proxy in
+            List {
+                if !data.spielplan && kinds.contains(CalendarKind.spiel.rawValue) {
+                    Section {
+                        Button("Spielplan laden, damit die Spieltage erscheinen") { model.page = .spielplan }
+                            .font(.footnote)
                     }
                 }
-                .pickerStyle(.segmented)
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-                .accessibilityIdentifier("calendar.list.range")
-            }
-            Section {
-                ForEach(data.termine) { event in
-                    row(event, data: data)
+                ForEach(data.monate) { month in
+                    Section {
+                        ForEach(month.eintraege) { entry in
+                            row(entry, data: data)
+                                .id(entry.id)
+                        }
+                    } header: {
+                        Text("\(month.titel) · \(month.eintraege.count)")
+                    }
                 }
             }
-        }
-        .pageSearchable(text: $query, prompt: "Termine durchsuchen")
-        .overlay {
-            if data.termine.isEmpty {
-                ContentUnavailableView {
-                    Label(data.leer, systemImage: "calendar")
+            // Jahr und Zahl der Einträge bleiben oben stehen, auch beim Blättern
+            .safeAreaInset(edge: .top, spacing: 0) { yearBar(data) }
+            .pageSearchable(text: $query, prompt: "Termine durchsuchen")
+            .overlay {
+                if data.monate.isEmpty {
+                    ContentUnavailableView {
+                        Label(data.leer, systemImage: "calendar")
+                    }
                 }
             }
-        }
-        .toolbar { toolbar(data) }
-        .safeAreaInset(edge: .bottom) {
-            if selecting { selectionBar(data, chosen: chosen) }
-        }
-        .confirmationDialog(
-            title(pending?.count ?? 0),
-            isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
-            titleVisibility: .visible,
-            presenting: pending
-        ) { ids in
-            Button("Löschen", role: .destructive) { remove(ids) }
-        } message: { ids in
-            Text(message(ids, data: data))
+            // Im laufenden Jahr zum ersten Eintrag ab heute, in anderen Jahren an den Anfang
+            .task(id: data.jahr) {
+                let target = data.ab.isEmpty ? data.monate.first?.eintraege.first?.id : data.ab
+                if let target { proxy.scrollTo(target, anchor: .top) }
+            }
+            .toolbar { toolbar(data, own: own) }
+            .safeAreaInset(edge: .bottom) {
+                if selecting { selectionBar(own: own, chosen: chosen) }
+            }
+            .confirmationDialog(
+                title(pending?.count ?? 0),
+                isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
+                titleVisibility: .visible,
+                presenting: pending
+            ) { ids in
+                Button("Löschen", role: .destructive) { remove(ids) }
+            } message: { ids in
+                Text(message(ids))
+            }
         }
     }
 
+    private func yearBar(_ data: CalendarListData) -> some View {
+        HStack {
+            Picker("Jahr", selection: $year) {
+                ForEach(data.jahre, id: \.value) { Text($0.label).tag($0.value) }
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .accessibilityLabel("Jahr")
+            .accessibilityIdentifier("calendar.list.year")
+            Spacer()
+            Text(data.anzahl == 1 ? "1 Eintrag" : "\(data.anzahl) Einträge")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+        }
+        .padding(.horizontal)
+        .padding(.bottom, 4)
+        .background(Color.page)
+    }
+
     @ViewBuilder
-    private func row(_ event: CalendarListEvent, data: CalendarListData) -> some View {
-        let editable = data.darfBearbeiten
-        let on = selected.contains(event.id)
+    private func row(_ entry: CalendarEntry, data: CalendarListData) -> some View {
+        let editable = !entry.eventId.isEmpty && data.darfBearbeiten
+        let tappable = editable || entry.art == CalendarKind.spiel.rawValue
+        let content = CalendarEntryRow(entry: entry, showDate: true, tappable: tappable, weekday: true)
         Group {
-            if selecting {
-                Button { toggle(event.id) } label: {
-                    HStack(alignment: .top, spacing: 12) {
+            if selecting && editable {
+                let on = selected.contains(entry.eventId)
+                Button { toggle(entry.eventId) } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
                         Image(systemName: on ? "checkmark.circle.fill" : "circle")
                             .font(.title3)
                             .foregroundStyle(on ? Color.accentColor : Color.secondary)
                             .accessibilityHidden(true)
-                        CalendarListRow(event: event)
+                        content
                     }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityValue(on ? "Ausgewählt" : "Nicht ausgewählt")
                 .accessibilityAddTraits(on ? .isSelected : [])
-            } else if editable {
-                Button { open(event) } label: {
-                    CalendarListRow(event: event).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint("Zum Bearbeiten öffnen")
+            } else if tappable && !selecting {
+                Button { open(entry) } label: { content }
+                    .tint(.primary)
+                    .accessibilityHint(editable ? "Zum Bearbeiten öffnen" : "Zu den Spielplänen")
             } else {
-                CalendarListRow(event: event)
+                content
             }
         }
-        .accessibilityIdentifier("calendar.list.row.\(event.id)")
+        .accessibilityIdentifier("calendar.list.row.\(entry.id)")
         .swipeActions {
             if editable && !selecting {
-                Button(role: .destructive) { pending = [event.id] } label: { Label("Löschen", systemImage: "trash") }
+                Button(role: .destructive) { pending = [entry.eventId] } label: { Label("Löschen", systemImage: "trash") }
             }
         }
         .contextMenu {
             if editable && !selecting {
-                Button { open(event) } label: { Label("Bearbeiten", systemImage: "pencil") }
-                Button(role: .destructive) { pending = [event.id] } label: { Label("Löschen", systemImage: "trash") }
+                Button { open(entry) } label: { Label("Bearbeiten", systemImage: "pencil") }
+                Button(role: .destructive) { pending = [entry.eventId] } label: { Label("Löschen", systemImage: "trash") }
+            } else if entry.art == CalendarKind.spiel.rawValue {
+                Button { model.page = .spielplan } label: { Label("Zu den Spielplänen", systemImage: "calendar") }
             }
         }
     }
 
     @ToolbarContentBuilder
-    private func toolbar(_ data: CalendarListData) -> some ToolbarContent {
-        if data.darfBearbeiten {
-            ToolbarItemGroup(placement: .primaryAction) {
+    private func toolbar(_ data: CalendarListData, own: [String]) -> some ToolbarContent {
+        ToolbarItemGroup(placement: .primaryAction) {
+            CalendarKindsMenu(kinds: $kinds)
+            if data.darfBearbeiten {
                 Button(selecting ? "Fertig" : "Auswählen") {
                     withAnimation { selecting.toggle() }
                     if !selecting { selected = [] }
                 }
                 .accessibilityIdentifier("calendar.list.select")
-                .disabled(data.termine.isEmpty && !selecting)
+                .disabled(own.isEmpty && !selecting)
                 Button {
                     edit(ClubEvent(datum: data.heute))
                 } label: {
@@ -134,14 +175,14 @@ struct CalendarListView: View {
         }
     }
 
-    private func selectionBar(_ data: CalendarListData, chosen: [CalendarListEvent]) -> some View {
-        let all = !data.termine.isEmpty && chosen.count == data.termine.count
+    private func selectionBar(own: [String], chosen: [String]) -> some View {
+        let all = !own.isEmpty && chosen.count == own.count
         return HStack {
             Button(all ? "Keine" : "Alle") {
                 if all {
-                    selected.subtract(data.termine.map(\.id))
+                    selected.subtract(own)
                 } else {
-                    selected.formUnion(data.termine.map(\.id))
+                    selected.formUnion(own)
                 }
             }
             .accessibilityLabel(all ? "Keinen Termin auswählen" : "Alle gezeigten Termine auswählen")
@@ -151,7 +192,7 @@ struct CalendarListView: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             Spacer()
-            Button("Löschen …", role: .destructive) { pending = chosen.map(\.id) }
+            Button("Löschen …", role: .destructive) { pending = chosen }
                 .disabled(chosen.isEmpty)
                 .accessibilityIdentifier("calendar.list.delete")
         }
@@ -162,13 +203,25 @@ struct CalendarListView: View {
 
     // MARK: Aktionen
 
+    /// Eigene Termine der Ansicht, je Reihe einmal
+    private func ownIds(_ data: CalendarListData) -> [String] {
+        var seen = Set<String>()
+        return data.monate.flatMap(\.eintraege).compactMap { e in
+            guard !e.eventId.isEmpty, seen.insert(e.eventId).inserted else { return nil }
+            return e.eventId
+        }
+    }
+
     private func toggle(_ id: String) {
         if selected.contains(id) { selected.remove(id) } else { selected.insert(id) }
     }
 
-    private func open(_ event: CalendarListEvent) {
-        guard let full = model.state?.events.first(where: { $0.id == event.id }) else { return }
-        edit(full)
+    private func open(_ entry: CalendarEntry) {
+        if let full = model.state?.events.first(where: { $0.id == entry.eventId }) {
+            edit(full)
+        } else if entry.art == CalendarKind.spiel.rawValue {
+            model.page = .spielplan
+        }
     }
 
     private func title(_ count: Int) -> String {
@@ -176,12 +229,13 @@ struct CalendarListView: View {
     }
 
     /// Die ersten vier Termine, dazu der Hinweis auf die Sicherung wie am Desktop
-    private func message(_ ids: [String], data: CalendarListData) -> String {
-        let events = ids.compactMap { id in data.termine.first { $0.id == id } }
-        var text = events.prefix(4).map(\.kurz).joined(separator: ", ")
+    private func message(_ ids: [String]) -> String {
+        let events = ids.compactMap { id in model.state?.events.first { $0.id == id } }
+        var text = events.prefix(4).map { "\(Fmt.day($0.datum)) \($0.titel)" }.joined(separator: ", ")
         if events.count > 4 { text += " und \(events.count - 4) weitere" }
         text += ". Sie verschwinden aus dem Kalender"
         if model.state?.sync != nil { text += " – auf allen Geräten des Vereins" }
+        if events.contains(where: { $0.wiederholung == "woechentlich" }) { text += "; wöchentliche Termine mit allen Wiederholungen" }
         text += ". Der Stand von vorher liegt danach als Sicherung im Datenordner unter „backups“."
         return text
     }
@@ -192,36 +246,5 @@ struct CalendarListView: View {
             selected.subtract(ids)
             if selected.isEmpty { selecting = false }
         }
-    }
-}
-
-/// Termin der Liste: Wochentag und Datum, Uhrzeit, Titel, Notiz, Ort und bei Wiederholung die Reihe
-private struct CalendarListRow: View {
-    let event: CalendarListEvent
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            // datumText bringt bei wöchentlichen Terminen das „ab“ schon mit
-            Text("\(event.wochentag) \(event.datumText) · \(event.zeitText)")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
-            Text(event.titel).fontWeight(.semibold)
-            if !event.notiz.isEmpty {
-                Text(event.notiz).font(.subheadline).foregroundStyle(.secondary)
-            }
-            if !event.ort.isEmpty {
-                Label(event.ort, systemImage: "mappin.and.ellipse")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-            if !event.reihe.isEmpty {
-                Label(event.reihe, systemImage: "repeat")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
     }
 }

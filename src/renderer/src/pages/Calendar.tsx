@@ -180,7 +180,7 @@ export function CalendarPage() {
           onChange={setView}
           options={[
             { value: 'monat', label: 'Monat' },
-            { value: 'liste', label: 'Liste', count: state.events.length }
+            { value: 'liste', label: 'Liste' }
           ]}
         />
         {view === 'monat' && (
@@ -210,24 +210,24 @@ export function CalendarPage() {
           </button>
         )}
       </Toolbar>
+      <div className="subbar">
+        {KINDS.map((k) => (
+          <label className="check" key={k.key}>
+            <input type="checkbox" checked={kinds.has(k.key)} onChange={() => toggle(k.key)} />
+            <i className={`cal-dot ${k.key}`} />
+            {k.label}
+          </label>
+        ))}
+        {view === 'monat' && !state.schedule && (
+          <button className="link" onClick={() => navigate('spielplan')}>
+            Spielplan laden, damit die Spieltage erscheinen
+          </button>
+        )}
+      </div>
       {view === 'liste' ? (
-        <EventList onEdit={setEditing} />
+        <EventList kinds={kinds} onEdit={setEditing} onGame={() => navigate('spielplan')} />
       ) : (
         <>
-          <div className="subbar">
-            {KINDS.map((k) => (
-              <label className="check" key={k.key}>
-                <input type="checkbox" checked={kinds.has(k.key)} onChange={() => toggle(k.key)} />
-                <i className={`cal-dot ${k.key}`} />
-                {k.label}
-              </label>
-            ))}
-            {!state.schedule && (
-              <button className="link" onClick={() => navigate('spielplan')}>
-                Spielplan laden, damit die Spieltage erscheinen
-              </button>
-            )}
-          </div>
           <div className="content cal-layout">
             <div className="cal-grid">
               {WEEKDAYS.map((w) => (

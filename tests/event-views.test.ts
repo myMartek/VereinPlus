@@ -35,29 +35,56 @@ describe('Terminliste (calendar.list)', () => {
     event({ titel: 'Monatsblitz', datum: '2026-11-05', zeit: '19:00' })
   ]
 
-  it('zeigt die kommenden zuerst und zählt jede Ansicht', () => {
-    const list = calendar.list(context(events), null) as Any
-    expect(list.bereich).toBe('kommend')
-    expect(list.filter.map((f: Any) => [f.value, f.count])).toEqual([
-      ['kommend', 2],
-      ['vergangen', 2],
-      ['alle', 4]
-    ])
-    // Die wöchentliche Reihe läuft noch und gilt als kommend
-    expect(list.termine.map((t: Any) => t.titel)).toEqual(['Vereinsabend', 'Weihnachtsfeier'])
-    expect(list.termine[0]).toMatchObject({ wochentag: 'Do', datumText: 'ab 01.01.2026', zeitText: '19:30', reihe: 'jede Woche bis 24.06.2027' })
-    expect(list.termine[1]).toMatchObject({ wochentag: 'Do', datumText: '17.12.2026', zeitText: 'ganztägig', reihe: '', kurz: '17.12.2026 Weihnachtsfeier' })
+  const members = [
+    { id: 'm1', vorname: 'Frieda', nachname: 'Blitzer', geburtsdatum: '1989-12-01', status: 'aktiv', eintritt: '2016-03-10' },
+    { id: 'm2', vorname: 'Alt', nachname: 'Mitglied', geburtsdatum: '1950-05-05', status: 'abgemeldet', eintritt: '' }
+  ]
+  const schedule = {
+    ligen: [
+      {
+        mannschaft: 'SC Musterstadt 1',
+        liga: 'Bezirksliga',
+        spiele: [
+          { id: 1, runde: 6, datum: '2026-12-20', zeit: '09:00', heim: 'SC Musterstadt 1', gast: 'SG Seeburg 1', eigen: true, ergebnis: '' },
+          { id: 2, runde: 7, datum: '2027-01-31', zeit: '09:00', heim: 'SK Beispielhausen 2', gast: 'SC Musterstadt 1', eigen: true, ergebnis: '' }
+        ]
+      }
+    ]
+  }
+  const full = (rechte: string[] | null = null) =>
+    makeContext({ events, schedule, members, settings: {}, sync: rechte ? { rechte } : null } as unknown as AppState, TODAY)
+
+  it('zeigt alle Einträge des Vereins im laufenden Jahr, nach Monaten', () => {
+    const list = calendar.list(full(), null) as Any
+    expect(list.jahr).toBe(2026)
+    // Jahre vom ersten bis zum letzten Termin oder Spieltag
+    expect(list.jahre.map((j: Any) => j.value)).toEqual([2026, 2027])
+    const dec = list.monate.find((m: Any) => m.id === '2026-12')
+    expect(dec.titel).toBe('Dezember')
+    const arts = new Set(dec.eintraege.map((e: Any) => e.art))
+    // Spieltag, eigener Termin, wöchentliche Reihe und Geburtstag; abgemeldete Mitglieder fehlen
+    expect([...arts].sort()).toEqual(['geburtstag', 'spiel', 'termin'])
+    expect(list.monate.flatMap((m: Any) => m.eintraege).some((e: Any) => e.titel.includes('Mitglied'))).toBe(false)
+    expect(list.monate.find((m: Any) => m.id === '2026-03').eintraege.some((e: Any) => e.art === 'jubilaeum')).toBe(true)
+    const abend = dec.eintraege.find((e: Any) => e.titel === 'Vereinsabend')
+    expect(abend).toMatchObject({ wochentag: 'Do', zeit: '19:30', eventId: 'Vereinsabend' })
+    expect(abend.zeile).toContain('jede Woche bis 24.06.2027')
+    // Sprung zum ersten Eintrag ab heute
+    expect(list.ab).toBe(dec.eintraege.find((e: Any) => e.datum >= TODAY).id)
     expect(list.darfBearbeiten).toBe(true)
   })
 
-  it('zeigt Vergangenes mit dem Jüngsten zuerst, sucht und achtet auf das Recht', () => {
-    const past = calendar.list(context(events), { bereich: 'vergangen' }) as Any
-    expect(past.termine.map((t: Any) => t.titel)).toEqual(['Monatsblitz', 'Sommerfest'])
-    const found = calendar.list(context(events), { bereich: 'alle', suche: 'grill' }) as Any
-    expect(found.termine.map((t: Any) => t.titel)).toEqual(['Sommerfest'])
-    expect(found.gesamt).toBe(4)
-    expect((calendar.list(context(events, ['tab.kalender']), null) as Any).darfBearbeiten).toBe(false)
-    expect((calendar.list(context([]), null) as Any).leer).toContain('Noch keine eigenen Termine')
+  it('wechselt das Jahr, filtert Arten, sucht und achtet auf das Recht', () => {
+    const next = calendar.list(full(), { jahr: 2027 }) as Any
+    expect(next.ab).toBe('')
+    expect(next.monate[0].eintraege[0].datum.startsWith('2027-01')).toBe(true)
+    const games = calendar.list(full(), { kinds: ['spiel'] }) as Any
+    expect(games.monate.flatMap((m: Any) => m.eintraege).map((e: Any) => e.art)).toEqual(['spiel'])
+    const found = calendar.list(full(), { suche: 'grill' }) as Any
+    expect(found.monate.flatMap((m: Any) => m.eintraege).map((e: Any) => e.titel)).toEqual(['Sommerfest'])
+    expect((calendar.list(full(), { suche: 'xyz' }) as Any).leer).toBe('Keine Treffer.')
+    expect((calendar.list(full(['tab.kalender']), null) as Any).darfBearbeiten).toBe(false)
+    expect((calendar.list(context([]), { jahr: 2030 }) as Any).leer).toBe('Keine Einträge in 2030.')
   })
 })
 

@@ -37,7 +37,7 @@ struct CalendarPage: View {
                     .toolbar { toolbar(data) }
             }
         case .liste:
-            CalendarListView { editing = CalendarEditing(event: $0) }
+            CalendarListView(kinds: $kinds) { editing = CalendarEditing(event: $0) }
         }
     }
 
@@ -180,22 +180,7 @@ struct CalendarPage: View {
     @ToolbarContentBuilder
     private func toolbar(_ data: CalendarMonthData) -> some ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
-            Menu {
-                ForEach(CalendarKind.allCases) { kind in
-                    Toggle(kind.label, isOn: Binding(
-                        get: { kinds.contains(kind.rawValue) },
-                        set: { on in
-                            if on { kinds.insert(kind.rawValue) } else { kinds.remove(kind.rawValue) }
-                        }
-                    ))
-                }
-            } label: {
-                Label(
-                    "Anzeigen",
-                    systemImage: kinds.count == CalendarKind.allCases.count
-                        ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill"
-                )
-            }
+            CalendarKindsMenu(kinds: $kinds)
             Menu {
                 Button {
                     exportIcs()
@@ -438,21 +423,24 @@ private struct CalendarGrid: View {
     }
 }
 
-private struct CalendarEntryRow: View {
+struct CalendarEntryRow: View {
     let entry: CalendarEntry
     let showDate: Bool
     let tappable: Bool
+    /// In der Liste steht der Wochentag vor dem Tag
+    var weekday = false
     /// Breite der Datumsspalte wächst mit der Schrift
     @ScaledMetric(relativeTo: .subheadline) private var dateWidth: CGFloat = 48
+    @ScaledMetric(relativeTo: .subheadline) private var weekdayWidth: CGFloat = 74
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             if showDate {
-                Text(entry.tag)
+                Text(weekday ? "\(entry.wochentag) \(entry.tag)" : entry.tag)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
-                    .frame(width: dateWidth, alignment: .leading)
+                    .frame(width: weekday ? weekdayWidth : dateWidth, alignment: .leading)
             }
             Circle().fill(CalendarKind.color(entry.art)).frame(width: 9, height: 9)
             VStack(alignment: .leading, spacing: 2) {
@@ -464,5 +452,29 @@ private struct CalendarEntryRow: View {
             Spacer(minLength: 0)
         }
         .contentShape(Rectangle())
+    }
+}
+
+/// Welche Arten der Kalender zeigt; gilt für Monat und Liste
+struct CalendarKindsMenu: View {
+    @Binding var kinds: Set<String>
+
+    var body: some View {
+        Menu {
+            ForEach(CalendarKind.allCases) { kind in
+                Toggle(kind.label, isOn: Binding(
+                    get: { kinds.contains(kind.rawValue) },
+                    set: { on in
+                        if on { kinds.insert(kind.rawValue) } else { kinds.remove(kind.rawValue) }
+                    }
+                ))
+            }
+        } label: {
+            Label(
+                "Anzeigen",
+                systemImage: kinds.count == CalendarKind.allCases.count
+                    ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill"
+            )
+        }
     }
 }

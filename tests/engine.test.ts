@@ -84,7 +84,7 @@ describe.skipIf(!existsSync(file))('Engine der iOS-App', () => {
     engine.view(7, 'eventimport.info', 'null')
     engine.view(8, 'eventimport.table', JSON.stringify({ name: 'Plan.pdf', items }))
     await settle()
-    expect(JSON.parse(replies.get(6)!.payload)).toMatchObject({ gesamt: 0, bereich: 'kommend', termine: [] })
+    expect(JSON.parse(replies.get(6)!.payload)).toMatchObject({ jahr: Number(new Date().getFullYear()), anzahl: 0 })
     expect(JSON.parse(replies.get(7)!.payload)).toEqual({ darf: true, engineLiest: false })
     const table = JSON.parse(replies.get(8)!.payload)
     expect(table).toMatchObject({ erkannt: 2, name: 'Plan.pdf' })

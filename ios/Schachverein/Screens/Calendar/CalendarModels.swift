@@ -38,8 +38,12 @@ struct CalendarEntry: Decodable, Sendable, Identifiable, Hashable {
     let titel: String
     /// Titel ohne „Geburtstag: “ oder „Jubiläum: “ für das Monatsraster
     let kurz: String
+    /// "Fr"
+    let wochentag: String
     /// Uhrzeit, Details und Ort
     let zeile: String
+    /// Details und Ort ohne Uhrzeit
+    let info: String
     /// Bei eigenen Terminen die id des Termins, sonst leer
     let eventId: String
 }

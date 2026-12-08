@@ -17,12 +17,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Event
-import androidx.compose.material.icons.outlined.Place
-import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -47,7 +48,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -58,21 +58,29 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * Kalender › Liste: alle eigenen Termine des Vereins, wie EventList.tsx am Desktop. Bereich und Suche rechnet die
- * Engine (calendar.list). Tippen öffnet den Termin zum Bearbeiten; unter „Auswählen“ (oder nach langem Drücken)
- * lassen sich mehrere auf einmal löschen.
+ * Kalender › Liste: alle Einträge des Vereinskalenders eines Jahres nach Monaten – Spieltage, Termine, Geburtstage und
+ * Jubiläen wie im Monat –, wie EventList.tsx am Desktop. Jahr, Arten und Suche rechnet die Engine (calendar.list).
+ * Tippen öffnet einen eigenen Termin zum Bearbeiten oder bei Spieltagen die Spielpläne; unter „Auswählen“ (oder nach
+ * langem Drücken auf einen eigenen Termin) lassen sich mehrere eigene Termine auf einmal löschen.
  *
  * selecting: Auswahl zum Löschen ist an; den Schalter dazu zeigt die Seite oben in der Leiste.
  */
 @Composable
-fun CalendarList(selecting: Boolean, onSelecting: (Boolean) -> Unit, onEdit: (CalendarClubEvent) -> Unit) {
+fun CalendarList(
+    kinds: Set<String>,
+    selecting: Boolean,
+    onSelecting: (Boolean) -> Unit,
+    eventFor: (CalendarEntry) -> CalendarClubEvent?,
+    onEdit: (CalendarClubEvent) -> Unit,
+    toSchedule: () -> Unit,
+) {
     val app = LocalApp.current
-    var bereich by rememberSaveable { mutableStateOf("kommend") }
+    var jahr by rememberSaveable { mutableStateOf(java.time.LocalDate.now().year) }
     var suche by rememberSaveable { mutableStateOf("") }
     var checked by remember { mutableStateOf(emptySet<String>()) }
     var confirm by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    val state = rememberEngineView<CalendarListData>("calendar.list", CalendarListData.args(bereich, suche))
+    val state = rememberEngineView<CalendarListData>("calendar.list", CalendarListData.args(jahr, kinds, suche))
 
     // Zurück beendet zuerst die Auswahl
     BackHandler(enabled = selecting) { onSelecting(false) }
@@ -81,9 +89,19 @@ fun CalendarList(selecting: Boolean, onSelecting: (Boolean) -> Unit, onEdit: (Ca
     LoadedContent(state) { data ->
         val may = data.darfBearbeiten
         val active = selecting && may
-        // Nur was es noch gibt und gerade zu sehen ist, zählt als ausgewählt
-        val chosen = data.termine.filter { it.id in checked }
-        val allChosen = data.termine.isNotEmpty() && chosen.size == data.termine.size
+        val entries = data.monate.flatMap { it.eintraege }
+        // Eigene Termine der Ansicht, je Reihe einmal; nur was es noch gibt und gerade zu sehen ist, zählt als ausgewählt
+        val own = entries.mapNotNull { e -> e.eventId.takeIf { it.isNotEmpty() } }.distinct()
+        val chosen = own.filter { it in checked }.mapNotNull { id -> entries.firstOrNull { it.eventId == id }?.let(eventFor) }
+        val allChosen = own.isNotEmpty() && chosen.size == own.size
+        val listState = rememberLazyListState()
+
+        // Im laufenden Jahr zum ersten Eintrag ab heute
+        LaunchedEffect(data.jahr) {
+            val keys = data.monate.flatMap { m -> listOf("h-${m.id}") + m.eintraege.map { "e-${it.id}" } }
+            val i = keys.indexOf("e-${data.ab}")
+            listState.scrollToItem(if (i > 0) i - 1 else 0)
+        }
 
         fun toggle(id: String) {
             checked = if (id in checked) checked - id else checked + id
@@ -108,8 +126,8 @@ fun CalendarList(selecting: Boolean, onSelecting: (Boolean) -> Unit, onEdit: (Ca
 
         Column(Modifier.fillMaxSize()) {
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(data.filter, key = { it.value }) { f ->
-                    FilterChip(selected = bereich == f.value, onClick = { bereich = f.value }, label = { Text("${f.label} (${f.count})") })
+                items(data.jahre, key = { it.value }) { y ->
+                    FilterChip(selected = data.jahr == y.value, onClick = { jahr = y.value }, label = { Text(y.label) })
                 }
             }
             OutlinedTextField(
@@ -124,25 +142,43 @@ fun CalendarList(selecting: Boolean, onSelecting: (Boolean) -> Unit, onEdit: (Ca
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             )
             Box(Modifier.weight(1f)) {
-                if (data.termine.isEmpty()) {
+                if (entries.isEmpty()) {
                     CalendarListEmpty(data.leer)
                 } else {
-                    LazyColumn(Modifier.fillMaxSize()) {
-                        items(data.termine, key = { it.id }) { row ->
-                            CalendarListRow(
-                                row = row,
-                                selecting = active,
-                                checked = row.id in checked,
-                                enabled = may,
-                                onClick = { if (active) toggle(row.id) else onEdit(row.event()) },
-                                onLongClick = {
-                                    if (!active) {
-                                        checked = setOf(row.id)
-                                        onSelecting(true)
-                                    }
-                                },
-                            )
-                            HorizontalDivider(Modifier.padding(start = 16.dp))
+                    LazyColumn(Modifier.fillMaxSize(), state = listState) {
+                        data.monate.forEach { month ->
+                            item(key = "h-${month.id}") { SectionHeader("${month.titel} · ${month.eintraege.size}") }
+                            items(month.eintraege, key = { "e-${it.id}" }) { entry ->
+                                val event = eventFor(entry)
+                                val editable = event != null && may
+                                CalendarListRow(
+                                    entry = entry,
+                                    selecting = active && editable,
+                                    checked = entry.eventId in checked,
+                                    enabled = editable || (!active && entry.art == CalendarKind.Spiel.key),
+                                    onClick = {
+                                        when {
+                                            active && editable -> toggle(entry.eventId)
+                                            editable && event != null -> onEdit(event)
+                                            entry.art == CalendarKind.Spiel.key -> toSchedule()
+                                        }
+                                    },
+                                    onLongClick = {
+                                        if (!active && editable) {
+                                            checked = setOf(entry.eventId)
+                                            onSelecting(true)
+                                        }
+                                    },
+                                )
+                                HorizontalDivider(Modifier.padding(start = 16.dp))
+                            }
+                        }
+                        if (!data.spielplan && CalendarKind.Spiel.key in kinds) {
+                            item(key = "footer") {
+                                TextButton(onClick = toSchedule, modifier = Modifier.padding(horizontal = 4.dp)) {
+                                    Text("Spielplan laden, damit die Spieltage erscheinen", style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
                         }
                     }
                 }
@@ -151,11 +187,8 @@ fun CalendarList(selecting: Boolean, onSelecting: (Boolean) -> Unit, onEdit: (Ca
                 Surface(tonalElevation = 3.dp) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         TextButton(
-                            onClick = {
-                                val visible = data.termine.map { it.id }.toSet()
-                                checked = if (allChosen) checked - visible else checked + visible
-                            },
-                            enabled = data.termine.isNotEmpty(),
+                            onClick = { checked = if (allChosen) checked - own.toSet() else checked + own },
+                            enabled = own.isNotEmpty(),
                         ) { Text(if (allChosen) "Keine auswählen" else "Alle auswählen") }
                         Spacer(Modifier.weight(1f))
                         Button(
@@ -189,16 +222,17 @@ fun CalendarList(selecting: Boolean, onSelecting: (Boolean) -> Unit, onEdit: (Ca
 /** Texte der Terminliste */
 object CalendarListTexts {
     /** Rückfrage vor dem Löschen: die ersten vier Termine, der Rest als Zahl, und wo die Sicherung liegt */
-    fun deleteMessage(chosen: List<CalendarListEvent>, sync: Boolean): String {
-        val names = chosen.take(4).joinToString(", ") { it.kurz }
+    fun deleteMessage(chosen: List<CalendarClubEvent>, sync: Boolean): String {
+        val names = chosen.take(4).joinToString(", ") { "${CalendarFormat.date(it.datum)} ${it.titel}" }
         val more = if (chosen.size > 4) " und ${chosen.size - 4} weitere" else ""
         val everywhere = if (sync) " – auf allen Geräten des Vereins" else ""
         val verb = if (chosen.size == 1) "Er verschwindet" else "Sie verschwinden"
-        return "$names$more. $verb aus dem Kalender$everywhere. Der Stand von vorher liegt danach als Sicherung im Datenordner unter „backups“."
+        val weekly = if (chosen.any { it.wiederholung == "woechentlich" }) "; wöchentliche Termine mit allen Wiederholungen" else ""
+        return "$names$more. $verb aus dem Kalender$everywhere$weekly. Der Stand von vorher liegt danach als Sicherung im Datenordner unter „backups“."
     }
 }
 
-/** Leere Liste: der Text kommt von der Engine (noch keine Termine oder keine in dieser Ansicht) */
+/** Leere Liste: der Text kommt von der Engine */
 @Composable
 private fun CalendarListEmpty(text: String) {
     Column(
@@ -212,11 +246,11 @@ private fun CalendarListEmpty(text: String) {
     }
 }
 
-/** Termin der Liste: Wochentag, Datum und Uhrzeit, darunter Titel, Notiz, Ort und bei wöchentlichen Terminen die Reihe */
+/** Eintrag der Liste: Wochentag und Tag, Punkt in der Farbe der Art, Titel und darunter Uhrzeit, Details und Ort */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CalendarListRow(
-    row: CalendarListEvent,
+    entry: CalendarEntry,
     selecting: Boolean,
     checked: Boolean,
     enabled: Boolean,
@@ -229,43 +263,34 @@ private fun CalendarListRow(
             .fillMaxWidth()
             .combinedClickable(
                 enabled = enabled,
-                onClickLabel = if (selecting) "Auswählen" else "Bearbeiten",
-                onLongClickLabel = if (selecting) null else "Mehrere auswählen",
+                onClickLabel = if (selecting) "Auswählen" else if (entry.eventId.isNotEmpty()) "Bearbeiten" else "Zu den Spielplänen",
+                onLongClickLabel = if (selecting || entry.eventId.isEmpty()) null else "Mehrere auswählen",
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
             .padding(start = if (selecting) 4.dp else 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (selecting) {
             Checkbox(
                 checked = checked,
                 onCheckedChange = { onClick() },
-                modifier = Modifier.semantics { contentDescription = "${row.titel} auswählen" },
+                modifier = Modifier.semantics { contentDescription = "${entry.titel} auswählen" },
             )
         }
+        Text(
+            "${entry.wochentag} ${entry.tag}",
+            style = MaterialTheme.typography.bodyMedium.digits,
+            color = secondary,
+            modifier = Modifier.width(72.dp),
+        )
+        Box(Modifier.padding(top = 6.dp).size(9.dp).background(CalendarKind.color(entry.art), CircleShape))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                "${row.wochentag} ${row.datumText} · ${row.zeitText}",
-                style = MaterialTheme.typography.bodySmall.digits,
-                color = secondary,
-            )
-            Text(row.titel, fontWeight = FontWeight.SemiBold)
-            if (row.notiz.isNotEmpty()) {
-                Text(row.notiz, style = MaterialTheme.typography.bodySmall, color = secondary)
+            Text(entry.titel, fontWeight = if (enabled) FontWeight.Medium else FontWeight.Normal)
+            if (entry.zeile.isNotEmpty()) {
+                Text(entry.zeile, style = MaterialTheme.typography.bodySmall, color = secondary)
             }
-            if (row.ort.isNotEmpty()) CalendarListDetail(Icons.Outlined.Place, "Ort", row.ort)
-            if (row.reihe.isNotEmpty()) CalendarListDetail(Icons.Outlined.Repeat, "Wiederholung", row.reihe)
         }
-    }
-}
-
-/** Kleine Zeile mit Symbol, etwa der Ort */
-@Composable
-private fun CalendarListDetail(icon: ImageVector, description: String, text: String) {
-    Row(verticalAlignment = Alignment.Top) {
-        Icon(icon, contentDescription = description, modifier = Modifier.padding(top = 2.dp).size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.width(4.dp))
-        Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

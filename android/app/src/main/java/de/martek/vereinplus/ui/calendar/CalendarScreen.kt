@@ -159,8 +159,8 @@ fun CalendarScreen() {
 
     Column(Modifier.fillMaxSize()) {
         PageBar("Kalender") {
-            // Die Arten gelten für das Monatsraster; die Liste zeigt nur eigene Termine
-            if (!list) Box {
+            // Die Arten gelten für Monat und Liste
+            Box {
                 IconButton(onClick = { filterMenu = true }) {
                     Icon(
                         Icons.Outlined.FilterList,
@@ -223,7 +223,14 @@ fun CalendarScreen() {
             }
         }
         if (list) {
-            CalendarList(selecting = selecting, onSelecting = { selecting = it }, onEdit = { edit(it) })
+            CalendarList(
+                kinds = kinds,
+                selecting = selecting,
+                onSelecting = { selecting = it },
+                eventFor = { eventFor(it) },
+                onEdit = { edit(it) },
+                toSchedule = { app.goTab("spielplan") },
+            )
         } else {
             LoadedContent(state) { shownMonth ->
                 CalendarLayout(
