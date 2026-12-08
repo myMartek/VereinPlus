@@ -16,10 +16,14 @@ interface AndroidBridge {
   docList(dir: string): string
   docRead(path: string): string | null
   docWrite(path: string, base64: string | null): string
+  /** Antwort auf __android.call/view an Kotlin */
+  reply(id: number, ok: boolean, json: string): void
+  /** Meldung an Kotlin: state oder progress */
+  emit(name: string, json: string): void
 }
 
 const g = globalThis as Record<string, unknown>
-const bridge = g.AndroidBridge as AndroidBridge
+export const bridge = g.AndroidBridge as AndroidBridge
 
 // Die Laufzeit ersetzt Timer und console; die echten bleiben für die Brücke
 const realSetTimeout = setTimeout.bind(globalThis)
@@ -72,7 +76,7 @@ g.__native = {
   random: (count: number) => toBase64(crypto.getRandomValues(new Uint8Array(count))),
   writeFile: (path: string, base64: string | null) => bridge.writeFile(path, base64),
   request: (id: number, kind: string, payload: string) => bridge.request(id, kind, payload),
-  // Nur in der iOS-App gebraucht (Antworten an Swift); hier ruft die Oberfläche die Engine direkt
+  // Die Laufzeit meldet nichts selbst; Antworten an Kotlin schickt main.ts über bridge.reply/emit
   emit: () => {},
   reply: () => {},
   docList: (dir: string) => bridge.docList(dir),

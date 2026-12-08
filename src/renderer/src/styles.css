@@ -4302,3 +4302,14 @@ body.android .main {
 body.android .app::before {
   display: none;
 }
+
+/* Android: Navigation kommt von der nativen Oberfläche (Compose), hier nur die Seite */
+body.android .sidebar,
+body.android .menu-btn,
+body.android .menu-scrim {
+  display: none;
+}
+
+body.android .app {
+  grid-template-columns: minmax(0, 1fr);
+}

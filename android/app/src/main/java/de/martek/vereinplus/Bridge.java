@@ -52,10 +52,19 @@ public class Bridge {
     /** Backups und andere Dokumente (Pfade relativ) */
     private final File documents;
     private int pickId = -1;
+    private final Native target;
 
-    Bridge(Activity activity, WebView web) {
+    /** Empfänger der Antworten und Meldungen der Engine (EngineHost.kt) */
+    public interface Native {
+        void reply(int id, boolean ok, String json);
+
+        void emit(String name, String json);
+    }
+
+    Bridge(Activity activity, WebView web, Native target) {
         this.activity = activity;
         this.web = web;
+        this.target = target;
         this.store = new File(activity.getFilesDir(), "engine");
         this.documents = new File(activity.getFilesDir(), "Documents");
         store.mkdirs();
@@ -79,6 +88,18 @@ public class Bridge {
         File f = new File(base, path.replaceFirst("^/+", ""));
         if (!f.getCanonicalPath().startsWith(base.getCanonicalPath() + File.separator)) throw new IOException("Ungültiger Pfad");
         return f;
+    }
+
+    /** Antwort auf __android.call/view (läuft auf einem Thread der WebView) */
+    @JavascriptInterface
+    public void reply(int id, boolean ok, String json) {
+        target.reply(id, ok, json);
+    }
+
+    /** Meldung der Engine: state oder progress */
+    @JavascriptInterface
+    public void emit(String name, String json) {
+        target.emit(name, json);
     }
 
     @JavascriptInterface

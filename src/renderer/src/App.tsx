@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { todayIso } from '../../shared/dates'
-import type { AppState, Member, UpdateInfo } from '../../shared/types'
+import { emptyMember, type AppState, type Member, type UpdateInfo } from '../../shared/types'
 import appIcon from './assets/app-icon.png'
 import { compareWithFederation } from './federation'
 import { MemberDialog } from './MemberDialog'
@@ -116,6 +116,26 @@ export function App() {
       }),
     []
   )
+
+  // Android: Die native Oberfläche zeigt Seiten, die es dort noch nicht gibt, hier an (src/android/main.ts)
+  useEffect(() => {
+    const onOpen = (e: Event) => {
+      const t = (e as CustomEvent<{ page?: Page; member?: string; player?: string; team?: string }>).detail ?? {}
+      if (t.team) setTarget(t.team)
+      if (t.page) setPage(t.page)
+      setEditing(null)
+      setPlayer(null)
+      if (t.player) setPlayer(t.player)
+      if (t.member === 'neu') setEditing({ member: emptyMember() })
+      else if (t.member)
+        void window.api.getState().then((s) => {
+          const m = s.members.find((x) => x.id === t.member)
+          if (m) setEditing({ member: m })
+        })
+    }
+    window.addEventListener('vereinplus:open', onOpen)
+    return () => window.removeEventListener('vereinplus:open', onOpen)
+  }, [])
 
   // Suche über alles: Cmd+K auf dem Mac, Strg+K unter Windows
   useEffect(() => {
