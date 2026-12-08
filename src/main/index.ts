@@ -107,7 +107,7 @@ function createWindow(): void {
     minWidth: 980,
     minHeight: 620,
     show: false,
-    title: 'Schachverein Mitgliederverwaltung',
+    title: 'Verein+',
     autoHideMenuBar: true,
     ...(isMac
       ? {

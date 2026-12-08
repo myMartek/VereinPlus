@@ -12,6 +12,16 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.7.1',
+    datum: '2026-12-08',
+    titel: 'Neuer Name: Verein+',
+    aenderungen: [
+      'Die App heißt jetzt Verein+ – sie kann längst mehr als Mitglieder verwalten',
+      'Neues Zuhause auf GitHub: github.com/myMartek/VereinPlus. Updates kommen ab jetzt von dort; das alte Repository bleibt nur noch zum Nachlesen',
+      'Die Stockfish-Analyse bleibt beim Durchspielen stehen: Bis die neue Stellung gerechnet ist, stehen die bisherigen Varianten blass da, nichts springt mehr'
+    ]
+  },
+  {
     version: '2.7.0',
     datum: '2026-12-08',
     titel: 'Stellung analysieren mit Stockfish',

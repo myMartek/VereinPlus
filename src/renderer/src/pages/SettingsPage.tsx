@@ -11,7 +11,7 @@ import { SyncSettings } from '../SyncSettings'
 import { message } from '../syncAccess'
 import { Modal, Segmented, Toolbar, can, useApp } from '../ui'
 
-const REPO_URL = 'https://github.com/myMartek/schachverein-mitgliederverwaltung'
+const REPO_URL = 'https://github.com/myMartek/VereinPlus'
 
 /** Jahreszahl oder leer; gespeichert wird beim Verlassen */
 function YearInput({ value, onSave }: { value: number | null; onSave: (v: number | null) => void }) {
@@ -633,7 +633,7 @@ export function SettingsPage() {
           <div className="card">
             <h2>Über</h2>
             <div className="muted" style={{ lineHeight: 1.5 }}>
-              Schachverein Mitgliederverwaltung {state.version} · Open Source unter MIT-Lizenz
+              Verein+ {state.version} · Open Source unter MIT-Lizenz
               <br />
               <button className="link" onClick={() => window.api.openExternal(REPO_URL)}>
                 Quelltext auf GitHub

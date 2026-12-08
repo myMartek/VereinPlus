@@ -1,12 +1,12 @@
-# Schachverein Mitgliederverwaltung
+# Verein+
 
-Mitgliederverwaltung und Mannschaftsspielbetrieb für Schachvereine – als Desktop-App für **macOS** und **Windows** und als
-App für **iPhone und iPad**. Jedes Gerät arbeitet für sich allein; mehrere Geräte und Personen eines Vereins können sich über
+**Verein+** (bis Version 2.7.0 „Schachverein Mitgliederverwaltung“) verwaltet die Mitglieder eines Schachvereins und hilft im
+Mannschaftsspielbetrieb – als Desktop-App für **macOS** und **Windows** und als App für **iPhone und iPad**. Jedes Gerät arbeitet für sich allein; mehrere Geräte und Personen eines Vereins können sich über
 einen eigenen **Sync-Dienst** abgleichen.
 
 📖 **Ausführliche Anleitung mit Bildern: [Wiki](../../wiki)**
 
-![Übersicht der Desktop-App mit erfundenen Beispieldaten](https://raw.githubusercontent.com/wiki/myMartek/schachverein-mitgliederverwaltung/images/uebersicht.jpg)
+![Übersicht der Desktop-App mit erfundenen Beispieldaten](https://raw.githubusercontent.com/wiki/myMartek/VereinPlus/images/uebersicht.jpg)
 
 ## Download
 
@@ -24,7 +24,8 @@ Betriebssystem deshalb:
   „Dennoch öffnen“ klicken.
 - **Windows:** im SmartScreen-Hinweis „Weitere Informationen“ und dann „Trotzdem ausführen“ wählen.
 
-Danach aktualisiert sich die App selbst. Meist lädt ein Update nur den App-Code (unter 1 MB); das ganze Programm kommt nur,
+Die Installer heißen noch `Schachverein-Mitgliederverwaltung-…`, damit bestehende Installationen ihre Daten und Updates
+behalten. Danach aktualisiert sich die App selbst. Meist lädt ein Update nur den App-Code (unter 1 MB); das ganze Programm kommt nur,
 wenn sich Electron ändert, die Grundlage der Desktop-App.
 
 ## Funktionen

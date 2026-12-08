@@ -65,8 +65,8 @@ struct SettingsFunctionRules: Decodable, Sendable {
     }
 }
 
-private let settingsRepoURL = URL(string: "https://github.com/myMartek/schachverein-mitgliederverwaltung")!
-private let settingsReleasesURL = URL(string: "https://github.com/myMartek/schachverein-mitgliederverwaltung/releases")!
+private let settingsRepoURL = URL(string: "https://github.com/myMartek/VereinPlus")!
+private let settingsReleasesURL = URL(string: "https://github.com/myMartek/VereinPlus/releases")!
 
 private let settingsLockedNote =
     "Die Vereinseinstellungen ändert in diesem Verein, wer die Berechtigung dazu hat. Der DWZ-Zeitplan gilt nur für dieses Gerät und bleibt frei."
@@ -227,7 +227,7 @@ struct SettingsPage: View {
             } header: {
                 Text("Über")
             } footer: {
-                Text("Schachverein Mitgliederverwaltung \(state.version) · Open Source unter MIT-Lizenz")
+                Text("Verein+ \(state.version) · Open Source unter MIT-Lizenz")
             }
         }
     }

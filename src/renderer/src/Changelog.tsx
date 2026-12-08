@@ -3,7 +3,7 @@ import { formatDate } from '../../shared/dates'
 import { compareVersions } from '../../shared/update'
 import { Modal, useApp } from './ui'
 
-const RELEASES_URL = 'https://github.com/myMartek/schachverein-mitgliederverwaltung/releases'
+const RELEASES_URL = 'https://github.com/myMartek/VereinPlus/releases'
 
 /** Verlauf aller Versionen mit Datum und Änderungen; liegt in der App und braucht kein Netz. */
 export function ChangelogDialog({ onClose }: { onClose: () => void }) {

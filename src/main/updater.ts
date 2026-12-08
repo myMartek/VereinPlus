@@ -8,7 +8,8 @@ import type { UpdateInfo } from '../shared/types'
 import { compareVersions, pickAsset, pickCodeAssets, safeZipPath, type Asset, type CodeManifest } from '../shared/update'
 import type { CodeState, RunningCode } from './boot'
 
-const REPO = 'myMartek/schachverein-mitgliederverwaltung'
+// Ab 2.7.1 liegt die App im Repository VereinPlus; das alte ist archiviert
+const REPO = 'myMartek/VereinPlus'
 
 interface Release {
   tag_name: string
