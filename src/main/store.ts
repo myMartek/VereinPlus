@@ -151,15 +151,21 @@ export class Store {
 
   /** Sichert die Mitgliederdatei vor größeren Änderungen (Import, DWZ-Abgleich). */
   backup(reason: string): void {
-    const source = this.file('members')
+    this.backupFile('members', reason)
+  }
+
+  /** Kopie einer Daten-Datei im Ordner „backups“ des Datenordners; je Datei bleiben die letzten 30 */
+  private backupFile(name: 'members' | 'events', reason: string): void {
+    const source = this.file(name)
     if (!fs.existsSync(source)) return
     const dir = path.join(this.dataDir, BACKUP_DIR)
     fs.mkdirSync(dir, { recursive: true })
+    const prefix = `${FILES[name].replace(/\.json$/, '')}-`
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
-    fs.copyFileSync(source, path.join(dir, `mitglieder-${stamp}-${reason}.json`))
+    fs.copyFileSync(source, path.join(dir, `${prefix}${stamp}-${reason}.json`))
     const old = fs
       .readdirSync(dir)
-      .filter((f) => f.startsWith('mitglieder-'))
+      .filter((f) => f.startsWith(prefix))
       .sort()
     for (const f of old.slice(0, Math.max(0, old.length - MAX_BACKUPS))) fs.rmSync(path.join(dir, f))
   }
@@ -289,6 +295,23 @@ export class Store {
   upsertEvent(input: ClubEvent): void {
     if (!input.id) this.events.push({ ...input, id: randomUUID() })
     else this.events = this.events.map((e) => (e.id === input.id ? input : e))
+    writeJson(this.file('events'), { version: 1, events: this.events })
+  }
+
+  /** Neue Termine aus einem Import; die ids vergibt der Speicher */
+  addEvents(inputs: ClubEvent[]): void {
+    if (!inputs.length) return
+    this.backupFile('events', 'import')
+    this.events = [...this.events, ...inputs.map((e) => ({ ...e, id: randomUUID() }))]
+    writeJson(this.file('events'), { version: 1, events: this.events })
+  }
+
+  /** Mehrere Termine auf einmal löschen; vorher entsteht eine Sicherung der Termine */
+  deleteEvents(ids: string[]): void {
+    const gone = new Set(ids)
+    if (!this.events.some((e) => gone.has(e.id))) return
+    this.backupFile('events', 'loeschen')
+    this.events = this.events.filter((e) => !gone.has(e.id))
     writeJson(this.file('events'), { version: 1, events: this.events })
   }
 

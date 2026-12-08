@@ -4,6 +4,7 @@ import path from 'node:path'
 import type { BackupSettings } from '../shared/backup'
 import { mergeFunktionen } from '../shared/fields'
 import { applyLineup, newResults, normalizeTeam } from '../shared/teamstats'
+import { cleanEvents } from '../shared/eventImport'
 import { gamesContext } from '../shared/nuliga'
 import type {
   AppState,
@@ -24,6 +25,7 @@ import {
   importedLineup,
   importedTeamResults,
   openImportFile,
+  readEventsPdf,
   readImportSheet,
   resultsFileInfo,
   writeTable
@@ -312,6 +314,22 @@ function registerIpc(): void {
   })
   handle('deleteEvent', (id: string) => {
     store.deleteEvent(id)
+    return state()
+  })
+  handle('openEventsPdf', async () => {
+    // Nur für automatisierte Tests der Entwicklungsversion: Datei ohne Dialog vorgeben
+    const file =
+      !app.isPackaged && process.env.MV_TEST_EVENTS_PDF
+        ? process.env.MV_TEST_EVENTS_PDF
+        : await pickFile('PDF mit Terminen auswählen', 'PDF', ['pdf'])
+    return file ? readEventsPdf(file) : null
+  })
+  handle('addEvents', (events: ClubEvent[]) => {
+    store.addEvents(cleanEvents(events))
+    return state()
+  })
+  handle('deleteEvents', (ids: string[]) => {
+    store.deleteEvents((Array.isArray(ids) ? ids : []).map(String))
     return state()
   })
   handle('savePlan', (key: string, plan: MatchPlan) => {

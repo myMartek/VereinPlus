@@ -7,7 +7,7 @@ import { parseDate } from '../shared/dates'
 import { normalize } from '../shared/fields'
 import { findHeaderRow } from '../shared/importer'
 import { newResults, normalizeTeam } from '../shared/teamstats'
-import type { ExportSheet, ImportFileInfo, LineupEntry, ResultsFileInfo, TeamResult } from '../shared/types'
+import type { EventsPdf, ExportSheet, ImportFileInfo, LineupEntry, ResultsFileInfo, TeamResult } from '../shared/types'
 
 interface OpenFile {
   name: string
@@ -117,6 +117,18 @@ function knownHeaders(rows: unknown[][]): number {
   return ['nachname', 'vorname', 'status', 'geburtsdatum', 'gebdatum', 'plz', 'email', 'emailadresse'].filter((k) =>
     header.includes(k)
   ).length
+}
+
+/** Größer ist kein Terminplan; die Datei geht ganz an die Oberfläche */
+const MAX_PDF_BYTES = 20 * 1024 * 1024
+
+/** PDF für den Terminimport: nur die Bytes, den Text liest die Oberfläche */
+export function readEventsPdf(filePath: string): EventsPdf {
+  const bytes = fs.readFileSync(filePath)
+  if (bytes.length > MAX_PDF_BYTES) throw new Error('Die PDF ist größer als 20 MB.')
+  // Byteweise geprüft: in den Handy-Apps ist das kein Node-Buffer
+  if (!String.fromCharCode(...bytes.subarray(0, 1024)).includes('%PDF-')) throw new Error('Das ist keine PDF-Datei.')
+  return { name: path.basename(filePath), data: new Uint8Array(bytes) }
 }
 
 export function openImportFile(filePath: string): ImportFileInfo {

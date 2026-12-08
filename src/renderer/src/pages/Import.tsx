@@ -11,7 +11,10 @@ import {
   type PlanRow
 } from '../../../shared/importer'
 import { STATUS, STATUS_LABEL, type ImportFileInfo, type Status } from '../../../shared/types'
-import { Segmented, Toolbar, useApp } from '../ui'
+import { findDate, itemsToTable } from '../../../shared/eventImport'
+import { EventImport } from '../EventImport'
+import { readPdfText } from '../pdf'
+import { Segmented, Toolbar, useApp, useCan } from '../ui'
 
 type Step = 'datei' | 'spalten' | 'vorschau' | 'fertig'
 type Kind = 'neu' | 'ergaenzung' | 'aenderung' | 'unveraendert' | 'fehler'
@@ -72,6 +75,25 @@ export function ImportPage() {
   const [rowFilter, setRowFilter] = useState<RowFilter>('alle')
   const [busy, setBusy] = useState(false)
   const [summary, setSummary] = useState({ neu: 0, geaendert: 0, teams: 0, funktionen: 0 })
+  const may = useCan()
+  /** Gewählte PDF mit Terminen: ab hier übernimmt der Terminimport die Seite */
+  const [eventFile, setEventFile] = useState<{ name: string; rows: string[][] } | null>(null)
+
+  const pickPdf = async () => {
+    setBusy(true)
+    try {
+      const pdf = await window.api.openEventsPdf()
+      if (pdf) {
+        const rows = itemsToTable(await readPdfText(pdf.data))
+        if (rows.length === 0) toast('Die PDF enthält keinen lesbaren Text. Ist sie eingescannt? Dann lässt sie sich nicht einlesen.', 'error')
+        else if (!rows.some((r) => r.some((c) => findDate(c)))) toast('In der PDF steht kein Datum – Termine lassen sich so nicht erkennen.', 'error')
+        else setEventFile({ name: pdf.name, rows })
+      }
+    } catch (e) {
+      toast(`Die PDF konnte nicht gelesen werden: ${e instanceof Error ? e.message : e}`, 'error')
+    }
+    setBusy(false)
+  }
 
   const loadSheet = async (info: ImportFileInfo, name: string) => {
     const rows = await window.api.readImportSheet(info.fileId, name)
@@ -224,6 +246,8 @@ export function ImportPage() {
     </tr>
   )
 
+  if (eventFile) return <EventImport name={eventFile.name} rows={eventFile.rows} onReset={() => setEventFile(null)} />
+
   return (
     <>
       <Toolbar title="Import">
@@ -246,6 +270,19 @@ export function ImportPage() {
               Datei auswählen…
             </button>
           </div>
+          {may('kalender.bearbeiten') && (
+            <div className="empty" style={{ paddingTop: 0 }}>
+              <h2>Termine aus einer PDF übernehmen</h2>
+              <p>
+                Etwa der Terminplan fürs Halbjahr. Die App erkennt selbst, wo Datum, Uhrzeit, Ort und Titel stehen, und zeigt vor dem Import,
+                welche Termine schon im Kalender stehen – auch wenn sie dort etwas anders heißen. Du entscheidest je Termin per Haken.
+              </p>
+              <button className="btn" onClick={pickPdf} disabled={busy}>
+                {busy && <span className="spinner" />}
+                PDF auswählen…
+              </button>
+            </div>
+          )}
         </div>
       )}
 
