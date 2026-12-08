@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.TrendingUp
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Close
@@ -191,6 +192,7 @@ private fun searchIcon(hit: SearchHitData): ImageVector = when (hit.target) {
     else -> when (hit.value) {
         "uebersicht" -> Icons.Outlined.Dashboard
         "naechstes" -> Icons.Outlined.SportsScore
+        "fuerMich" -> Icons.Outlined.AccountCircle
         "mitglieder" -> Icons.Outlined.Groups
         "spielplan" -> Icons.Outlined.CalendarMonth
         "dwz" -> Icons.AutoMirrored.Outlined.TrendingUp

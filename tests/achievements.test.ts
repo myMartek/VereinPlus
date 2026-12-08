@@ -24,7 +24,7 @@ describe('Für mich: Kennzahlen und Achievements', () => {
     expect(k.laengsteSerie).toBe(2)
     expect(k.aktuelleSerie).toEqual({ art: 'sieg', laenge: 2 })
     expect(k.starkeSiege).toBe(1)
-    expect(k.brett1).toBe(1)
+    expect(k.comebacks).toBe(1)
     expect(k.saisons).toBe(2)
     expect(k.ungeschlageneSaison).toBe(true)
     expect(k.perfekteSaison).toBe(false)

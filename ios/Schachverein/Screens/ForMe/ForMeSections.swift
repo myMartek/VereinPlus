@@ -1,159 +1,189 @@
 import SwiftUI
-import Charts
 
-/// Kennzahl-Kacheln für Saison oder Karriere
+/// Kennzahlen als Kacheln wie auf der Übersicht, mit Überschrift wie die Karten
+struct ForMeTiles<Content: View>: View {
+    let titel: String
+    var detail = ""
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 4) {
+                Text(titel).font(.headline)
+                if !detail.isEmpty { Text("· \(detail)").font(.subheadline).foregroundStyle(.secondary) }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12, alignment: .top)], spacing: 12) {
+                content()
+            }
+        }
+    }
+}
+
+/// Saison- oder Karrierekacheln
 struct ForMeStats: View {
     let titel: String
     let stats: ForMeData.Bilanz
     let career: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ForMeHeading(text: titel)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
-                StatTile(label: "Spiele", value: "\(stats.spiele)")
-                StatTile(label: "Bilanz", value: stats.bilanz, detail: "Siege–Remis–Niederlagen")
-                StatTile(label: "Punkte", value: stats.punkte)
-                StatTile(label: "Quote", value: stats.quote)
-                performance
-                if let rang = stats.rang, !rang.isEmpty { StatTile(label: "Rang", value: rang) }
-                if career, let z = stats.spielzeiten { StatTile(label: "Spielzeiten", value: "\(z)") }
-                if career, let s = stats.laengsteSerie { StatTile(label: "Längste Serie", value: "\(s)") }
-            }
+        ForMeTiles(titel: titel) {
+            StatTile(label: "Spiele", value: "\(stats.spiele)")
+            StatTile(label: "Bilanz", value: stats.bilanz, detail: "Siege–Remis–Niederlagen")
+            StatTile(label: "Punkte", value: stats.punkte, detail: stats.quote)
+            StatTile(label: "Leistung", value: stats.leistung.text, detail: stats.leistung.hint)
+                .foregroundStyle(stats.leistung.state == "normal" ? Color.primary : Color.secondary)
+            if let rang = stats.rang, !rang.isEmpty { StatTile(label: "Rang nach Leistung", value: rang) }
+            if career, let z = stats.spielzeiten { StatTile(label: "Spielzeiten", value: "\(z)") }
+            if career, let s = stats.laengsteSerie, s > 0 { StatTile(label: "Längste Siegesserie", value: "\(s)") }
         }
         .accessibilityIdentifier(career ? "forme.karriere" : "forme.saison")
     }
-
-    /// Leistung grau, solange sie nicht aussagekräftig ist
-    private var performance: some View {
-        StatTile(label: "Leistung", value: stats.leistung.text, detail: stats.leistung.hint)
-            .foregroundStyle(stats.leistung.state == "normal" ? Color.primary : Color.secondary)
-    }
 }
 
-/// Aktuelle DWZ mit Veränderung und kleinem Verlauf
+/// DWZ-Verlauf mit dem Liniendiagramm der Statistiken
 struct ForMeDwz: View {
     let dwz: ForMeData.DwzInfo
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ForMeHeading(text: "DWZ")
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(dwz.text).font(.title.weight(.bold)).monospacedDigit()
-                    Spacer()
-                    if !dwz.veraenderung.isEmpty {
-                        Label(dwz.veraenderung, systemImage: dwz.veraenderung.hasPrefix("+") ? "arrow.up.right" : dwz.veraenderung.hasPrefix("-") || dwz.veraenderung.hasPrefix("−") ? "arrow.down.right" : "equal")
-                            .font(.headline).monospacedDigit()
-                            .foregroundStyle(color)
-                    }
-                }
-                if dwz.verlauf.count >= 2 {
-                    Chart(Array(dwz.verlauf.enumerated()), id: \.offset) { i, p in
-                        LineMark(x: .value("Auswertung", i), y: .value("DWZ", p.dwz))
-                            .interpolationMethod(.monotone)
-                            .foregroundStyle(.tint)
-                        PointMark(x: .value("Auswertung", i), y: .value("DWZ", p.dwz))
-                            .foregroundStyle(.tint)
-                            .symbolSize(i == dwz.verlauf.count - 1 ? 60 : 20)
-                    }
-                    .chartXAxis(.hidden)
-                    .chartYScale(domain: .automatic(includesZero: false))
-                    .frame(height: 90)
-                    .accessibilityLabel("Verlauf der DWZ über \(dwz.verlauf.count) Auswertungen")
-                }
-            }
-            .padding()
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14))
+        StatisticsCard(title: "DWZ-Verlauf", detail: dwz.veraenderung.isEmpty ? "" : "zuletzt \(dwz.veraenderung)") {
+            StatisticsLineChart(
+                labels: dwz.verlauf.map(\.label),
+                titles: dwz.verlauf.map { "Auswertung \($0.label)" },
+                series: [StatisticsChartSeries(label: "DWZ", color: "accent", values: dwz.verlauf.map { Double($0.dwz) })],
+                height: 160
+            )
         }
         .accessibilityIdentifier("forme.dwz")
     }
-
-    private var color: Color {
-        dwz.veraenderung.hasPrefix("+") ? .green : dwz.veraenderung.hasPrefix("±") ? .secondary : .red
-    }
 }
 
-/// Letzte Partien mit Ergebnis als farbige Pille
+/// Letzte Partien; Ergebnis mit Symbol und Text, nicht nur Farbe
 struct ForMeLast: View {
     let partien: [ForMeData.Partie]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ForMeHeading(text: "Letzte Partien")
+        StatisticsCard(title: "Letzte Partien") {
             VStack(spacing: 0) {
                 ForEach(partien) { p in
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(p.datum).font(.subheadline.weight(.semibold))
-                            Text([p.mannschaft, p.brett.map { "Brett \($0)" } ?? "", p.gegnerDwz].filter { !$0.isEmpty }.joined(separator: " · "))
-                                .font(.footnote).foregroundStyle(.secondary)
+                            Text(details(p)).font(.footnote).foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 8)
-                        Text(p.ergebnis).font(.headline).monospacedDigit()
-                            .frame(minWidth: 40).padding(.vertical, 4)
-                            .foregroundStyle(pill(p.ausgang))
-                            .background(pill(p.ausgang).opacity(0.16), in: Capsule())
-                            .accessibilityLabel(p.ausgang > 0 ? "Sieg" : p.ausgang < 0 ? "Niederlage" : "Remis")
+                        ResultBadge(partie: p)
                     }
-                    .padding(.vertical, 8).padding(.horizontal)
                     .frame(minHeight: 44)
-                    if p.id != partien.last?.id { Divider().padding(.leading) }
+                    .accessibilityElement(children: .combine)
+                    if p.id != partien.last?.id { Divider() }
                 }
             }
-            .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14))
         }
         .accessibilityIdentifier("forme.letzte")
     }
 
-    private func pill(_ ausgang: Int) -> Color { ausgang > 0 ? .green : ausgang < 0 ? .red : .secondary }
+    private func details(_ p: ForMeData.Partie) -> String {
+        [p.mannschaft, p.brett.map { "Brett \($0)" } ?? "", p.gegnerDwz].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
 }
 
-/// Raster der Medaillen
+/// Ergebnis einer Partie im Stil von Badge, mit Symbol
+private struct ResultBadge: View {
+    let partie: ForMeData.Partie
+
+    private var color: Color { partie.ausgang > 0 ? .green : partie.ausgang < 0 ? .red : .gray }
+    private var symbol: String { partie.ausgang > 0 ? "checkmark" : partie.ausgang < 0 ? "xmark" : "equal" }
+    private var word: String { partie.ausgang > 0 ? "Sieg" : partie.ausgang < 0 ? "Niederlage" : "Remis" }
+
+    var body: some View {
+        Label(partie.ergebnis, systemImage: symbol)
+            .font(.caption.weight(.semibold)).monospacedDigit()
+            .padding(.horizontal, 7).padding(.vertical, 2)
+            .foregroundStyle(color)
+            .background(color.opacity(0.14), in: Capsule())
+            .accessibilityLabel("\(word), \(partie.ergebnis)")
+    }
+}
+
+/// Medaillen im Raster; bei sehr großer Schrift als Zeilen
 struct ForMeAchievements: View {
     let list: [Achievement]
     let erreicht: Int
     let gesamt: Int
     let open: (Achievement) -> Void
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .body) private var medal: CGFloat = 60
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ForMeHeading(text: "Achievements · \(erreicht) von \(gesamt)")
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 10, alignment: .top)], spacing: 14) {
-                ForEach(list) { a in
-                    Button { open(a) } label: { cell(a) }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("forme.achievement.\(a.id)")
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(label(a))
-                        .accessibilityAddTraits(.isButton)
+        StatisticsCard(title: "Achievements", detail: "\(erreicht) von \(gesamt)") {
+            if typeSize.isAccessibilitySize {
+                VStack(spacing: 0) {
+                    ForEach(list) { a in
+                        button(a) { row(a) }
+                        if a.id != list.last?.id { Divider() }
+                    }
+                }
+            } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: max(96, medal + 36)), spacing: 10, alignment: .top)], spacing: 16) {
+                    ForEach(list) { a in button(a) { cell(a) } }
                 }
             }
         }
+        .accessibilityIdentifier("forme.achievements")
     }
 
-    private func label(_ a: Achievement) -> String {
-        a.erreicht ? "\(a.titel), \(Rank.label(a.rang)), Stufe \(a.stufe) von \(a.stufen)" : "\(a.titel), noch nicht erreicht, \(Int(a.fortschritt * 100)) Prozent"
+    private func button<L: View>(_ a: Achievement, @ViewBuilder label: () -> L) -> some View {
+        Button { open(a) } label: { label().contentShape(Rectangle()) }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("forme.achievement.\(a.id)")
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(accessibility(a))
+            .accessibilityAddTraits(.isButton)
+    }
+
+    private func accessibility(_ a: Achievement) -> String {
+        a.erreicht
+            ? "\(a.titel), \(Rank.label(a.rang)), Stufe \(a.stufe) von \(a.stufen)"
+            : "\(a.titel), noch nicht erreicht, \(progress(a))"
+    }
+
+    private func progress(_ a: Achievement) -> String {
+        "\(Fmt.number(Int(a.wert))) von \(Fmt.number(Int(a.ziel)))"
+    }
+
+    private func status(_ a: Achievement) -> String {
+        a.erreicht ? "\(Rank.label(a.rang)) · \(a.stufe)/\(a.stufen)" : progress(a)
     }
 
     private func cell(_ a: Achievement) -> some View {
-        VStack(spacing: 6) {
-            MedalView(achievement: a, size: 64)
-            Text(a.erreicht ? a.titel : a.text)
-                .font(.caption.weight(a.erreicht ? .semibold : .regular))
+        VStack(spacing: 4) {
+            MedalView(achievement: a, size: medal)
+                .padding(.bottom, 2)
+            Text(a.titel)
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(a.erreicht ? Color.primary : Color.secondary)
-                .multilineTextAlignment(.center).lineLimit(3)
-            if a.erreicht {
-                HStack(spacing: 3) {
-                    ForEach(0..<a.stufen, id: \.self) { i in
-                        Circle().fill(i < a.stufe ? Rank.tint(a.rang) : Color(.tertiaryLabel).opacity(0.5)).frame(width: 6, height: 6)
-                    }
-                }
-            }
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(status(a))
+                .font(.caption2).monospacedDigit()
+                .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, minHeight: 44)
-        .contentShape(Rectangle())
+    }
+
+    private func row(_ a: Achievement) -> some View {
+        HStack(spacing: 12) {
+            MedalView(achievement: a, size: medal)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(a.titel).font(.headline).foregroundStyle(a.erreicht ? Color.primary : Color.secondary)
+                Text(status(a)).font(.subheadline).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 8)
     }
 }
 
@@ -162,31 +192,34 @@ struct AchievementDetail: View {
     let achievement: Achievement
     let replay: () -> Void
     @Environment(\.dismiss) private var dismiss
+    @ScaledMetric(relativeTo: .largeTitle) private var medal: CGFloat = 110
 
     var body: some View {
-        VStack(spacing: 14) {
-            MedalView(achievement: achievement, size: 110)
-            Text(achievement.titel).font(.title2.weight(.bold)).multilineTextAlignment(.center)
-            Text(achievement.text).font(.body).multilineTextAlignment(.center).foregroundStyle(.secondary)
-            if achievement.erreicht {
-                Text("\(Rank.label(achievement.rang)) · Stufe \(achievement.stufe) von \(achievement.stufen)").font(.headline)
-            }
-            VStack(spacing: 6) {
-                ProgressView(value: min(1, achievement.fortschritt))
-                Text("\(Fmt.number(Int(achievement.wert))) von \(Fmt.number(Int(achievement.ziel)))")
-                    .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
-            }
-            .accessibilityElement(children: .combine)
-            if achievement.erreicht {
-                Button(action: replay) {
-                    Label("Feier ansehen", systemImage: "party.popper").frame(maxWidth: .infinity, minHeight: 44)
+        ScrollView {
+            VStack(spacing: 14) {
+                MedalView(achievement: achievement, size: medal)
+                Text(achievement.titel).font(.title2.weight(.bold)).multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
+                Text(achievement.text).font(.body).multilineTextAlignment(.center).foregroundStyle(.secondary)
+                if achievement.erreicht {
+                    Text("\(Rank.label(achievement.rang)) · Stufe \(achievement.stufe) von \(achievement.stufen)").font(.headline)
                 }
-                .buttonStyle(.borderedProminent)
-                .accessibilityIdentifier("forme.feieransehen")
+                VStack(spacing: 6) {
+                    ProgressView(value: min(1, achievement.fortschritt))
+                    Text("\(Fmt.number(Int(achievement.wert))) von \(Fmt.number(Int(achievement.ziel)))")
+                        .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                }
+                .accessibilityElement(children: .combine)
+                if achievement.erreicht {
+                    Button(action: replay) {
+                        Label("Feier ansehen", systemImage: "party.popper").frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("forme.feieransehen")
+                }
+                Button("Schließen") { dismiss() }.frame(minHeight: 44)
             }
-            Button("Schließen") { dismiss() }.frame(minHeight: 44)
+            .padding(24)
         }
-        .padding(24)
-        .frame(maxHeight: .infinity, alignment: .top)
     }
 }

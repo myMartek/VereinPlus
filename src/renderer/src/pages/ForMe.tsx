@@ -1,17 +1,20 @@
 /**
- * „Für mich“ unter „Nächstes Spiel“: Stufe, nächstes Spiel, Saison, Karriere, DWZ, letzte Partien und Achievements
- * für „Ich bin“. Rechnet mit der Engine-Ansicht src/engine/views/forme.ts (wie iOS und Android über "forme.page").
- * Neue Achievements und Stufen werden gefeiert; was schon gefeiert ist, merkt sich das Gerät (localStorage).
+ * „Für mich“ (eigene Seite unter „Nächstes Spiel“): Stufe, nächstes Spiel, Saison, Karriere, DWZ, letzte Partien
+ * und Achievements für „Ich bin“. Rechnet mit der Engine-Ansicht src/engine/views/forme.ts (wie iOS und Android über
+ * "forme.page"). Neues kündigt ein Hinweis unten an, Antippen zeigt die Feier im Vollbild; was schon gefeiert ist,
+ * merkt sich das Gerät (localStorage).
  */
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { makeContext } from '../../../engine/views/context'
 import { views } from '../../../engine/views/forme'
 import { XP_ACHIEVEMENT, type Achievement, type Kategorie } from '../../../shared/achievements'
 import type { Farbe } from '../../../shared/chess'
+import { currentMe } from '../../../shared/nextgame'
 import { LineChart } from '../charts'
 import { PieceIcon } from '../ChessBoard'
 import { MeSelect } from '../Me'
-import { Icon, Modal, fmt, pageAllowed, useApp, type IconName } from '../ui'
+import { Icon, Modal, Toolbar, fmt, pageAllowed, useApp, type IconName } from '../ui'
+import { showGameNext } from './NextGame'
 
 // ───────── Vertrag der Ansicht (siehe src/engine/views/forme.ts) ─────────
 
@@ -85,7 +88,7 @@ const KATEGORIE: Record<Kategorie, IconName> = {
   stark: 'bolt',
   saison: 'calendar',
   serie: 'flame',
-  brett: 'crown',
+  comeback: 'refresh',
   treue: 'heart',
   dwz: 'trend',
   punkte: 'plusCircle',
@@ -146,28 +149,6 @@ function speichereGesehen(g: Gesehen) {
   } catch {
     // ohne Speicher wird beim nächsten Mal wieder gefeiert
   }
-}
-
-const ANSICHT = 'naechstes.ansicht'
-
-/** Gewählte Ansicht unter „Nächstes Spiel“, pro Gerät */
-export function useAnsicht(): ['spiel' | 'forme', (v: 'spiel' | 'forme') => void] {
-  const [v, setV] = useState<'spiel' | 'forme'>(() => {
-    try {
-      return localStorage.getItem(ANSICHT) === 'forme' ? 'forme' : 'spiel'
-    } catch {
-      return 'spiel'
-    }
-  })
-  const set = (n: 'spiel' | 'forme') => {
-    setV(n)
-    try {
-      localStorage.setItem(ANSICHT, n)
-    } catch {
-      // bleibt nur bis zum Neustart
-    }
-  }
-  return [v, set]
 }
 
 // ───────── Feiern ─────────
@@ -341,6 +322,55 @@ function Feiern({ items, onClose }: { items: Feier[]; onClose: () => void }) {
   )
 }
 
+/** Wie lange der Hinweis auf eine Feier stehen bleibt */
+const HINWEIS_MS = 7000
+
+/**
+ * Hinweis unten auf der Seite: Medaille, Kicker, Titel, „Antippen zum Feiern“. Antippen öffnet die Feier im Vollbild,
+ * × oder sieben Sekunden ohne Zutun gehen zur nächsten. Steht still, solange die Maus darauf liegt.
+ */
+function FeierHinweis({ f, weitere, onOpen, onClose }: { f: Feier; weitere: number; onOpen: () => void; onClose: () => void }) {
+  const [halt, setHalt] = useState(false)
+  useEffect(() => {
+    haptik()
+  }, [f])
+  useEffect(() => {
+    if (halt) return
+    const t = setTimeout(onClose, HINWEIS_MS)
+    return () => clearTimeout(t)
+  }, [f, halt, onClose])
+
+  const r = RANG[f.rang]
+  return (
+    <div
+      className="fm-toast no-print"
+      style={{ '--von': r.von, '--bis': r.bis } as CSSProperties}
+      role="status"
+      onMouseEnter={() => setHalt(true)}
+      onMouseLeave={() => setHalt(false)}
+      onFocus={() => setHalt(true)}
+      onBlur={() => setHalt(false)}
+    >
+      <button className="fm-toast-main" onClick={onOpen}>
+        <span className="fm-toast-medal" aria-hidden>
+          <span className="fm-toast-symbol">{f.symbol}</span>
+        </span>
+        <span className="fm-toast-text">
+          <span className="fm-toast-kicker">{f.kicker}</span>
+          <span className="fm-toast-title">{f.titel}</span>
+          <span className="fm-toast-hint">Antippen zum Feiern{weitere > 0 ? ` · noch ${fmt(weitere)} weitere` : ''}</span>
+        </span>
+        <span className="fm-toast-go" aria-hidden>
+          <Icon name="right" size={16} />
+        </span>
+      </button>
+      <button className="fm-toast-close" onClick={onClose} aria-label="Hinweis schließen" title="Schließen">
+        <Icon name="close" size={16} />
+      </button>
+    </div>
+  )
+}
+
 // ───────── Bausteine ─────────
 
 function Ring({ size, wert, breite = 4, farbe = 'var(--accent)' }: { size: number; wert: number; breite?: number; farbe?: string }) {
@@ -458,11 +488,42 @@ function AchievementDetail({ a, onFeier, onClose }: { a: Achievement; onFeier: (
 
 // ───────── Seite ─────────
 
-export function ForMe({ onGame }: { onGame: (key: string) => void }) {
+/** Seite „Für mich“ mit eigener Leiste; „Ich bin“ rechts wie unter „Nächstes Spiel“ */
+export function ForMePage() {
+  const { state } = useApp()
+  const me = currentMe(state)
+  return (
+    <>
+      <Toolbar title="Für mich">
+        <div className="spacer" />
+        {me.id && (
+          <span className="inline muted ng-me" style={{ gap: 6 }}>
+            Ich bin
+            <MeSelect width={200} />
+          </span>
+        )}
+      </Toolbar>
+      {/* Rahmen für den Hinweis unten */}
+      <div className="fm-page">
+        <ForMe />
+      </div>
+    </>
+  )
+}
+
+function ForMe() {
   const { state, today, navigate } = useApp()
   const d = useMemo(() => views.page(makeContext(state, today), null) as Basis, [state, today])
-  const [feier, setFeier] = useState<Feier[] | null>(null)
+  /** Anstehende Feiern; die erste steht als Hinweis unten */
+  const [offen, setOffen] = useState<Feier[]>([])
+  /** Feier im Vollbild; warteschlange: kam aus dem Hinweis, danach geht es zum nächsten */
+  const [voll, setVoll] = useState<{ f: Feier; warteschlange: boolean } | null>(null)
   const [detail, setDetail] = useState<Achievement | null>(null)
+  const naechste = useCallback(() => setOffen((o) => o.slice(1)), [])
+  const onGame = (key: string) => {
+    showGameNext(key)
+    navigate('naechstes')
+  }
 
   // Neues seit dem letzten Besuch feiern und danach alles als gesehen merken
   const profil = istProfil(d) ? d : null
@@ -478,24 +539,26 @@ export function ForMe({ onGame }: { onGame: (key: string) => void }) {
       schluessel: [...new Set([...(gleich ? g.schluessel : []), ...keys])],
       stufe: gleich ? Math.max(g.stufe, profil.stufe.stufe) : profil.stufe.stufe
     })
-    if (neu.length) setFeier((f) => (f ? [...f, ...neu] : neu))
+    if (neu.length) setOffen((o) => [...o, ...neu])
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signatur])
 
   if (!profil) {
     return (
-      <div className="empty fm-empty">
-        <div className="fm-empty-icon">
-          <PieceIcon farbe="weiss" piece="k" size={56} />
+      <div className="content">
+        <div className="empty fm-empty">
+          <div className="fm-empty-icon">
+            <PieceIcon farbe="weiss" piece="k" size={56} />
+          </div>
+          <h2>Für mich</h2>
+          <p>{d.hinweis}</p>
+          {d.ich.waehlbar && (
+            <label className="inline fm-me-pick">
+              <span className="muted">Ich bin</span>
+              <MeSelect width={240} />
+            </label>
+          )}
         </div>
-        <h2>Für mich</h2>
-        <p>{d.hinweis}</p>
-        {d.ich.waehlbar && (
-          <label className="inline fm-me-pick">
-            <span className="muted">Ich bin</span>
-            <MeSelect width={240} />
-          </label>
-        )}
       </div>
     )
   }
@@ -507,211 +570,216 @@ export function ForMe({ onGame }: { onGame: (key: string) => void }) {
   const plus = veraenderung.startsWith('+')
   const minus = /^[-−]/.test(veraenderung)
 
+  const hinweis = !voll && offen[0]
   return (
-    <div className="fm">
-      {/* 1. Kopf */}
-      <div className="card fm-head">
-        <div className="fm-avatar" title={`${Math.round(stufe.fortschritt * 100)} % der Stufe`}>
-          <Ring size={92} wert={stufe.fortschritt} breite={5} />
-          <span>{initialen(kopf.name, kopf.vorname)}</span>
-        </div>
-        <div className="fm-head-main">
-          <div className="fm-name">{kopf.name}</div>
-          <div className="fm-level">
-            Stufe {stufe.stufe} · {stufe.titel}
-          </div>
-          <div className="fm-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(stufe.fortschritt * 100)} aria-label="Fortschritt der Stufe">
-            <div style={{ width: `${Math.round(stufe.fortschritt * 100)}%` }} />
-          </div>
-          <div className="fm-xp muted">
-            {hoechste
-              ? `Höchste Stufe erreicht · ${fmt(stufe.xp)} XP`
-              : `${fmt(stufe.xpInStufe)} von ${fmt(stufe.xpInStufe + stufe.xpBisNaechste)} XP · noch ${fmt(stufe.xpBisNaechste)} bis ${stufe.naechsteTitel}`}
-          </div>
-          <div className="fm-chips">
-            {kopf.dwz && <span className="fm-chip">DWZ {kopf.dwz}</span>}
-            {kopf.elo && <span className="fm-chip">Elo {kopf.elo}</span>}
-            {kopf.platz && <span className="fm-chip">{kopf.platz}</span>}
-            {kopf.vereinsjahre !== null && kopf.vereinsjahre > 0 && (
-              <span className="fm-chip">{mehrzahl(kopf.vereinsjahre, 'Jahr', 'Jahre')} im Verein</span>
-            )}
-          </div>
-          {kopf.jubilaeum && <div className="fm-jubilee muted">{kopf.jubilaeum}</div>}
-        </div>
-      </div>
-
-      {/* 2. Nächstes Spiel, 3. Serie */}
-      {(ng || profil.offeneAntworten > 0 || profil.serie) && (
-        <div className="fm-row">
-          {(ng || profil.offeneAntworten > 0) && (
-            <div className="fm-stack">
-              {ng && (
-                <button className="card fm-game" onClick={() => onGame(ng.key)} title="Im Spiel zeigen">
-                  <div className="fm-game-top">
-                    <span className="fm-label">Mein nächstes Spiel</span>
-                    <span className={'badge ' + (ng.heimspiel ? 'green' : 'blue')}>{ng.heimspiel ? 'Heimspiel' : 'Auswärts'}</span>
-                  </div>
-                  <div className="fm-game-when">{ng.wann}</div>
-                  <div className="fm-game-title">{ng.titel}</div>
-                  <div className="muted">{ng.liga}</div>
-                  <div className="fm-game-meta">
-                    {ng.farbe && <PieceIcon farbe={ng.farbe} size={26} />}
-                    <span>
-                      <b>{ng.brett}</b>
-                      {ng.farbe && <span className="muted"> · {FARBE[ng.farbe]}</span>}
-                    </span>
-                    {ng.antwort && <span className={'badge ' + ANTWORT[ng.antwort].badge}>{ANTWORT[ng.antwort].text}</span>}
-                    <span className="fm-game-go">
-                      <Icon name="right" size={16} />
-                    </span>
-                  </div>
-                  {ng.weitere > 0 && <div className="fm-game-more">+{mehrzahl(ng.weitere, 'weiteres Spiel', 'weitere Spiele')}</div>}
-                </button>
-              )}
-              {profil.offeneAntworten > 0 &&
-                (spielplan ? (
-                  <button className="fm-notice" onClick={() => navigate('spielplan')}>
-                    <Icon name="calendar" size={18} />
-                    <span>{mehrzahl(profil.offeneAntworten, 'Spiel', 'Spiele')} ohne deine Zu- oder Absage</span>
-                    <span className="fm-notice-go">
-                      Zu den Spielplänen <Icon name="right" size={14} />
-                    </span>
-                  </button>
-                ) : (
-                  <div className="fm-notice">
-                    <Icon name="calendar" size={18} />
-                    <span>{mehrzahl(profil.offeneAntworten, 'Spiel', 'Spiele')} ohne deine Zu- oder Absage</span>
-                  </div>
-                ))}
+    <>
+      <div className={'content' + (hinweis ? ' fm-with-toast' : '')}>
+        <div className="fm">
+          {/* 1. Kopf */}
+          <div className="card fm-head">
+            <div className="fm-avatar" title={`${Math.round(stufe.fortschritt * 100)} % der Stufe`}>
+              <Ring size={92} wert={stufe.fortschritt} breite={5} />
+              <span>{initialen(kopf.name, kopf.vorname)}</span>
             </div>
-          )}
-          {profil.serie && (
-            <div className="card fm-streak">
-              <span className="fm-streak-icon">
-                <Icon name="flame" size={30} stroke={2} />
-              </span>
-              <div>
-                <div className="fm-label">Aktuelle Serie</div>
-                <div className="fm-streak-text">{profil.serie}</div>
+            <div className="fm-head-main">
+              <div className="fm-name">{kopf.name}</div>
+              <div className="fm-level">
+                Stufe {stufe.stufe} · {stufe.titel}
               </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* 4. Saison und Karriere */}
-      {(saison.spiele > 0 || karriere.spiele > 0) && (
-        <div className="fm-row">
-          {saison.spiele > 0 && (
-            <div className="card">
-              <h2>{saison.titel}</h2>
-              <div className="fm-kpis">
-                <Kachel label="Spiele">{fmt(saison.spiele)}</Kachel>
-                <Kachel label="Bilanz">
-                  <Bilanz text={saison.bilanz} />
-                </Kachel>
-                <Kachel label="Punkte">{saison.punkte}</Kachel>
-                <Kachel label="Quote">{saison.quote}</Kachel>
-                <Kachel label="Leistung" title={saison.leistung.hint} grau={saison.leistung.state !== 'normal'}>
-                  {saison.leistung.text}
-                </Kachel>
-                {saison.rang && <Kachel label="Rang im Verein">{saison.rang.replace(/ im Verein$/, '')}</Kachel>}
+              <div className="fm-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(stufe.fortschritt * 100)} aria-label="Fortschritt der Stufe">
+                <div style={{ width: `${Math.round(stufe.fortschritt * 100)}%` }} />
               </div>
-            </div>
-          )}
-          {karriere.spiele > 0 && (
-            <div className="card">
-              <h2>Karriere</h2>
-              <div className="fm-kpis">
-                <Kachel label="Spiele">{fmt(karriere.spiele)}</Kachel>
-                <Kachel label="Bilanz">
-                  <Bilanz text={karriere.bilanz} />
-                </Kachel>
-                <Kachel label="Punkte">{karriere.punkte}</Kachel>
-                <Kachel label="Quote">{karriere.quote}</Kachel>
-                <Kachel label="Leistung" title={karriere.leistung.hint} grau={karriere.leistung.state !== 'normal'}>
-                  {karriere.leistung.text}
-                </Kachel>
-                <Kachel label="Spielzeiten">{fmt(karriere.spielzeiten)}</Kachel>
-                <Kachel label="Längste Serie">{mehrzahl(karriere.laengsteSerie, 'Sieg', 'Siege')}</Kachel>
+              <div className="fm-xp muted">
+                {hoechste
+                  ? `Höchste Stufe erreicht · ${fmt(stufe.xp)} XP`
+                  : `${fmt(stufe.xpInStufe)} von ${fmt(stufe.xpInStufe + stufe.xpBisNaechste)} XP · noch ${fmt(stufe.xpBisNaechste)} bis ${stufe.naechsteTitel}`}
               </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* 5. DWZ, 6. Letzte Partien */}
-      {(dwz.text || profil.letzte.length > 0) && (
-        <div className="fm-row">
-          {dwz.text && (
-            <div className="card">
-              <h2>DWZ</h2>
-              <div className="fm-dwz">
-                <span className="fm-dwz-value">{dwz.text}</span>
-                {veraenderung && (
-                  <span className={'badge ' + (plus ? 'green' : minus ? 'red' : '')} title="Veränderung zur vorigen Auswertung">
-                    {veraenderung}
-                  </span>
+              <div className="fm-chips">
+                {kopf.dwz && <span className="fm-chip">DWZ {kopf.dwz}</span>}
+                {kopf.elo && <span className="fm-chip">Elo {kopf.elo}</span>}
+                {kopf.platz && <span className="fm-chip">{kopf.platz}</span>}
+                {kopf.vereinsjahre !== null && kopf.vereinsjahre > 0 && (
+                  <span className="fm-chip">{mehrzahl(kopf.vereinsjahre, 'Jahr', 'Jahre')} im Verein</span>
                 )}
               </div>
-              {dwz.verlauf.length >= 2 && (
-                <div className="fm-dwz-chart">
-                  <LineChart
-                    height={150}
-                    labels={dwz.verlauf.map((p) => p.label)}
-                    series={[{ label: 'DWZ', color: 'var(--accent)', values: dwz.verlauf.map((p) => p.dwz) }]}
-                  />
+              {kopf.jubilaeum && <div className="fm-jubilee muted">{kopf.jubilaeum}</div>}
+            </div>
+          </div>
+
+          {/* 2. Nächstes Spiel, 3. Serie */}
+          {(ng || profil.offeneAntworten > 0 || profil.serie) && (
+            <div className="fm-row">
+              {(ng || profil.offeneAntworten > 0) && (
+                <div className="fm-stack">
+                  {ng && (
+                    <button className="card fm-game" onClick={() => onGame(ng.key)} title="Im Spiel zeigen">
+                      <div className="fm-game-top">
+                        <span className="fm-label">Mein nächstes Spiel</span>
+                        <span className={'badge ' + (ng.heimspiel ? 'green' : 'blue')}>{ng.heimspiel ? 'Heimspiel' : 'Auswärts'}</span>
+                      </div>
+                      <div className="fm-game-when">{ng.wann}</div>
+                      <div className="fm-game-title">{ng.titel}</div>
+                      <div className="muted">{ng.liga}</div>
+                      <div className="fm-game-meta">
+                        {ng.farbe && <PieceIcon farbe={ng.farbe} size={26} />}
+                        <span>
+                          <b>{ng.brett}</b>
+                          {ng.farbe && <span className="muted"> · {FARBE[ng.farbe]}</span>}
+                        </span>
+                        {ng.antwort && <span className={'badge ' + ANTWORT[ng.antwort].badge}>{ANTWORT[ng.antwort].text}</span>}
+                        <span className="fm-game-go">
+                          <Icon name="right" size={16} />
+                        </span>
+                      </div>
+                      {ng.weitere > 0 && <div className="fm-game-more">+{mehrzahl(ng.weitere, 'weiteres Spiel', 'weitere Spiele')}</div>}
+                    </button>
+                  )}
+                  {profil.offeneAntworten > 0 &&
+                    (spielplan ? (
+                      <button className="fm-notice" onClick={() => navigate('spielplan')}>
+                        <Icon name="calendar" size={18} />
+                        <span>{mehrzahl(profil.offeneAntworten, 'Spiel', 'Spiele')} ohne deine Zu- oder Absage</span>
+                        <span className="fm-notice-go">
+                          Zu den Spielplänen <Icon name="right" size={14} />
+                        </span>
+                      </button>
+                    ) : (
+                      <div className="fm-notice">
+                        <Icon name="calendar" size={18} />
+                        <span>{mehrzahl(profil.offeneAntworten, 'Spiel', 'Spiele')} ohne deine Zu- oder Absage</span>
+                      </div>
+                    ))}
+                </div>
+              )}
+              {profil.serie && (
+                <div className="card fm-streak">
+                  <span className="fm-streak-icon">
+                    <Icon name="flame" size={30} stroke={2} />
+                  </span>
+                  <div>
+                    <div className="fm-label">Aktuelle Serie</div>
+                    <div className="fm-streak-text">{profil.serie}</div>
+                  </div>
                 </div>
               )}
             </div>
           )}
-          {profil.letzte.length > 0 && (
-            <div className="card">
-              <h2>Letzte Partien</h2>
-              <div className="fm-games">
-                {profil.letzte.map((p) => (
-                  <div key={p.id} className="fm-game-row">
-                    <div className="fm-game-row-main">
-                      <div>
-                        <b>{p.datum}</b>
-                        {p.mannschaft && <span className="muted"> · {p.mannschaft}</span>}
-                      </div>
-                      <div className="muted">{[p.brett ? `Brett ${p.brett}` : '', p.gegnerDwz].filter(Boolean).join(' · ')}</div>
-                    </div>
-                    <span
-                      className={'fm-pill ' + (p.ausgang > 0 ? 'win' : p.ausgang < 0 ? 'loss' : 'draw')}
-                      aria-label={p.ausgang > 0 ? 'Sieg' : p.ausgang < 0 ? 'Niederlage' : p.ergebnis === '½' ? 'Remis' : p.ergebnis}
-                    >
-                      {p.ergebnis}
-                    </span>
+
+          {/* 4. Saison und Karriere */}
+          {(saison.spiele > 0 || karriere.spiele > 0) && (
+            <div className="fm-row">
+              {saison.spiele > 0 && (
+                <div className="card">
+                  <h2>{saison.titel}</h2>
+                  <div className="fm-kpis">
+                    <Kachel label="Spiele">{fmt(saison.spiele)}</Kachel>
+                    <Kachel label="Bilanz">
+                      <Bilanz text={saison.bilanz} />
+                    </Kachel>
+                    <Kachel label="Punkte">{saison.punkte}</Kachel>
+                    <Kachel label="Quote">{saison.quote}</Kachel>
+                    <Kachel label="Leistung" title={saison.leistung.hint} grau={saison.leistung.state !== 'normal'}>
+                      {saison.leistung.text}
+                    </Kachel>
+                    {saison.rang && <Kachel label="Rang im Verein">{saison.rang.replace(/ im Verein$/, '')}</Kachel>}
                   </div>
+                </div>
+              )}
+              {karriere.spiele > 0 && (
+                <div className="card">
+                  <h2>Karriere</h2>
+                  <div className="fm-kpis">
+                    <Kachel label="Spiele">{fmt(karriere.spiele)}</Kachel>
+                    <Kachel label="Bilanz">
+                      <Bilanz text={karriere.bilanz} />
+                    </Kachel>
+                    <Kachel label="Punkte">{karriere.punkte}</Kachel>
+                    <Kachel label="Quote">{karriere.quote}</Kachel>
+                    <Kachel label="Leistung" title={karriere.leistung.hint} grau={karriere.leistung.state !== 'normal'}>
+                      {karriere.leistung.text}
+                    </Kachel>
+                    <Kachel label="Spielzeiten">{fmt(karriere.spielzeiten)}</Kachel>
+                    <Kachel label="Längste Serie">{mehrzahl(karriere.laengsteSerie, 'Sieg', 'Siege')}</Kachel>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 5. DWZ, 6. Letzte Partien */}
+          {(dwz.text || profil.letzte.length > 0) && (
+            <div className="fm-row">
+              {dwz.text && (
+                <div className="card">
+                  <h2>DWZ</h2>
+                  <div className="fm-dwz">
+                    <span className="fm-dwz-value">{dwz.text}</span>
+                    {veraenderung && (
+                      <span className={'badge ' + (plus ? 'green' : minus ? 'red' : '')} title="Veränderung zur vorigen Auswertung">
+                        {veraenderung}
+                      </span>
+                    )}
+                  </div>
+                  {dwz.verlauf.length >= 2 && (
+                    <div className="fm-dwz-chart">
+                      <LineChart
+                        height={150}
+                        labels={dwz.verlauf.map((p) => p.label)}
+                        series={[{ label: 'DWZ', color: 'var(--accent)', values: dwz.verlauf.map((p) => p.dwz) }]}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+              {profil.letzte.length > 0 && (
+                <div className="card">
+                  <h2>Letzte Partien</h2>
+                  <div className="fm-games">
+                    {profil.letzte.map((p) => (
+                      <div key={p.id} className="fm-game-row">
+                        <div className="fm-game-row-main">
+                          <div>
+                            <b>{p.datum}</b>
+                            {p.mannschaft && <span className="muted"> · {p.mannschaft}</span>}
+                          </div>
+                          <div className="muted">{[p.brett ? `Brett ${p.brett}` : '', p.gegnerDwz].filter(Boolean).join(' · ')}</div>
+                        </div>
+                        <span
+                          className={'fm-pill ' + (p.ausgang > 0 ? 'win' : p.ausgang < 0 ? 'loss' : 'draw')}
+                          aria-label={p.ausgang > 0 ? 'Sieg' : p.ausgang < 0 ? 'Niederlage' : p.ergebnis === '½' ? 'Remis' : p.ergebnis}
+                        >
+                          {p.ergebnis}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 7. Achievements */}
+          {profil.achievements.length > 0 && (
+            <div className="card fm-achievements">
+              <h2>
+                Achievements <span className="muted">· {profil.erreicht} von {profil.gesamt}</span>
+              </h2>
+              <div className="fm-medals">
+                {profil.achievements.map((a) => (
+                  <button key={a.id} className={'fm-medal-cell' + (a.stufe > 0 ? '' : ' off')} onClick={() => setDetail(a)}>
+                    <Medaille a={a} size={64} />
+                    <span className="fm-medal-title">{a.titel}</span>
+                    {a.stufe > 0 ? <Stufenpunkte a={a} /> : <span className="fm-medal-text">{a.text}</span>}
+                  </button>
                 ))}
               </div>
             </div>
           )}
-        </div>
-      )}
 
-      {/* 7. Achievements */}
-      {profil.achievements.length > 0 && (
-        <div className="card fm-achievements">
-          <h2>
-            Achievements <span className="muted">· {profil.erreicht} von {profil.gesamt}</span>
-          </h2>
-          <div className="fm-medals">
-            {profil.achievements.map((a) => (
-              <button key={a.id} className={'fm-medal-cell' + (a.stufe > 0 ? '' : ' off')} onClick={() => setDetail(a)}>
-                <Medaille a={a} size={64} />
-                <span className="fm-medal-title">{a.titel}</span>
-                {a.stufe > 0 ? <Stufenpunkte a={a} /> : <span className="fm-medal-text">{a.text}</span>}
-              </button>
-            ))}
-          </div>
+          {/* 8. Fußzeile */}
+          <div className="fm-foot muted">{profil.xpRegeln}</div>
         </div>
-      )}
-
-      {/* 8. Fußzeile */}
-      <div className="fm-foot muted">{profil.xpRegeln}</div>
+      </div>
 
       {detail && (
         <AchievementDetail
@@ -719,11 +787,22 @@ export function ForMe({ onGame }: { onGame: (key: string) => void }) {
           onClose={() => setDetail(null)}
           onFeier={() => {
             setDetail(null)
-            setFeier([achievementFeier(detail, profil)])
+            setVoll({ f: achievementFeier(detail, profil), warteschlange: false })
           }}
         />
       )}
-      {feier && <Feiern items={feier} onClose={() => setFeier(null)} />}
-    </div>
+      {hinweis && (
+        <FeierHinweis f={hinweis} weitere={offen.length - 1} onOpen={() => setVoll({ f: hinweis, warteschlange: true })} onClose={naechste} />
+      )}
+      {voll && (
+        <Feiern
+          items={[voll.f]}
+          onClose={() => {
+            if (voll.warteschlange) naechste()
+            setVoll(null)
+          }}
+        />
+      )}
+    </>
   )
 }

@@ -42,9 +42,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -69,21 +66,13 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.martek.vereinplus.Rating
 
-// „Für mich“ unter „Nächstes Spiel“ (forme.page): Kopf mit Stufe, nächstes Spiel, Serie, Saison und Karriere,
-// DWZ, letzte Partien, Achievements. Feiern siehe Celebration.kt.
-
-/** Umschalter „Spiel | Für mich“ oben unter „Nächstes Spiel“ */
-@Composable
-fun NextGameModeSwitch(forMe: Boolean, onChange: (Boolean) -> Unit) {
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-        SegmentedButton(selected = !forMe, onClick = { onChange(false) }, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text("Spiel") }
-        SegmentedButton(selected = forMe, onClick = { onChange(true) }, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text("Für mich") }
-    }
-}
+// „Für mich“ (eigene Seite nach „Nächstes Spiel“, forme.page): Kopf mit Stufe, nächstes Spiel, Serie, Saison und
+// Karriere, DWZ, letzte Partien, Achievements. Neues kündigt ein Hinweis unten an; Feiern siehe Celebration.kt.
 
 // Farben mit Kontrast ≥ 4.5:1 auf der Fläche (hell und dunkel)
 @Composable
@@ -102,14 +91,16 @@ private fun homeColor(heim: Boolean) = when {
 }
 
 @Composable
-fun ForMeScreen(switcher: @Composable () -> Unit, onShowGame: () -> Unit) {
+fun ForMeScreen() {
     val app = LocalApp.current
     val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
     val state = rememberEngineView<ForMePage>("forme.page")
     val data = (state as? Loaded.Ready)?.data
-    /** Anstehende Feiern, die erste wird gezeigt */
+    /** Anstehende Feiern; die erste steht als Hinweis unten */
     val queue = remember { mutableStateListOf<ForMeCelebration>() }
+    /** Feier im Vollbild; second = true: kam aus dem Hinweis, danach geht es zum nächsten */
+    var full by remember { mutableStateOf<Pair<ForMeCelebration, Boolean>?>(null) }
     var detail by remember { mutableStateOf<ForMeAchievement?>(null) }
 
     fun chooseMe() = app.push { MeChoiceScreen() }
@@ -123,61 +114,82 @@ fun ForMeScreen(switcher: @Composable () -> Unit, onShowGame: () -> Unit) {
         queue.addAll(list)
     }
 
-    Column(Modifier.fillMaxSize()) {
-        PageBar("Nächstes Spiel") {
-            Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "Mehr") }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    if (data?.ich?.waehlbar != false) {
-                        DropdownMenuItem(
-                            text = { Text("Ich bin …") },
-                            leadingIcon = { Icon(Icons.Outlined.AccountCircle, contentDescription = null) },
-                            onClick = { menu = false; chooseMe() },
-                        )
+    fun showGame(key: String) {
+        app.nextGameTarget = key
+        app.goTab("naechstes")
+    }
+
+    val toast = queue.firstOrNull()?.takeIf { full == null }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            PageBar("Für mich") {
+                Box {
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "Mehr") }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        if (data?.ich?.waehlbar != false) {
+                            DropdownMenuItem(
+                                text = { Text("Ich bin …") },
+                                leadingIcon = { Icon(Icons.Outlined.AccountCircle, contentDescription = null) },
+                                onClick = { menu = false; chooseMe() },
+                            )
+                        }
+                        if ("spielplan" in app.pages) {
+                            DropdownMenuItem(
+                                text = { Text("Zu den Spielplänen") },
+                                leadingIcon = { Icon(Icons.Outlined.CalendarMonth, contentDescription = null) },
+                                onClick = { menu = false; app.goTab("spielplan") },
+                            )
+                        }
                     }
-                    if ("spielplan" in app.pages) {
-                        DropdownMenuItem(
-                            text = { Text("Zu den Spielplänen") },
-                            leadingIcon = { Icon(Icons.Outlined.CalendarMonth, contentDescription = null) },
-                            onClick = { menu = false; app.goTab("spielplan") },
-                        )
+                }
+            }
+            LoadedContent(state) { page ->
+                if (page.ich.id.isEmpty() || page.kopf == null) {
+                    EmptyState("Für mich", page.hinweis) {
+                        if (page.ich.waehlbar) Button(onClick = { chooseMe() }) { Text("Ich bin …") }
                     }
+                } else {
+                    ForMeContent(page, ::showGame, onOpen = { detail = it }, bottom = if (toast != null) 110.dp else 24.dp)
                 }
             }
         }
-        switcher()
-        LoadedContent(state) { page ->
-            if (page.ich.id.isEmpty() || page.kopf == null) {
-                EmptyState("Für mich", page.hinweis) {
-                    if (page.ich.waehlbar) Button(onClick = { chooseMe() }) { Text("Ich bin …") }
-                }
-            } else {
-                ForMeContent(page, onShowGame, onOpen = { detail = it })
-            }
+        toast?.let { item ->
+            ForMeCelebrationToast(
+                item,
+                more = queue.size - 1,
+                onOpen = { full = item to true },
+                onClose = { queue.remove(item) },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         }
     }
 
     detail?.let { a ->
         AchievementDialog(a, onClose = { detail = null }, onCelebrate = {
             detail = null
-            queue.add(forMeAchievementCelebration(a, data?.stufe))
+            full = forMeAchievementCelebration(a, data?.stufe) to false
         })
     }
-    queue.firstOrNull()?.let { item -> ForMeCelebrationOverlay(item) { queue.removeAt(0) } }
+    full?.let { (item, fromQueue) ->
+        ForMeCelebrationOverlay(item) {
+            full = null
+            if (fromQueue) queue.remove(item)
+        }
+    }
 }
 
 @Composable
-private fun ForMeContent(page: ForMePage, onShowGame: () -> Unit, onOpen: (ForMeAchievement) -> Unit) {
+private fun ForMeContent(page: ForMePage, onShowGame: (String) -> Unit, onOpen: (ForMeAchievement) -> Unit, bottom: Dp) {
     val app = LocalApp.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Auf breiten Geräten mittig mit begrenzter Breite
         val side = ((maxWidth - 720.dp) / 2).coerceAtLeast(0.dp)
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = side, end = side, bottom = 24.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = side, end = side, bottom = bottom)) {
             val kopf = page.kopf ?: ForMeHead()
             item(key = "kopf") { Head(kopf, page.stufe ?: ForMeLevel()) }
 
             page.naechstesSpiel?.let { game ->
-                item(key = "spiel") { NextGameCard(game, onShowGame) }
+                item(key = "spiel") { NextGameCard(game) { onShowGame(game.key) } }
             }
             if (page.offeneAntworten > 0) {
                 item(key = "offen") {

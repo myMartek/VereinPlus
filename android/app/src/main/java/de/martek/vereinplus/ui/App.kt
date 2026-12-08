@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.TrendingUp
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Dashboard
@@ -183,6 +184,13 @@ class AppScope internal constructor(
     /** Anleitung aus dem Wiki, etwa "Mitglieder" oder "Home" */
     fun openManual(name: String = "Home") = push { ManualScreen(name) }
 
+    /** Begegnung, die „Nächstes Spiel“ beim nächsten Öffnen zeigen soll (aus „Für mich“) */
+    var nextGameTarget: String?
+        get() = nav.nextGameTarget
+        set(value) {
+            nav.nextGameTarget = value
+        }
+
     /** Mannschaft, die die Spielpläne beim nächsten Öffnen zeigen sollen */
     var scheduleTarget: String?
         get() = nav.scheduleTarget
@@ -200,15 +208,22 @@ val LocalApp = staticCompositionLocalOf<AppScope> { error("Kein AppScope") }
 /** Zurück für Seiten, die über anderen liegen; PageBar zeigt dann einen Pfeil */
 val LocalBack = staticCompositionLocalOf<(() -> Unit)?> { null }
 
-/** Seiten unten in der Leiste; alle anderen unter „Mehr“ */
+/** Eintrag der Leiste unten oder unter „Mehr“ */
 internal data class Dest(val page: String, val label: String, val icon: ImageVector)
 
+/** Kandidaten für die Leiste unten, nach Vorrang; die ersten vier sichtbaren stehen dort, der Rest oben unter „Mehr“ */
 private val TABS = listOf(
     Dest("uebersicht", "Übersicht", Icons.Outlined.Dashboard),
     Dest("naechstes", "Nächstes Spiel", Icons.Outlined.SportsScore),
+    Dest("fuerMich", "Für mich", Icons.Outlined.AccountCircle),
     Dest("mitglieder", "Mitglieder", Icons.Outlined.Groups),
     Dest("spielplan", "Spielpläne", Icons.Outlined.CalendarMonth),
 )
+
+private const val TAB_SLOTS = 4
+
+/** Ohne eigenes Recht immer sichtbar */
+private val ALWAYS = setOf("naechstes", "fuerMich")
 
 private val MORE = listOf(
     Dest("dwz", "DWZ", Icons.AutoMirrored.Outlined.TrendingUp),
@@ -235,13 +250,16 @@ internal class Nav(private val host: EngineHost) {
     var web by mutableStateOf<WebPage?>(null)
     var alert by mutableStateOf<String?>(null)
     var scheduleTarget by mutableStateOf<String?>(null)
+    var nextGameTarget by mutableStateOf<String?>(null)
+    /** Seiten, die gerade unten in der Leiste stehen (nur für goTab, daher kein Compose-Zustand) */
+    var tabPages: List<String> = TABS.take(TAB_SLOTS).map { it.page }
     val stack = mutableStateListOf<StackEntry>()
     private var nextId = 1
 
     fun goTab(page: String) {
         web = null
         stack.clear()
-        if (TABS.any { it.page == page }) {
+        if (page in tabPages) {
             tab = page
             more = null
         } else {
@@ -307,8 +325,10 @@ fun VereinPlusApp(host: EngineHost) {
 
         val current = info
         val pages = current?.pages ?: emptyList()
-        val tabs = TABS.filter { it.page in pages || it.page == "naechstes" }
-        val more = MORE.filter { d ->
+        val visible = TABS.filter { it.page in pages || it.page in ALWAYS }
+        val tabs = visible.take(TAB_SLOTS)
+        nav.tabPages = tabs.map { it.page }
+        val more = visible.drop(TAB_SLOTS) + MORE.filter { d ->
             when (d.page) {
                 "anleitung" -> true
                 "partien" -> current?.sync == true
@@ -398,6 +418,7 @@ fun VereinPlusApp(host: EngineHost) {
                                         when (nav.tab) {
                                             "uebersicht" -> DashboardScreen()
                                             "naechstes" -> NextGameScreen()
+                                            "fuerMich" -> ForMeScreen()
                                             "mitglieder" -> MembersScreen()
                                             "spielplan" -> ScheduleScreen()
                                             else -> {
@@ -432,6 +453,12 @@ fun VereinPlusApp(host: EngineHost) {
 @Composable
 private fun MorePage(page: String) {
     when (page) {
+        // Seiten der Leiste, die dort keinen Platz mehr haben
+        "uebersicht" -> DashboardScreen()
+        "naechstes" -> NextGameScreen()
+        "fuerMich" -> ForMeScreen()
+        "mitglieder" -> MembersScreen()
+        "spielplan" -> ScheduleScreen()
         "dwz" -> DwzScreen()
         "mannschaft" -> TeamsScreen()
         "statistik" -> StatisticsScreen()

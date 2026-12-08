@@ -5085,6 +5085,183 @@ button.fm-notice:hover {
   }
 }
 
+/* Hinweis auf eine Feier unten auf „Für mich“ */
+.fm-page {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.content.fm-with-toast {
+  padding-bottom: 120px;
+}
+
+.fm-toast {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  width: min(520px, calc(100% - 32px));
+  border: 1.5px solid transparent;
+  border-radius: 20px;
+  /* Dünner Rand im Verlauf des Rangs: innen die Fläche, außen der Verlauf */
+  background:
+    linear-gradient(color-mix(in srgb, var(--bg) 82%, transparent), color-mix(in srgb, var(--bg) 82%, transparent)) padding-box,
+    linear-gradient(135deg, var(--bis), var(--von)) border-box;
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  backdrop-filter: blur(20px) saturate(1.6);
+  box-shadow: var(--shadow);
+  transform: translateX(-50%);
+  animation: fm-toast-in 0.45s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+
+.fm-toast-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 4px 10px 12px;
+  border: 0;
+  border-radius: 18px 0 0 18px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fm-toast-medal {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, var(--bis) 0%, var(--von) 100%);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.16);
+  animation: fm-toast-medal 0.8s cubic-bezier(0.2, 0.8, 0.3, 1) 0.1s both;
+}
+
+.fm-toast-symbol {
+  display: flex;
+  color: #fff;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
+}
+
+/* Symbole der großen Feier passen hier verkleinert */
+.fm-toast-symbol > svg {
+  width: 24px;
+  height: 24px;
+}
+
+.fm-toast-symbol > img {
+  width: 30px;
+  height: 30px;
+}
+
+.fm-toast-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.fm-toast-kicker {
+  /* Rang als Schrift: im Hellen abgedunkelt, damit der Kontrast reicht */
+  color: color-mix(in srgb, var(--von) 65%, #000);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.fm-toast-title {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fm-toast-hint {
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.fm-toast-go {
+  display: flex;
+  flex: none;
+  color: var(--text-3);
+}
+
+.fm-toast-close {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-right: 6px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.fm-toast-main:hover .fm-toast-go,
+.fm-toast-close:hover {
+  color: var(--text);
+}
+
+.fm-toast-close:hover {
+  background: var(--bg-hover);
+}
+
+.fm-toast-main:focus-visible,
+.fm-toast-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+@media (prefers-color-scheme: dark) {
+  .fm-toast-kicker {
+    color: var(--bis);
+  }
+}
+
+@keyframes fm-toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 24px);
+  }
+}
+
+@keyframes fm-toast-medal {
+  0% {
+    opacity: 0;
+    transform: scale(0.3) rotate(-120deg);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.12) rotate(10deg);
+  }
+  78% {
+    transform: scale(0.96) rotate(-4deg);
+  }
+  100% {
+    transform: scale(1) rotate(0);
+  }
+}
+
 /* Bewegung reduzieren: nur einblenden */
 @media (prefers-reduced-motion: reduce) {
   .fm-rays,
@@ -5099,6 +5276,11 @@ button.fm-notice:hover {
   .fm-party p,
   .fm-party-xp,
   .fm-party-btn {
+    animation: fm-fade 0.3s ease both;
+  }
+
+  .fm-toast,
+  .fm-toast-medal {
     animation: fm-fade 0.3s ease both;
   }
 

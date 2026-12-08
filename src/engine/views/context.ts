@@ -18,7 +18,7 @@ export function makeContext(state: AppState, today: string): ViewContext {
 }
 
 /** Seiten der App, wie am Desktop; die Einstellungen sind immer erreichbar */
-export const PAGES = ['uebersicht', 'naechstes', 'mitglieder', 'dwz', 'mannschaft', 'statistik', 'spielplan', 'kalender', 'ehrungen', 'listen', 'import', 'partien', 'einstellungen'] as const
+export const PAGES = ['uebersicht', 'naechstes', 'fuerMich', 'mitglieder', 'dwz', 'mannschaft', 'statistik', 'spielplan', 'kalender', 'ehrungen', 'listen', 'import', 'partien', 'einstellungen'] as const
 export type Page = (typeof PAGES)[number]
 
 export function pageAllowed(ctx: ViewContext, page: Page): boolean {

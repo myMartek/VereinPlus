@@ -7,6 +7,7 @@ struct CelebrationView: View {
     let onClose: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .largeTitle) private var medalSize: CGFloat = 180
     @State private var shown = false
     @State private var bounce = 0
     @State private var feedback = 0
@@ -30,31 +31,14 @@ struct CelebrationView: View {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
-            VStack(spacing: 14) {
-                Spacer()
-                medal
-                Text(celebration.kicker)
-                    .font(.subheadline.weight(.semibold)).textCase(.uppercase).tracking(1.5)
-                    .foregroundStyle(colors.last ?? .white)
-                Text(celebration.titel)
-                    .font(.largeTitle.weight(.bold)).multilineTextAlignment(.center)
-                    .foregroundStyle(.white)
-                Text(celebration.text)
-                    .font(.body).multilineTextAlignment(.center)
-                    .foregroundStyle(.white.opacity(0.9))
-                Text(celebration.xpZeile)
-                    .font(.headline).monospacedDigit()
-                    .padding(.horizontal, 14).padding(.vertical, 6)
-                    .background(.white.opacity(0.16), in: Capsule())
-                    .foregroundStyle(.white)
-                    .padding(.top, 4)
-                Spacer()
-                closeButton
+            ViewThatFits(in: .vertical) {
+                content(spacers: true)
+                ScrollView { content(spacers: false) }
             }
-            .padding(24)
-            .frame(maxWidth: 520)
             .opacity(shown ? 1 : 0)
         }
+        // Bewusst immer dunkel: die Feier ist eine eigene Bühne, unabhängig vom Erscheinungsbild
+        .environment(\.colorScheme, .dark)
         .contentShape(Rectangle())
         .onTapGesture(perform: onClose)
         .sensoryFeedback(.success, trigger: feedback)
@@ -77,17 +61,44 @@ struct CelebrationView: View {
         }
     }
 
+    private func content(spacers: Bool) -> some View {
+            VStack(spacing: 14) {
+                if spacers { Spacer() }
+                medal
+                Text(celebration.kicker)
+                    .font(.subheadline.weight(.semibold)).textCase(.uppercase).tracking(1.5)
+                    .foregroundStyle(colors.last ?? .white)
+                Text(celebration.titel)
+                    .font(.largeTitle.weight(.bold)).multilineTextAlignment(.center)
+                    .foregroundStyle(.white)
+                Text(celebration.text)
+                    .font(.body).multilineTextAlignment(.center)
+                    .foregroundStyle(.white.opacity(0.9))
+                Text(celebration.xpZeile)
+                    .font(.headline).monospacedDigit()
+                    .padding(.horizontal, 14).padding(.vertical, 6)
+                    .background(.white.opacity(0.16), in: Capsule())
+                    .foregroundStyle(.white)
+                    .padding(.top, 4)
+                if spacers { Spacer() }
+                closeButton
+            }
+            .padding(24)
+            .frame(maxWidth: 520)
+            .frame(maxWidth: .infinity)
+    }
+
     private var medal: some View {
         ZStack {
             Circle().fill(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
             Circle().strokeBorder(.white.opacity(0.5), lineWidth: 5).padding(10)
             Image(systemName: celebration.symbol)
-                .font(.system(size: 76, weight: .semibold))
+                .font(.system(size: min(medalSize, 260) * 0.42, weight: .semibold))
                 .foregroundStyle(.white)
                 .shadow(color: .black.opacity(0.3), radius: 2, y: 2)
                 .symbolEffect(.bounce, value: bounce)
         }
-        .frame(width: 180, height: 180)
+        .frame(width: min(medalSize, 260), height: min(medalSize, 260))
         .shadow(color: (colors.last ?? .white).opacity(0.55), radius: 30)
         .scaleEffect(reduceMotion ? 1 : (shown ? 1 : 0.3))
         .accessibilityHidden(true)
@@ -103,6 +114,94 @@ struct CelebrationView: View {
             button.buttonStyle(.glassProminent).tint(.white)
         } else {
             button.buttonStyle(.borderedProminent).tint(.white)
+        }
+    }
+}
+
+/// Feier als Toast unten auf „Für mich“: kleine Medaille, Titel, Tipp öffnet das Vollbild. Verschwindet nach zehn Sekunden von selbst,
+/// nicht bei VoiceOver oder sehr großer Schrift; das „×“ und Wischen nach unten schließen sofort.
+struct CelebrationToast: View {
+    let celebration: Celebration
+    /// Wie viele Feiern danach noch warten
+    let weitere: Int
+    let onOpen: () -> Void
+    let onClose: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .headline) private var medal: CGFloat = 48
+    @State private var shown = false
+    @State private var bounce = 0
+    @State private var feedback = 0
+
+    private var colors: [Color] { Rank.colors(celebration.rang) }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Button(action: onOpen) {
+                HStack(spacing: 12) {
+                    ZStack {
+                        Circle().fill(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
+                        Circle().strokeBorder(.white.opacity(0.55), lineWidth: 2).padding(4)
+                        Image(systemName: celebration.symbol)
+                            .font(.system(size: medal * 0.42, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .symbolEffect(.bounce, value: bounce)
+                    }
+                    .frame(width: medal, height: medal)
+                    .shadow(color: (colors.last ?? .clear).opacity(0.6), radius: shown && !reduceMotion ? 10 : 0)
+                    .scaleEffect(reduceMotion ? 1 : (shown ? 1 : 0.4))
+                    .rotationEffect(.degrees(reduceMotion ? 0 : (shown ? 0 : -30)))
+                    .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(celebration.kicker)
+                            .font(.caption.weight(.semibold)).textCase(.uppercase)
+                            .foregroundStyle(Rank.tint(celebration.rang))
+                        Text(celebration.titel)
+                            .font(.headline).lineLimit(2)
+                            .foregroundStyle(.primary)
+                        Text(weitere > 0 ? "Antippen zum Feiern · noch \(weitere) weitere" : "Antippen zum Feiern")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(celebration.kicker): \(celebration.titel)")
+            .accessibilityHint("Zeigt die Feier im Vollbild")
+            .accessibilityIdentifier("forme.toast")
+            Button(action: onClose) {
+                Image(systemName: "xmark").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Schließen")
+            .accessibilityIdentifier("forme.toast.schliessen")
+        }
+        .padding(.leading, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: 520)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .shadow(radius: 8, y: 2)
+        .sensoryFeedback(.success, trigger: feedback)
+        .gesture(DragGesture(minimumDistance: 12).onEnded { if $0.translation.height > 30 { onClose() } })
+        .task {
+            UIAccessibility.post(notification: .announcement, argument: "\(celebration.kicker): \(celebration.titel)")
+            feedback += 1
+            withAnimation(reduceMotion ? .easeIn(duration: 0.2) : .spring(response: 0.55, dampingFraction: 0.55)) { shown = true }
+            if !reduceMotion {
+                try? await Task.sleep(for: .milliseconds(350))
+                bounce += 1
+            }
+            guard !voiceOver, !typeSize.isAccessibilitySize else { return }
+            try? await Task.sleep(for: .seconds(10))
+            if !Task.isCancelled { onClose() }
         }
     }
 }

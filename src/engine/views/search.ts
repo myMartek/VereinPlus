@@ -8,6 +8,7 @@ import { PAGES, pageAllowed, type Page, type View } from './context'
 const PAGE_LABEL: Record<Page, string> = {
   uebersicht: 'Übersicht',
   naechstes: 'Nächstes Spiel',
+  fuerMich: 'Für mich',
   mitglieder: 'Mitglieder',
   dwz: 'DWZ',
   mannschaft: 'Mannschaftskämpfe',

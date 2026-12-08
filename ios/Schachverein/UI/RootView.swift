@@ -93,8 +93,8 @@ private struct TabRoot: View {
     /// Seite, die unter „Mehr“ gerade offen ist
     @State private var morePage: Page?
 
-    private var tabs: [Page] { model.pages.filter { Page.tabs.contains($0) } }
-    private var rest: [Page] { model.pages.filter { !Page.tabs.contains($0) } }
+    private var tabs: [Page] { Page.tabBar(model.pages) }
+    private var rest: [Page] { model.pages.filter { !tabs.contains($0) } }
 
     var body: some View {
         // Klassische Tabs (tabItem/tag): laufen gleich unter iOS 17 und neuer
@@ -138,7 +138,7 @@ private struct TabRoot: View {
 
     /// Zeigt eine Seite: direkt im Tab oder unter „Mehr“ (etwa nach einem Sprung von der Übersicht)
     private func show(_ page: Page) {
-        if Page.tabs.contains(page) {
+        if tabs.contains(page) {
             if tab != page.rawValue { tab = page.rawValue }
         } else {
             if tab != "mehr" { tab = "mehr" }
@@ -258,7 +258,7 @@ struct PageView: View {
 
     /// Wie PAGE_HELP in src/shared/manual.ts
     static let help: [Page: String] = [
-        .uebersicht: "Uebersicht", .naechstes: "Naechstes-Spiel", .mitglieder: "Mitglieder", .dwz: "DWZ",
+        .uebersicht: "Uebersicht", .naechstes: "Naechstes-Spiel", .fuerMich: "Naechstes-Spiel", .mitglieder: "Mitglieder", .dwz: "DWZ",
         .mannschaft: "Mannschaftskaempfe", .statistik: "Statistiken", .spielplan: "Spielplaene", .partien: "FIDE-Partien",
         .kalender: "Kalender", .ehrungen: "Ehrungen", .listen: "Listen-und-Druck", .import: "Import", .einstellungen: "Einstellungen"
     ]
@@ -268,6 +268,7 @@ struct PageView: View {
         switch page {
         case .uebersicht: DashboardPage()
         case .naechstes: NextGamePage()
+        case .fuerMich: ForMePage()
         case .mitglieder: MembersPage()
         case .dwz: DwzPage()
         case .mannschaft: TeamsPage()

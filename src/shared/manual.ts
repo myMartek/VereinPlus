@@ -12,6 +12,7 @@ export const WIKI_WEB = 'https://github.com/myMartek/VereinPlus/wiki'
 export const PAGE_HELP: Record<string, string> = {
   uebersicht: 'Uebersicht',
   naechstes: 'Naechstes-Spiel',
+  fuerMich: 'Naechstes-Spiel',
   mitglieder: 'Mitglieder',
   dwz: 'DWZ',
   mannschaft: 'Mannschaftskaempfe',

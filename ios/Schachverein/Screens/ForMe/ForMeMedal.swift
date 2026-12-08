@@ -64,24 +64,3 @@ struct MedalView: View {
         .accessibilityHidden(true)
     }
 }
-
-/// Karte in der Seite; ab iOS 26 aus Liquid Glass, sonst als Fläche
-extension View {
-    @ViewBuilder
-    func forMeCard(radius: CGFloat = 16) -> some View {
-        if #available(iOS 26.0, *) {
-            self.glassEffect(.regular, in: RoundedRectangle(cornerRadius: radius))
-        } else {
-            self.background(.background.secondary, in: RoundedRectangle(cornerRadius: radius))
-        }
-    }
-}
-
-/// Überschrift eines Abschnitts
-struct ForMeHeading: View {
-    let text: String
-    var body: some View {
-        Text(text).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}

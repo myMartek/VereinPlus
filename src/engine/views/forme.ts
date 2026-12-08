@@ -60,7 +60,14 @@ export const views: Record<string, View> = {
     const s = tally(saisonErgebnisse, rule.ab)
     const g = tally(results, rule.ab)
     const tabelle = playerTable(state.teamResults.filter((r) => r.jahr === saison), rule.ab)
-    const rang = tabelle.findIndex((p) => p.key === key)
+    // Rang wie die Saison-Rangliste unter Statistiken: nach Leistung, ohne Leistung hinten, bei Gleichstand nach Punkten
+    const rangliste = [...tabelle].sort((x, y) => {
+      if (x.leistung === null && y.leistung === null) return y.punkte - x.punkte
+      if (x.leistung === null) return 1
+      if (y.leistung === null) return -1
+      return y.leistung - x.leistung || y.punkte - x.punkte
+    })
+    const platz = rangliste.findIndex((p) => p.key === key)
     const place = playerPlace(state.members, state.teamResults, state.schedule?.ligen, key)
     const naechstesJ = naechstesJubilaeum(jahre)
 
@@ -108,7 +115,7 @@ export const views: Record<string, View> = {
         punkte: fmt(s.punkte, 1),
         quote: percent(s.score),
         leistung: rating(s, rule),
-        rang: rang >= 0 && s.spiele > 0 ? `${rang + 1}. von ${tabelle.length} im Verein` : ''
+        rang: platz >= 0 && s.spiele > 0 ? `${platz + 1}. von ${rangliste.length}` : ''
       },
       karriere: {
         spiele: g.spiele,

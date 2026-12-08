@@ -65,7 +65,7 @@ export function stufeAus(xp: number): Stufe {
 
 // MARK: Achievements
 
-export type Kategorie = 'partien' | 'siege' | 'remis' | 'stark' | 'saison' | 'serie' | 'brett' | 'treue' | 'dwz' | 'punkte' | 'mannschaft'
+export type Kategorie = 'partien' | 'siege' | 'remis' | 'stark' | 'saison' | 'serie' | 'comeback' | 'treue' | 'dwz' | 'punkte' | 'mannschaft'
 
 export interface Achievement {
   id: string
@@ -112,7 +112,7 @@ const DEFS: Def[] = [
   { id: 'ungeschlagen', kategorie: 'saison', titel: ['Ungeschlagene Saison'], symbol: 'shield.fill', ziele: [1], offen: 'Eine Saison mit mindestens 5 Partien ohne Niederlage spielen', erreicht: 'Saison ohne Niederlage' },
   { id: 'perfekt', kategorie: 'saison', titel: ['Perfekte Saison'], symbol: 'star.circle.fill', ziele: [1], offen: 'Eine Saison mit mindestens 4 Partien und 100 % spielen', erreicht: 'Saison mit 100 %' },
   { id: 'serie', kategorie: 'serie', titel: ['Siegesserie', 'Lauf', 'Unhaltbar'], symbol: 'flame.fill', ziele: [3, 5, 8], offen: '{n} Siege in Folge', erreicht: 'Siege in Folge (längste Serie)' },
-  { id: 'brett1', kategorie: 'brett', titel: ['Spitzenbrett', 'Stammgast an Brett 1', 'Brett-1-Säule'], symbol: 'crown.fill', ziele: [1, 10, 25], offen: '{n}× an Brett 1 spielen', erreicht: 'Partien an Brett 1' },
+  { id: 'comeback', kategorie: 'comeback', titel: ['Zurückgeschlagen', 'Stehaufmännchen', 'Unbeirrbar'], symbol: 'arrow.uturn.up.circle.fill', ziele: [1, 5, 15], offen: '{n}× direkt nach einer Niederlage gewinnen', erreicht: 'Siege direkt nach einer Niederlage' },
   { id: 'saisons', kategorie: 'saison', titel: ['Drei Spielzeiten', 'Fünf Spielzeiten', 'Zehn Spielzeiten', 'Zwanzig Spielzeiten'], symbol: 'calendar', ziele: [3, 5, 10, 20], offen: 'In {n} Spielzeiten spielen', erreicht: 'Spielzeiten gespielt' },
   { id: 'punkte', kategorie: 'punkte', titel: ['Punktesammler', 'Fünfzig Punkte', 'Hundert Punkte'], symbol: 'plus.circle.fill', ziele: [10, 50, 100], offen: '{n} Brettpunkte holen', erreicht: 'Brettpunkte geholt' },
   { id: 'mannschaften', kategorie: 'mannschaft', titel: ['Teamplayer', 'Allrounder'], symbol: 'person.3.fill', ziele: [2, 4], offen: 'Für {n} verschiedene Mannschaften spielen', erreicht: 'Mannschaften, für die du gespielt hast' },
@@ -169,7 +169,8 @@ export interface Kennzahlen {
   starkeSiege: number
   laengsteSerie: number
   aktuelleSerie: { art: 'sieg' | 'ungeschlagen' | ''; laenge: number }
-  brett1: number
+  /** Siege direkt nach einer Niederlage */
+  comebacks: number
   saisons: number
   mannschaften: number
   ungeschlageneSaison: boolean
@@ -185,6 +186,8 @@ export function kennzahlen(results: TeamResult[], eigeneDwz: number | null): Ken
   let stark = 0
   let serie = 0
   let laengste = 0
+  let comebacks = 0
+  let vorher: ReturnType<typeof art> | null = null
   for (const r of gewertet) {
     const a = art(r.punkte)
     punkte += r.punkte ?? 0
@@ -192,12 +195,14 @@ export function kennzahlen(results: TeamResult[], eigeneDwz: number | null): Ken
       siege++
       serie++
       laengste = Math.max(laengste, serie)
+      if (vorher === 'niederlage') comebacks++
       if (eigeneDwz !== null && r.gegnerDwz !== null && r.gegnerDwz >= eigeneDwz + 100) stark++
     } else {
       serie = 0
       if (a === 'remis') remis++
       else niederlagen++
     }
+    vorher = a
   }
   // Aktuelle Serie vom Ende her: Siege in Folge, sonst ungeschlagen in Folge
   let sieg = 0
@@ -225,7 +230,7 @@ export function kennzahlen(results: TeamResult[], eigeneDwz: number | null): Ken
     starkeSiege: stark,
     laengsteSerie: laengste,
     aktuelleSerie,
-    brett1: gewertet.filter((r) => r.brett === 1).length,
+    comebacks,
     saisons: proSaison.size,
     mannschaften: new Set(gewertet.map((r) => r.mannschaft).filter(Boolean)).size,
     ungeschlageneSaison: ungeschlagen,
@@ -248,7 +253,7 @@ export function achievements(k: Kennzahlen, member: Member | null, vereinsjahre:
     ungeschlagen: k.ungeschlageneSaison ? 1 : 0,
     perfekt: k.perfekteSaison ? 1 : 0,
     serie: k.laengsteSerie,
-    brett1: k.brett1,
+    comeback: k.comebacks,
     saisons: k.saisons,
     punkte: Math.floor(k.punkte),
     mannschaften: k.mannschaften,

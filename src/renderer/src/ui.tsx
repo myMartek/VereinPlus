@@ -7,6 +7,7 @@ import type { AppState, Member, Status, UpdateInfo } from '../../shared/types'
 export type Page =
   | 'uebersicht'
   | 'naechstes'
+  | 'fuerMich'
   | 'mitglieder'
   | 'dwz'
   | 'mannschaft'
@@ -105,7 +106,9 @@ const ICONS: Record<string, string> = {
   plusCircle: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 8v8M8 12h8',
   sparkle: 'M11 3.5l1.9 5.1 5.1 1.9-5.1 1.9L11 17.5l-1.9-5.1L4 10.5l5.1-1.9zM18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z',
   check: 'M5 12.5l4.5 4.5L19 7.5',
-  lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3'
+  lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
+  // Für mich: Person im Kreis
+  person: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 12.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6M6.2 18.4a6.5 6.5 0 0 1 11.6 0'
 }
 
 export type IconName = keyof typeof ICONS

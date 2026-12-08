@@ -10,16 +10,20 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -29,16 +33,23 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -55,9 +66,11 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -65,18 +78,20 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
 
-// Feiern unter „Für mich“: Medaille, Lichtstrahlen und Konfetti aus Schachfiguren im Vollbild
+// Feiern unter „Für mich“: Hinweis unten, im Vollbild Medaille, Lichtstrahlen und Konfetti aus Schachfiguren
 
 private val Navy = Color(0xFF0E1A33)
 private val GoldText = Color(0xFFFFD54A)
@@ -253,6 +268,96 @@ private fun CelebrationContent(item: ForMeCelebration, onDone: () -> Unit) {
         }
     }
 }
+
+/**
+ * Hinweis unten auf „Für mich“: Medaille (federt und dreht sich ein), Kicker, Titel, „Antippen zum Feiern“.
+ * Antippen öffnet die Feier im Vollbild; × oder sieben Sekunden ohne Zutun gehen zur nächsten.
+ */
+@Composable
+fun ForMeCelebrationToast(item: ForMeCelebration, more: Int, onOpen: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
+    val reduce = rememberReduceMotion()
+    val haptic = LocalHapticFeedback.current
+    val dunkel = isSystemInDarkTheme()
+    val (dark, light) = forMeRankColors(item.rang)
+    // Rang als Schrift: im Hellen abgedunkelt, damit der Kontrast reicht
+    val tint = if (dunkel) light else lerp(dark, Color.Black, 0.35f)
+    val close by rememberUpdatedState(onClose)
+    val enter = remember(item) { Animatable(0f) }
+    val medal = remember(item) { Animatable(if (reduce) 1f else 0f) }
+
+    LaunchedEffect(item) {
+        haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
+        launch { enter.animateTo(1f, if (reduce) tween(250) else spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow)) }
+        if (!reduce) {
+            delay(100)
+            medal.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessLow))
+        }
+    }
+    LaunchedEffect(item) {
+        delay(TOAST_MS)
+        close()
+    }
+
+    Surface(
+        modifier = modifier
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .widthIn(max = 520.dp)
+            .fillMaxWidth()
+            .graphicsLayer {
+                alpha = enter.value.coerceIn(0f, 1f)
+                if (!reduce) translationY = (1f - enter.value) * 32.dp.toPx()
+            }
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 3.dp,
+        shadowElevation = 8.dp,
+        border = BorderStroke(1.dp, Brush.linearGradient(listOf(light, dark))),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier
+                    .weight(1f)
+                    .clickable(onClickLabel = "Feiern", onClick = onOpen)
+                    .padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                ForMeMedal(
+                    item.rang,
+                    item.symbol,
+                    44.dp,
+                    erreicht = true,
+                    modifier = Modifier
+                        .graphicsLayer {
+                            val v = medal.value
+                            alpha = v.coerceIn(0f, 1f)
+                            scaleX = 0.3f + 0.7f * v
+                            scaleY = 0.3f + 0.7f * v
+                            rotationZ = (1f - v) * -120f
+                        }
+                        .clearAndSetSemantics { },
+                )
+                Column(Modifier.weight(1f)) {
+                    Text(item.kopf.uppercase(), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = tint)
+                    Text(item.titel, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        if (more > 0) "Antippen zum Feiern · noch $more weitere" else "Antippen zum Feiern",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            // IconButton: 48 dp Fläche zum Antippen
+            IconButton(onClick = onClose, modifier = Modifier.padding(end = 4.dp)) {
+                Icon(Icons.Outlined.Close, contentDescription = "Hinweis schließen")
+            }
+        }
+    }
+}
+
+private const val TOAST_MS = 7000L
 
 /** Lichtstrahlen, die sich langsam drehen */
 @Composable

@@ -14,6 +14,7 @@ import { Honors } from './pages/Honors'
 import { ImportPage } from './pages/Import'
 import { Lists } from './pages/Lists'
 import { Members } from './pages/Members'
+import { ForMePage } from './pages/ForMe'
 import { NextGamePage } from './pages/NextGame'
 import { ManualPage } from './pages/Manual'
 import { SchedulePage, setTarget } from './pages/Schedule'
@@ -32,6 +33,7 @@ interface Toast {
 const NAV: { page: Page; label: string; icon: Parameters<typeof Icon>[0]['name'] }[] = [
   { page: 'uebersicht', label: 'Übersicht', icon: 'home' },
   { page: 'naechstes', label: 'Nächstes Spiel', icon: 'board' },
+  { page: 'fuerMich', label: 'Für mich', icon: 'person' },
   { page: 'mitglieder', label: 'Mitglieder', icon: 'users' },
   { page: 'dwz', label: 'DWZ', icon: 'chart' },
   { page: 'mannschaft', label: 'Mannschaftskämpfe', icon: 'trophy' },
@@ -275,6 +277,7 @@ export function App() {
           <PageBoundary key={page} onHome={() => setPage(nav[0]?.page ?? 'einstellungen')}>
           {page === 'uebersicht' && <Dashboard />}
           {page === 'naechstes' && <NextGamePage />}
+          {page === 'fuerMich' && <ForMePage />}
           {page === 'mitglieder' && <Members />}
           {page === 'dwz' && <DwzPage />}
           {page === 'mannschaft' && <Teams />}

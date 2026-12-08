@@ -48,7 +48,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -92,32 +91,23 @@ private fun farbeName(farbe: String) = when (farbe) {
 }
 
 /**
- * „Nächstes Spiel“ mit Umschalter oben: „Spiel“ (GameScreen) oder „Für mich“ (forme/ForMe.kt). Die Wahl gilt
- * für dieses Gerät.
- */
-@Composable
-fun NextGameScreen() {
-    val context = LocalContext.current
-    var forMe by remember { mutableStateOf(ForMeStore.forMe(context)) }
-    fun choose(value: Boolean) {
-        forMe = value
-        ForMeStore.setForMe(context, value)
-    }
-    val switcher: @Composable () -> Unit = { NextGameModeSwitch(forMe) { choose(it) } }
-    if (forMe) ForMeScreen(switcher, onShowGame = { choose(false) }) else GameScreen(switcher)
-}
-
-/**
- * „Spiel“: die kommenden Begegnungen für „Ich bin“ mit Spielstätte, eigenem Brett und Farbe,
+ * „Nächstes Spiel“: die kommenden Begegnungen für „Ich bin“ mit Spielstätte, eigenem Brett und Farbe,
  * voraussichtlichem Gegner samt Profil und der ganzen Liga. Gerechnet in src/engine/views/nextgame.ts.
  */
 @Composable
-private fun GameScreen(switcher: @Composable () -> Unit) {
+fun NextGameScreen() {
     val app = LocalApp.current
     /** Gewählte Begegnung; null = die nächste */
     var key by rememberSaveable { mutableStateOf<String?>(null) }
     var list by remember { mutableStateOf<NextGameList?>(null) }
     var menu by remember { mutableStateOf(false) }
+
+    // Aus „Für mich“: diese Begegnung zeigen
+    LaunchedEffect(app.nextGameTarget) {
+        val t = app.nextGameTarget ?: return@LaunchedEffect
+        key = t
+        app.nextGameTarget = null
+    }
 
     // Wie iOS: mit Partiendienst (online, Standard true), damit Elo, FIDE-ID und die Gegnerauswahl da sind
     val args = JsonObject(mapOf("key" to (key?.let(::JsonPrimitive) ?: JsonNull), "online" to JsonPrimitive(true), "suche" to JsonPrimitive("")))
@@ -170,7 +160,6 @@ private fun GameScreen(switcher: @Composable () -> Unit) {
                 }
             }
         }
-        switcher()
         LoadedContent(state) { d ->
             val data = d.data
             val spiel = data.spiel

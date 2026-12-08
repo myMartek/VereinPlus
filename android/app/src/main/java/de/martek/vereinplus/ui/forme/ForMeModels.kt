@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowUp
 import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Stars
 import androidx.compose.ui.graphics.Color
@@ -165,8 +166,7 @@ fun forMeSymbol(a: ForMeAchievement): ForMeSymbol = when (a.kategorie) {
         else -> ForMeSymbol(Icons.Filled.CalendarMonth)
     }
     "serie" -> ForMeSymbol(Icons.Filled.LocalFireDepartment)
-    // Krone: der König als Zeichen
-    "brett" -> ForMeSymbol(glyph = "♔")
+    "comeback" -> ForMeSymbol(Icons.Filled.Replay)
     "treue" -> ForMeSymbol(Icons.Filled.Favorite)
     "dwz" -> ForMeSymbol(Icons.AutoMirrored.Filled.TrendingUp)
     "punkte" -> ForMeSymbol(Icons.Filled.AddCircle)
@@ -233,17 +233,9 @@ data class ForMeCelebration(
 object ForMeStore {
     private const val PREFS = "forme"
     private const val SEEN = "forme.gesehen"
-    private const val MODE = "naechstes.modus"
     private val json = Json { ignoreUnknownKeys = true }
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-
-    /** Gewählter Teil unter „Nächstes Spiel“: true = „Für mich“ */
-    fun forMe(context: Context) = prefs(context).getString(MODE, "spiel") == "fuermich"
-
-    fun setForMe(context: Context, value: Boolean) {
-        prefs(context).edit().putString(MODE, if (value) "fuermich" else "spiel").apply()
-    }
 
     fun seen(context: Context): ForMeSeen? =
         prefs(context).getString(SEEN, null)?.let { runCatching { json.decodeFromString(ForMeSeen.serializer(), it) }.getOrNull() }

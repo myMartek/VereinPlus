@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Seiten der App, wie in der Seitenleiste der Desktop-App
 enum Page: String, CaseIterable, Identifiable, Hashable, Sendable {
-    case uebersicht, naechstes, mitglieder, mannschaft, spielplan, dwz, statistik, kalender, ehrungen, listen, `import`, partien, einstellungen, anleitung
+    case uebersicht, naechstes, fuerMich, mitglieder, mannschaft, spielplan, dwz, statistik, kalender, ehrungen, listen, `import`, partien, einstellungen, anleitung
 
     var id: String { rawValue }
 
@@ -12,6 +12,7 @@ enum Page: String, CaseIterable, Identifiable, Hashable, Sendable {
         switch self {
         case .uebersicht: "Übersicht"
         case .naechstes: "Nächstes Spiel"
+        case .fuerMich: "Für mich"
         case .mitglieder: "Mitglieder"
         case .dwz: "DWZ"
         case .mannschaft: "Mannschaftskämpfe"
@@ -39,6 +40,7 @@ enum Page: String, CaseIterable, Identifiable, Hashable, Sendable {
         switch self {
         case .uebersicht: "house"
         case .naechstes: "checkerboard.rectangle"
+        case .fuerMich: "person.crop.circle"
         case .mitglieder: "person.2"
         case .dwz: "chart.bar"
         case .mannschaft: "trophy"
@@ -54,16 +56,21 @@ enum Page: String, CaseIterable, Identifiable, Hashable, Sendable {
         }
     }
 
-    /// Recht, das die Seite sichtbar macht (TAB_RIGHTS); Einstellungen, Nächstes Spiel und FIDE-Partien sind immer erreichbar
+    /// Recht, das die Seite sichtbar macht (TAB_RIGHTS); Einstellungen, Nächstes Spiel, Für mich und FIDE-Partien sind immer erreichbar
     var right: String? {
         switch self {
-        case .einstellungen, .naechstes, .partien, .anleitung: nil
+        case .einstellungen, .naechstes, .fuerMich, .partien, .anleitung: nil
         default: "tab.\(rawValue)"
         }
     }
 
-    /// Diese Seiten stehen auf dem iPhone direkt in der Tab-Leiste, der Rest unter „Mehr“
-    static let tabs: [Page] = [.uebersicht, .naechstes, .mitglieder, .spielplan]
+    /// Kandidaten für die Tab-Leiste auf dem iPhone, nach Vorrang; die ersten vier sichtbaren stehen dort, der Rest unter „Mehr“
+    static let tabs: [Page] = [.uebersicht, .naechstes, .fuerMich, .mitglieder, .spielplan]
+
+    /// Tab-Leiste aus den sichtbaren Seiten: höchstens vier plus „Mehr“
+    static func tabBar(_ visible: [Page]) -> [Page] {
+        Array(tabs.filter { visible.contains($0) }.prefix(4))
+    }
 }
 
 /// Anfrage der Engine, die die Oberfläche erledigt (Datei wählen, Teilen, Mail, Link)
