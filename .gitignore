@@ -39,3 +39,6 @@ xcuserdata/
 ios/vendor/
 ios/.bundle/
 ios/fastlane/README.md
+
+# Wiki-Bilder: erzeugte Demo-Daten, Stockfish, Vite- und Electron-Cache
+scripts/wiki-screens/.cache/

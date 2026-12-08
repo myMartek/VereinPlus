@@ -20,7 +20,11 @@
     "build:server": "vite build --config server/vite.config.ts",
     "build:engine": "vite build --config vite.engine.config.ts",
     "ios:project": "npm run build:engine && cd ios && xcodegen generate",
-    "build:android-web": "vite build --config vite.android.config.ts"
+    "build:android-web": "vite build --config vite.android.config.ts",
+    "wiki:setup": "node scripts/wiki-screens/setup.mjs",
+    "wiki:preview": "vite --config scripts/wiki-screens/vite.config.mjs",
+    "wiki:shoot": "electron scripts/wiki-screens/shoot.cjs",
+    "wiki:sync-server": "npm run build:server && PORT=8799 HOST=127.0.0.1 DATA_DIR=scripts/wiki-screens/.cache/sync GAMES_LICHESS=0 SCHEDULE_AUTO=0 node server/dist/sync-server.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",
