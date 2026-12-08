@@ -56,6 +56,10 @@ export function App() {
   const [searching, setSearching] = useState(false)
   const [toasts, setToasts] = useState<Toast[]>([])
   const [manualTarget, setManualTarget] = useState('Home')
+  // Schmale Fenster: Seitenleiste als Menü (per CSS nur unter 760 px sichtbar)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const toggleMenu = useCallback(() => setMenuOpen((o) => !o), [])
+  useEffect(() => setMenuOpen(false), [page])
   const openManual = useCallback((name?: string) => {
     setManualTarget(name || 'Home')
     setPage('anleitung')
@@ -70,7 +74,7 @@ export function App() {
 
   useEffect(() => {
     if (!state) return
-    document.body.className = state.platform === 'darwin' ? 'mac' : 'win'
+    document.body.className = state.platform === 'darwin' ? 'mac' : state.platform === 'android' ? 'win android' : 'win'
     if (state.accentColor) document.documentElement.style.setProperty('--accent', state.accentColor)
   }, [state])
 
@@ -166,6 +170,7 @@ export function App() {
     openPlayer,
     openManual,
     manualTarget,
+    toggleMenu,
     toast,
     update,
     updateProgress: progress,
@@ -175,7 +180,8 @@ export function App() {
 
   return (
     <Ctx.Provider value={ctx}>
-      <div className="app">
+      <div className={'app' + (menuOpen ? ' menu-open' : '')}>
+        {menuOpen && <div className="menu-scrim" onClick={() => setMenuOpen(false)} />}
         <aside className="sidebar">
           <div className="brand">
             <img className={'brand-logo' + (state.logo ? '' : ' app')} src={state.logo || appIcon} alt="" />

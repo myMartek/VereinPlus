@@ -1,0 +1,30 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Version wie die Desktop-App (package.json); versionCode zählt mit jedem Build hoch
+def pkg = new groovy.json.JsonSlurper().parse(file('../../package.json'))
+
+android {
+    namespace = 'de.martek.vereinplus'
+    compileSdk = 37
+
+    defaultConfig {
+        applicationId = 'de.martek.schach.mitgliederverwaltung'
+        minSdk = 26
+        targetSdk = 36
+        versionCode = (System.currentTimeMillis() / 60000L) as int
+        versionName = pkg.version
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled = false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}

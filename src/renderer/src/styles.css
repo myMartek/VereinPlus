@@ -4166,3 +4166,139 @@ tr.off td {
   border-top: 1px solid var(--border);
   margin: 18px 0;
 }
+
+/* ---------- Schmale Fenster (Android-Handy): Seitenleiste als Menü ---------- */
+.menu-btn,
+.menu-scrim {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sidebar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 60;
+    width: min(280px, 82vw);
+    overflow-y: auto;
+    transform: translateX(-105%);
+    transition: transform 0.2s ease;
+    background: var(--bg-soft);
+  }
+
+  .app.menu-open .sidebar {
+    transform: none;
+    box-shadow: var(--shadow);
+  }
+
+  .menu-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 55;
+    background: rgba(0, 0, 0, 0.32);
+  }
+
+  .menu-btn {
+    display: inline-flex;
+    padding: 6px;
+    margin-left: -6px;
+  }
+
+  .toolbar,
+  body.win .toolbar {
+    flex-wrap: wrap;
+    gap: 8px;
+    min-height: 50px;
+    padding: 6px 12px;
+  }
+
+  .toolbar h1 {
+    font-size: 19px;
+  }
+
+  .toolbar .spacer {
+    flex-basis: 100%;
+    height: 0;
+  }
+
+  .content {
+    padding: 12px;
+  }
+
+  .card {
+    overflow-x: auto;
+  }
+
+  .grid.cols-2,
+  .grid.league {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .grid.tiles {
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  }
+
+  .overlay {
+    align-items: stretch;
+  }
+
+  .dialog,
+  .dialog.small,
+  .dialog.wide,
+  body.win .dialog {
+    width: 100vw;
+    max-height: 100%;
+    border-radius: 0;
+  }
+
+  .dialog-head,
+  .dialog-body,
+  .dialog-foot {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+
+  .dialog-foot {
+    flex-wrap: wrap;
+  }
+
+  .manual-nav {
+    display: none;
+  }
+
+  .segmented {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .manual {
+    padding: 14px 14px 40px;
+  }
+
+  table {
+    font-size: calc(var(--fs) - 1px);
+  }
+}
+
+/* Android: kein Fensterrahmen zum Ziehen, Tastenkürzel ohne Tastatur */
+body.android .nav-search kbd {
+  display: none;
+}
+
+/* Android: keine Titelleiste wie unter Windows */
+body.android .main {
+  margin-top: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+body.android .app::before {
+  display: none;
+}

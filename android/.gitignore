@@ -1,0 +1,6 @@
+.gradle/
+build/
+app/build/
+local.properties
+# Entsteht mit npm run build:android-web
+app/src/main/assets/web/

@@ -1,0 +1,16 @@
+// Android-App von Verein+ (ab 2.10): Gerüst in Java, Oberfläche und Engine als Web-Seite in den Assets
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = 'VereinPlus'
+include ':app'

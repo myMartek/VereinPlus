@@ -19,7 +19,8 @@
     "pack:code": "node scripts/code-package.mjs",
     "build:server": "vite build --config server/vite.config.ts",
     "build:engine": "vite build --config vite.engine.config.ts",
-    "ios:project": "npm run build:engine && cd ios && xcodegen generate"
+    "ios:project": "npm run build:engine && cd ios && xcodegen generate",
+    "build:android-web": "vite build --config vite.android.config.ts"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",
