@@ -21,6 +21,9 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
@@ -36,7 +39,7 @@ class EngineException(message: String) : Exception(message)
  * gibt, zeigt dieselbe WebView mit der Oberfläche der Desktop-App.
  */
 @SuppressLint("SetJavaScriptEnabled", "AddJavascriptInterface")
-class EngineHost(private val activity: Activity) : Bridge.Native {
+class EngineHost(val activity: Activity) : Bridge.Native {
     val web = WebView(activity)
     val bridge: Bridge
 
@@ -52,6 +55,15 @@ class EngineHost(private val activity: Activity) : Bridge.Native {
 
     /** Stand der App; null bis die Engine läuft */
     val info = MutableStateFlow<AppInfo?>(null)
+
+    /** Fortschritt eines längeren Abrufs (erledigt, gesamt); null, solange keiner läuft */
+    val progress = MutableStateFlow<Pair<Int, Int>?>(null)
+
+    /** Für Argumente an die Engine: alle Felder, auch leere und null (die Engine erwartet sie vollständig) */
+    val jsonOut = Json {
+        encodeDefaults = true
+        explicitNulls = true
+    }
 
     /** Ein Dialog der Web-Oberfläche, den eine native Seite geöffnet hat, ist wieder zu */
     val closed = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
@@ -109,6 +121,11 @@ class EngineHost(private val activity: Activity) : Bridge.Native {
                 }
             }
             "closed" -> closed.tryEmit(Unit)
+            "progress" -> runCatching { this.json.parseToJsonElement(json).jsonObject }.onSuccess { o ->
+                val done = o["done"]?.jsonPrimitive?.intOrNull ?: 0
+                val total = o["total"]?.jsonPrimitive?.intOrNull ?: 0
+                progress.value = if (total <= 0 || done >= total) null else done to total
+            }
         }
     }
 

@@ -54,6 +54,21 @@ function signerFallback(members: Member[]): Settings['urkunde'] {
 }
 
 export const views: Record<string, View> = {
+  /** Teile des Stands für Oberflächen ohne den ganzen Stand (Android) */
+  state: (ctx) => {
+    const s = ctx.state
+    return {
+      settings: s.settings,
+      logo: s.logo,
+      version: s.version,
+      mitglieder: s.members.length,
+      einzelergebnisse: s.teamResults.length,
+      sync: s.sync ? { verein: s.sync.verein, memberId: s.sync.memberId } : null,
+      syncPair: !!s.syncPair,
+      mannschaften: Object.fromEntries(s.members.filter((m) => m.mannschaft).map((m) => [m.id, m.mannschaft]))
+    }
+  },
+
   /** Reiter „Allgemein“ */
   page: (ctx) => {
     const { settings, members, dwz } = ctx.state

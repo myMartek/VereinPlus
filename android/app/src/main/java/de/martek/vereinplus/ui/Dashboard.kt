@@ -102,16 +102,13 @@ private fun DashboardContent(data: DashboardData) {
                             listOf(flow.map { it.zugaenge }, flow.map { it.abgaenge }),
                             listOf(MaterialTheme.colorScheme.primary, Color.Gray),
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Legend("Zugänge", MaterialTheme.colorScheme.primary)
-                            Legend("Abgänge", Color.Gray)
-                        }
+                        Legend(listOf("Zugänge" to MaterialTheme.colorScheme.primary, "Abgänge" to Color.Gray))
                     }
                 }
             }
         }
         data.bestand?.let { stock ->
-            card("bestand") { SectionCard("Mitgliederbestand zum Jahresende") { LineChart(stock.map { it.jahr.toString() }, stock.map { it.count }) } }
+            card("bestand") { SectionCard("Mitgliederbestand zum Jahresende") { LineChart(stock.map { it.jahr.toString() }, listOf(ChartSeries("Mitglieder", MaterialTheme.colorScheme.primary, stock.map { it.count.toDouble() }))) } }
         }
         data.zusammensetzung?.let { c -> card("zus") { SectionCard("Zusammensetzung") { Composition(c) } } }
         data.aufstellungen.forEach { lineup ->
@@ -228,82 +225,3 @@ private fun CompositionRow(label: String, count: Int, color: Color = MaterialThe
     }
 }
 
-@Composable
-private fun Legend(label: String, color: Color) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(10.dp).background(color, RoundedCornerShape(2.dp)))
-        Spacer(Modifier.width(6.dp))
-        Text(label, style = MaterialTheme.typography.bodySmall)
-    }
-}
-
-/**
- * Säulen je Beschriftung; mehrere Reihen nebeneinander. Zahlen über den Säulen, Jahreszahlen nur so dicht,
- * wie sie in ihre Spalte passen.
- */
-@Composable
-private fun BarChart(labels: List<String>, series: List<List<Int>>, colors: List<Color>) {
-    val measurer = rememberTextMeasurer()
-    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val max = series.flatten().maxOrNull()?.coerceAtLeast(1) ?: 1
-    Canvas(Modifier.fillMaxWidth().height(180.dp)) {
-        val n = labels.size.coerceAtLeast(1)
-        val bottom = size.height - 18.dp.toPx()
-        val top = 14.dp.toPx()
-        val column = size.width / n
-        val gap = column * 0.18f
-        val barW = (column - gap) / series.size
-        val step = when {
-            column >= 30.dp.toPx() -> 1
-            column >= 14.dp.toPx() -> 2
-            else -> 3
-        }
-        labels.forEachIndexed { i, label ->
-            series.forEachIndexed { s, values ->
-                val v = values.getOrElse(i) { 0 }
-                val h = (bottom - top) * v / max
-                val x = i * column + gap / 2 + s * barW
-                drawRoundRect(colors[s], Offset(x, bottom - h), Size(barW * 0.92f, h), CornerRadius(3.dp.toPx()))
-                if (v > 0) label(measurer, "$v", x + barW / 2, bottom - h - 12.dp.toPx(), labelColor, 9)
-            }
-            if ((n - 1 - i) % step == 0) label(measurer, label, i * column + column / 2, bottom + 3.dp.toPx(), labelColor, 10)
-        }
-    }
-}
-
-/** Linie mit Punkten; erste und letzte Jahreszahl sowie jede, die noch Platz hat */
-@Composable
-private fun LineChart(labels: List<String>, values: List<Int>) {
-    val measurer = rememberTextMeasurer()
-    val color = MaterialTheme.colorScheme.primary
-    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
-    if (values.isEmpty()) return
-    val max = values.max().coerceAtLeast(1)
-    val min = (values.min() * 0.8).toInt()
-    Canvas(Modifier.fillMaxWidth().height(170.dp)) {
-        val bottom = size.height - 18.dp.toPx()
-        val top = 16.dp.toPx()
-        val left = 12.dp.toPx()
-        val right = size.width - 12.dp.toPx()
-        val n = values.size
-        fun x(i: Int) = if (n == 1) (left + right) / 2 else left + (right - left) * i / (n - 1)
-        fun y(v: Int) = bottom - (bottom - top) * (v - min) / (max - min).coerceAtLeast(1)
-        val path = Path()
-        values.forEachIndexed { i, v -> if (i == 0) path.moveTo(x(i), y(v)) else path.lineTo(x(i), y(v)) }
-        drawPath(path, color, style = Stroke(2.dp.toPx()))
-        val spacing = (right - left) / n.coerceAtLeast(1)
-        val step = if (spacing >= 34.dp.toPx()) 1 else if (spacing >= 17.dp.toPx()) 2 else 4
-        values.forEachIndexed { i, v ->
-            drawCircle(color, 3.dp.toPx(), Offset(x(i), y(v)))
-            if (i == n - 1 || (n - 1 - i) % step == 0) {
-                label(measurer, "$v", x(i), y(v) - 15.dp.toPx(), labelColor, 9)
-                label(measurer, labels[i], x(i), bottom + 3.dp.toPx(), labelColor, 10)
-            }
-        }
-    }
-}
-
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.label(measurer: TextMeasurer, text: String, cx: Float, y: Float, color: Color, sizeSp: Int) {
-    val layout = measurer.measure(text, TextStyle(fontSize = sizeSp.sp, color = color))
-    drawText(layout, topLeft = Offset(cx - layout.size.width / 2f, y))
-}

@@ -321,4 +321,7 @@ const mail: View = (ctx, args: { current?: string[]; group?: string; separator?:
   }
 }
 
-export const views: Record<string, View> = { list, detail, check, mail }
+/** Ein Mitglied, wie dieses Gerät es sieht; null, wenn es fehlt. Für Oberflächen ohne den ganzen Stand (Android) */
+const get: View = (ctx, args: { id?: string } | null) => visibleMembers(ctx).find((m) => m.id === args?.id) ?? null
+
+export const views: Record<string, View> = { list, detail, check, mail, get }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -27,10 +28,11 @@ import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.MilitaryTech
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Print
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SportsScore
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -40,7 +42,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -50,40 +52,149 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import de.martek.vereinplus.AppInfo
 import de.martek.vereinplus.EngineHost
+import de.martek.vereinplus.Fixture
+import de.martek.vereinplus.PrintJob
+import de.martek.vereinplus.Printer
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonElement
 
-/** Engine, Stand und Navigation für alle Seiten */
-class AppScope(
+/** Eine Detailseite über den Reitern (Mitglied, Spieler, Planer, Profil …) */
+class StackEntry(val id: Int, val content: @Composable () -> Unit)
+
+/**
+ * Alles, was eine Seite braucht: Engine, Stand, Meldungen und Navigation. Seiten holen es mit LocalApp.current.
+ * Wie AppModel in der iOS-App (ios/Schachverein/Model/AppModel.swift).
+ */
+class AppScope internal constructor(
     val host: EngineHost,
     val info: AppInfo,
     val snackbar: SnackbarHostState,
-    /** Seite der Desktop-Oberfläche zeigen; modal: zurück zur nativen Seite, sobald der Dialog zu ist */
-    val openWeb: (page: String, member: String?, player: String?, team: String?, modal: Boolean) -> Unit,
-    val goTab: (String) -> Unit,
+    val scope: CoroutineScope,
+    private val nav: Nav,
 ) {
-    fun openMember(id: String, page: String = "mitglieder") = openWeb(page, id, null, null, true)
-    fun openPlayer(name: String, page: String = "statistik") = openWeb(page, null, name, null, true)
+    // MARK: Engine
+
+    /** Ansicht aus src/engine/views, etwa "members.list"; wirft EngineException mit lesbarer Meldung */
+    suspend inline fun <reified T> view(name: String, args: JsonElement? = null): T = host.view(name, args)
+
+    /** Methode der Api (wie window.api am Desktop); Ergebnis als JSON-Text */
+    suspend fun call(method: String, vararg args: JsonElement): String = host.call(method, *args)
+
+    /** Methode der Api mit Ergebnis als Kotlin-Objekt */
+    suspend inline fun <reified T> callAs(method: String, vararg args: JsonElement): T = host.json.decodeFromString(host.call(method, *args))
+
+    /** JSON-Wert aus einem @Serializable-Objekt, für Argumente von view/call; mit allen Feldern, auch null und Vorgaben */
+    inline fun <reified T> encode(value: T): JsonElement = host.jsonOut.encodeToJsonElement(kotlinx.serialization.serializer<T>(), value)
+
+    /** Fortschritt eines längeren Abrufs (erledigt, gesamt) als Zustand; null, solange keiner läuft */
+    val progress get() = host.progress
+
+    fun can(right: String) = info.can(right)
+    val pages: List<String> get() = info.pages
+
+    // MARK: Meldungen
+
+    /** Kurze Meldung unten */
+    fun toast(text: String) {
+        scope.launch { snackbar.showSnackbar(text) }
+    }
+
+    /** Fehler oder wichtige Nachricht als Dialog */
+    fun alert(text: String) {
+        nav.alert = text
+    }
+
+    /** Arbeit im Hintergrund; Fehler als Dialog, sonst optional eine kurze Meldung (wie model.perform in iOS) */
+    fun perform(success: String? = null, work: suspend () -> Unit) {
+        scope.launch {
+            try {
+                work()
+                if (success != null) snackbar.showSnackbar(success)
+            } catch (e: Exception) {
+                alert(e.message ?: e.toString())
+            }
+        }
+    }
+
+    /** Druckauftrag einer Ansicht (src/engine/views/print.ts) über den Druckdialog von Android; dort auch „Als PDF speichern“ */
+    fun print(job: PrintJob) = Printer.print(host.activity, job)
+
+    /** Ansicht laden, die einen Druckauftrag liefert, und drucken */
+    fun printView(name: String, args: JsonElement? = null) = perform { print(view<PrintJob>(name, args)) }
+
+    // MARK: Navigation
+
+    /** Reiter oder Seite unter „Mehr“ zeigen ("uebersicht", "kalender", …) */
+    fun goTab(page: String) = nav.goTab(page)
+
+    /** Detailseite über die aktuelle Seite legen; Zurück schließt sie */
+    fun push(content: @Composable () -> Unit) = nav.push(content)
+
+    /** Oberste Detailseite schließen */
+    fun pop() = nav.pop()
+
+    /** Mitglied ansehen und bearbeiten; null legt ein neues an */
+    fun openMember(id: String?) = push { MemberDetailScreen(id) }
+
+    /** Spielerstatistik (Mannschaftskämpfe) für einen Namen wie „Nachname, Vorname“ */
+    fun openPlayer(name: String) = push { PlayerStatsScreen(name) }
+
+    /** Profil eines Spielers im Partiendienst (FIDE-Partien); farbe: weiss/schwarz für den Eröffnungs-Explorer */
+    fun openGamesProfile(fideId: String, name: String, farbe: String? = null) = push { GamesProfileScreen(fideId, name, farbe) }
+
+    /** Planer eines Spieltags (Zu- und Absagen, Aufstellung) */
+    fun openPlanner(mannschaft: String, fixture: String) = push { PlannerScreen(mannschaft, fixture) }
+
+    /** Spielbericht einer gespielten Begegnung */
+    fun openReport(fixture: Fixture) = push { MatchReportScreen(fixture) }
+
+    /** Ergebnisse, die vom Verband abweichen (Sync-Dienst) */
+    fun openConflicts() = push { ConflictsScreen() }
+
+    /** Suche über alles */
+    fun openSearch() = push { SearchScreen() }
+
+    /** Anleitung aus dem Wiki, etwa "Mitglieder" oder "Home" */
+    fun openManual(name: String = "Home") = push { ManualScreen(name) }
+
+    /** Mannschaft, die die Spielpläne beim nächsten Öffnen zeigen sollen */
+    var scheduleTarget: String?
+        get() = nav.scheduleTarget
+        set(value) {
+            nav.scheduleTarget = value
+        }
+
+    /** Notlösung: Seite der Desktop-Oberfläche zeigen; modal: zurück, sobald ihr Dialog zu ist */
+    fun openWeb(page: String, member: String? = null, player: String? = null, team: String? = null, modal: Boolean = false) =
+        nav.openWeb(page, member, player, team, modal)
 }
 
 val LocalApp = staticCompositionLocalOf<AppScope> { error("Kein AppScope") }
 
+/** Zurück für Seiten, die über anderen liegen; PageBar zeigt dann einen Pfeil */
+val LocalBack = staticCompositionLocalOf<(() -> Unit)?> { null }
+
 /** Seiten unten in der Leiste; alle anderen unter „Mehr“ */
-private data class Dest(val page: String, val label: String, val icon: ImageVector)
+internal data class Dest(val page: String, val label: String, val icon: ImageVector)
 
 private val TABS = listOf(
     Dest("uebersicht", "Übersicht", Icons.Outlined.Dashboard),
@@ -100,7 +211,7 @@ private val MORE = listOf(
     Dest("ehrungen", "Ehrungen", Icons.Outlined.MilitaryTech),
     Dest("listen", "Listen & Druck", Icons.Outlined.Print),
     Dest("import", "Import", Icons.Outlined.FileUpload),
-    Dest("partien", "Partien", Icons.Outlined.Extension),
+    Dest("partien", "FIDE-Partien", Icons.Outlined.Extension),
     Dest("einstellungen", "Einstellungen", Icons.Outlined.Settings),
     Dest("anleitung", "Anleitung", Icons.AutoMirrored.Outlined.MenuBook),
 )
@@ -108,7 +219,62 @@ private val MORE = listOf(
 private const val MEHR = "mehr"
 
 /** Seite in der Web-Oberfläche; back: Reiter, zu dem Zurück führt */
-private data class WebPage(val page: String, val back: String, val modal: Boolean)
+internal data class WebPage(val page: String, val back: String, val modal: Boolean)
+
+/** Zustand der Navigation: Reiter, Seite unter „Mehr“, Detailseiten, Web-Seite */
+internal class Nav(private val host: EngineHost) {
+    var tab by mutableStateOf("uebersicht")
+    var more by mutableStateOf<String?>(null)
+    var web by mutableStateOf<WebPage?>(null)
+    var alert by mutableStateOf<String?>(null)
+    var scheduleTarget by mutableStateOf<String?>(null)
+    val stack = mutableStateListOf<StackEntry>()
+    private var nextId = 1
+
+    fun goTab(page: String) {
+        web = null
+        stack.clear()
+        if (TABS.any { it.page == page }) {
+            tab = page
+            more = null
+        } else {
+            tab = MEHR
+            more = page
+        }
+    }
+
+    fun push(content: @Composable () -> Unit) {
+        web = null
+        stack.add(StackEntry(nextId++, content))
+    }
+
+    fun pop() {
+        if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex)
+    }
+
+    fun openWeb(page: String, member: String?, player: String?, team: String?, modal: Boolean) {
+        web = WebPage(page, tab, modal)
+        if (page == "anleitung") host.open(page = "anleitung") else host.open(page, member, player, team, modal)
+    }
+
+    /** Zurück: Web-Dialog, Detailseite, Seite unter „Mehr“, Reiter; false, wenn die App schließen soll */
+    fun back(): Boolean {
+        val w = web
+        when {
+            w != null -> host.back { closedDialog ->
+                if (!closedDialog) {
+                    web = null
+                    tab = w.back
+                }
+            }
+            stack.isNotEmpty() -> pop()
+            more != null -> more = null
+            tab != "uebersicht" -> tab = "uebersicht"
+            else -> return false
+        }
+        return true
+    }
+}
 
 @Composable
 fun VereinPlusTheme(content: @Composable () -> Unit) {
@@ -127,10 +293,10 @@ fun VereinPlusApp(host: EngineHost) {
     VereinPlusTheme {
         val info by host.info.collectAsState()
         val snackbar = remember { SnackbarHostState() }
-        var tab by rememberSaveable { mutableStateOf("uebersicht") }
-        var web by remember { mutableStateOf<WebPage?>(null) }
+        val nav = remember { Nav(host) }
         val activity = LocalActivity.current
         val scope = rememberCoroutineScope()
+        val holder = rememberSaveableStateHolder()
 
         val current = info
         val pages = current?.pages ?: emptyList()
@@ -138,45 +304,19 @@ fun VereinPlusApp(host: EngineHost) {
         val more = MORE.filter { d ->
             when (d.page) {
                 "anleitung" -> true
-                "partien" -> current?.sync == true && "partien" in pages
+                "partien" -> current?.sync == true
                 else -> d.page in pages
             }
         }
 
         // Ein Dialog, den eine native Seite in der Web-Oberfläche geöffnet hat, ist zu
         LaunchedEffect(host) {
-            host.closed.collect { if (web?.modal == true) web = null }
+            host.closed.collect { if (nav.web?.modal == true) nav.web = null }
         }
 
-        fun openWeb(page: String, member: String?, player: String?, team: String?, modal: Boolean) {
-            web = WebPage(page, tab, modal)
-            if (page == "anleitung") host.open(page = "anleitung") else host.open(page, member, player, team, modal)
-        }
+        BackHandler { if (!nav.back()) activity?.finish() }
 
-        BackHandler {
-            val w = web
-            when {
-                w != null -> host.back { closedDialog ->
-                    if (!closedDialog) {
-                        web = null
-                        tab = w.back
-                    }
-                }
-                tab != "uebersicht" -> tab = "uebersicht"
-                else -> activity?.finish()
-            }
-        }
-
-        val appScope = AppScope(
-            host = host,
-            info = current ?: AppInfo(),
-            snackbar = snackbar,
-            openWeb = ::openWeb,
-            goTab = { page ->
-                web = null
-                if (TABS.any { it.page == page }) tab = page else openWeb(page, null, null, null, false).also { tab = MEHR }
-            },
-        )
+        val appScope = AppScope(host, current ?: AppInfo(), snackbar, scope, nav)
 
         Scaffold(
             snackbarHost = { SnackbarHost(snackbar) },
@@ -184,10 +324,12 @@ fun VereinPlusApp(host: EngineHost) {
                 NavigationBar {
                     (tabs + Dest(MEHR, "Mehr", Icons.Outlined.MoreHoriz)).forEach { d ->
                         NavigationBarItem(
-                            selected = (web?.back ?: tab) == d.page,
+                            selected = (nav.web?.back ?: nav.tab) == d.page,
                             onClick = {
-                                web = null
-                                tab = d.page
+                                nav.web = null
+                                nav.stack.clear()
+                                if (nav.tab == d.page && d.page == MEHR) nav.more = null
+                                nav.tab = d.page
                             },
                             icon = { Icon(d.icon, contentDescription = null) },
                             label = { Text(d.label, maxLines = 1) },
@@ -197,7 +339,7 @@ fun VereinPlusApp(host: EngineHost) {
             },
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).imePadding()) {
-                // Die WebView bleibt immer im Fenster, damit die Engine weiterläuft; sichtbar nur für Web-Seiten
+                // Die WebView bleibt immer im Fenster, damit die Engine weiterläuft; die native Seite liegt deckend darüber
                 // (MATCH_PARENT: mit WRAP_CONTENT, der Vorgabe von AndroidView, rechnet die Seite mit Höhe 0)
                 AndroidView(
                     factory = {
@@ -208,7 +350,7 @@ fun VereinPlusApp(host: EngineHost) {
                     },
                     modifier = Modifier.fillMaxSize(),
                 )
-                if (web == null) {
+                if (nav.web == null) {
                     Box(
                         Modifier
                             .fillMaxSize()
@@ -220,12 +362,28 @@ fun VereinPlusApp(host: EngineHost) {
                             CircularProgressIndicator(Modifier.align(Alignment.Center))
                         } else {
                             CompositionLocalProvider(LocalApp provides appScope) {
-                                when (tab) {
-                                    "uebersicht" -> DashboardScreen()
-                                    "naechstes" -> NextGameScreen()
-                                    "mitglieder" -> MembersScreen()
-                                    "spielplan" -> ScheduleScreen()
-                                    else -> MoreScreen(more) { d -> scope.launch { openWeb(d.page, null, null, null, false) } }
+                                val top = nav.stack.lastOrNull()
+                                if (top != null) {
+                                    CompositionLocalProvider(LocalBack provides { nav.pop() }) {
+                                        key(top.id) { holder.SaveableStateProvider("stack-${top.id}") { top.content() } }
+                                    }
+                                } else {
+                                    holder.SaveableStateProvider("${nav.tab}|${nav.more}") {
+                                        when (nav.tab) {
+                                            "uebersicht" -> DashboardScreen()
+                                            "naechstes" -> NextGameScreen()
+                                            "mitglieder" -> MembersScreen()
+                                            "spielplan" -> ScheduleScreen()
+                                            else -> {
+                                                val page = nav.more
+                                                if (page == null) {
+                                                    MoreScreen(more) { nav.more = it.page }
+                                                } else {
+                                                    CompositionLocalProvider(LocalBack provides { nav.more = null }) { MorePage(page) }
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -233,14 +391,42 @@ fun VereinPlusApp(host: EngineHost) {
                 }
             }
         }
+
+        nav.alert?.let { text ->
+            AlertDialog(
+                onDismissRequest = { nav.alert = null },
+                text = { Text(text) },
+                confirmButton = { TextButton(onClick = { nav.alert = null }) { Text("OK") } },
+            )
+        }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Seiten unter „Mehr“ */
+@Composable
+private fun MorePage(page: String) {
+    when (page) {
+        "dwz" -> DwzScreen()
+        "mannschaft" -> TeamsScreen()
+        "statistik" -> StatisticsScreen()
+        "kalender" -> CalendarScreen()
+        "ehrungen" -> HonorsScreen()
+        "listen" -> ListsScreen()
+        "import" -> ImportScreen()
+        "partien" -> GamesScreen()
+        "einstellungen" -> SettingsScreen()
+        "anleitung" -> ManualScreen("Home")
+        else -> EmptyState("Unbekannte Seite", page)
+    }
+}
+
 @Composable
 private fun MoreScreen(items: List<Dest>, open: (Dest) -> Unit) {
+    val app = LocalApp.current
     Column {
-        TopAppBar(title = { Text("Mehr") }, windowInsets = androidx.compose.foundation.layout.WindowInsets(0))
+        PageBar("Mehr") {
+            androidx.compose.material3.IconButton(onClick = { app.openSearch() }) { Icon(Icons.Outlined.Search, contentDescription = "Suchen") }
+        }
         LazyColumn {
             items(items, key = { it.page }) { d ->
                 ListItem(
@@ -252,3 +438,6 @@ private fun MoreScreen(items: List<Dest>, open: (Dest) -> Unit) {
         }
     }
 }
+
+@Suppress("unused")
+private val noInsets = WindowInsets(0)

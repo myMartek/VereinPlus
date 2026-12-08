@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material3.Card
@@ -101,7 +102,19 @@ fun Dot(color: Color) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PageBar(title: String, actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}) {
-    TopAppBar(title = { Text(title) }, actions = actions, windowInsets = WindowInsets(0))
+    val back = LocalBack.current
+    TopAppBar(
+        title = { Text(title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+        navigationIcon = {
+            if (back != null) {
+                androidx.compose.material3.IconButton(onClick = back) {
+                    Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Zurück")
+                }
+            }
+        },
+        actions = actions,
+        windowInsets = WindowInsets(0),
+    )
 }
 
 /** Karte mit Überschrift wie die Karten der Übersicht am Desktop */

@@ -1,7 +1,9 @@
 package de.martek.vereinplus.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +19,9 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowDropDown
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.AlertDialog
@@ -37,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,8 +51,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import de.martek.vereinplus.Fixture
 import de.martek.vereinplus.League
 import de.martek.vereinplus.OnlineCheck
 import de.martek.vereinplus.ScheduleGame
@@ -65,6 +76,13 @@ fun ScheduleScreen() {
     var team by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var incoming by remember { mutableStateOf<OnlineCheck?>(null) }
+
+    // Mannschaft aus einer angetippten Mitteilung übernehmen (wie takeTarget in iOS)
+    LaunchedEffect(app.scheduleTarget) {
+        val t = app.scheduleTarget ?: return@LaunchedEffect
+        team = t
+        app.scheduleTarget = null
+    }
 
     val state = rememberEngineView<SchedulePageData>("schedule.page", JsonObject(mapOf("team" to JsonPrimitive(team))))
     val data = (state as? Loaded.Ready)?.data
@@ -89,7 +107,7 @@ fun ScheduleScreen() {
                     }
                 }
             } catch (e: Exception) {
-                app.snackbar.showSnackbar(e.message ?: e.toString())
+                app.alert(e.message ?: e.toString())
             } finally {
                 busy = false
             }
@@ -110,10 +128,13 @@ fun ScheduleScreen() {
                     if (empty.einstellungen) Button(onClick = { app.goTab("einstellungen") }) { Text("Zu den Einstellungen") }
                     else if (empty.abrufen) Button(onClick = ::update, enabled = !busy) { Text("Aktualisieren") }
                 }
-            } else {
-                PullToRefreshBox(isRefreshing = busy, onRefresh = { if (canUpdate) update() }, modifier = Modifier.fillMaxSize()) {
+            } else if (canUpdate) {
+                // Ziehen zum Aktualisieren nur für den, der beim Verband abrufen darf
+                PullToRefreshBox(isRefreshing = busy, onRefresh = ::update, modifier = Modifier.fillMaxSize()) {
                     ScheduleList(d, onTeam = { team = it })
                 }
+            } else {
+                ScheduleList(d, onTeam = { team = it })
             }
         }
     }
@@ -128,7 +149,7 @@ fun ScheduleScreen() {
             title = { Text("Neue Ergebnisse beim Verband") },
             text = { Text("Spielpläne und Tabellen sind aktualisiert. Beim Verband gibt es ${parts.joinToString(" und ")}. Prüfen und übernehmen kannst du sie unter „Mannschaftskämpfe“.") },
             confirmButton = {
-                if ("mannschaft" in app.info.pages) TextButton(onClick = { incoming = null; app.goTab("mannschaft") }) { Text("Zu den Mannschaftskämpfen") }
+                if (app.can("tab.mannschaft") && "mannschaft" in app.info.pages) TextButton(onClick = { incoming = null; app.goTab("mannschaft") }) { Text("Zu den Mannschaftskämpfen") }
             },
             dismissButton = { TextButton(onClick = { incoming = null }) { Text("Später") } },
         )
@@ -148,7 +169,7 @@ private fun ScheduleList(data: SchedulePageData, onTeam: (String) -> Unit) {
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .clickable { app.openWeb("spielplan", null, null, null, false) }
+                        .clickable { app.openConflicts() }
                         .background(Orange.copy(alpha = 0.12f))
                         .padding(16.dp),
                 ) {
@@ -163,14 +184,21 @@ private fun ScheduleList(data: SchedulePageData, onTeam: (String) -> Unit) {
         }
         if (data.mannschaften.isNotEmpty()) {
             item(key = "team") {
-                Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    OutlinedButton(onClick = { picking = true }) {
-                        Text(data.mannschaften.firstOrNull { it.value == data.auswahl }?.label ?: "Mannschaft")
-                        Icon(Icons.Outlined.ArrowDropDown, contentDescription = null)
-                    }
-                    DropdownMenu(expanded = picking, onDismissRequest = { picking = false }) {
-                        data.mannschaften.forEach { o ->
-                            DropdownMenuItem(text = { Text(o.label) }, onClick = { picking = false; onTeam(o.value) })
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Mannschaft", modifier = Modifier.weight(1f))
+                    Box {
+                        OutlinedButton(onClick = { picking = true }) {
+                            Text(data.mannschaften.firstOrNull { it.value == data.auswahl }?.label ?: "Mannschaft")
+                            Icon(Icons.Outlined.ArrowDropDown, contentDescription = null)
+                        }
+                        DropdownMenu(expanded = picking, onDismissRequest = { picking = false }) {
+                            data.mannschaften.forEach { o ->
+                                DropdownMenuItem(
+                                    text = { Text(o.label, fontWeight = if (o.value == data.auswahl) FontWeight.SemiBold else FontWeight.Normal) },
+                                    trailingIcon = { if (o.value == data.auswahl) Icon(Icons.Outlined.Check, contentDescription = null) },
+                                    onClick = { picking = false; onTeam(o.value) },
+                                )
+                            }
                         }
                     }
                 }
@@ -182,11 +210,19 @@ private fun ScheduleList(data: SchedulePageData, onTeam: (String) -> Unit) {
         val league = data.liga
         if (all != null) {
             if (all.spiele.isEmpty()) {
-                item(key = "keine") { Footnote("In dieser Saison stehen keine Spiele mehr an.", Modifier.padding(vertical = 16.dp)) }
+                item(key = "keine") {
+                    Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Outlined.CalendarMonth, contentDescription = null, modifier = Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.size(8.dp))
+                        Text("Keine Spiele", style = MaterialTheme.typography.titleLarge)
+                        Spacer(Modifier.size(8.dp))
+                        Text("In dieser Saison stehen keine Spiele mehr an.", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                    }
+                }
             } else {
                 item(key = "h-alle") { SectionHeader("Nächste Spiele · alle Mannschaften · ${all.spiele.size}") }
                 items(all.spiele, key = { "a|${it.key}" }) { game ->
-                    NextRow(game, showTeam = true) { app.openWeb("spielplan", null, null, game.mannschaft, false) }
+                    NextRow(game, showTeam = true) { app.openPlanner(game.mannschaft, game.id) }
                     HorizontalDivider(Modifier.padding(start = 16.dp))
                 }
                 if (all.clash) {
@@ -200,17 +236,20 @@ private fun ScheduleList(data: SchedulePageData, onTeam: (String) -> Unit) {
                 }
             }
         } else if (league != null) {
-            leagueItems(league, ownOnly, { ownOnly = it }) { app.openWeb("spielplan", null, null, league.mannschaft, false) }
+            leagueItems(league, ownOnly, { ownOnly = it }, onGame = { app.openPlanner(it.mannschaft, it.id) }) { f ->
+                // Gespielt: Spielbericht, sonst der Planer
+                if (f.bericht.isNotEmpty()) app.openReport(f) else if (f.planbar) app.openPlanner(league.mannschaft, f.id)
+            }
         }
         item(key = "ende") { Spacer(Modifier.size(24.dp)) }
     }
 }
 
-private fun LazyListScope.leagueItems(league: League, ownOnly: Boolean, setOwnOnly: (Boolean) -> Unit, open: () -> Unit) {
+private fun LazyListScope.leagueItems(league: League, ownOnly: Boolean, setOwnOnly: (Boolean) -> Unit, onGame: (ScheduleGame) -> Unit, open: (Fixture) -> Unit) {
     if (league.naechste.isNotEmpty()) {
         item(key = "h-next") { SectionHeader("Nächste Spiele · ${league.mannschaft}") }
         items(league.naechste, key = { "n|${it.key}" }) { game ->
-            NextRow(game, showTeam = false, onClick = open)
+            NextRow(game, showTeam = false) { onGame(game) }
             HorizontalDivider(Modifier.padding(start = 16.dp))
         }
     }
@@ -226,13 +265,13 @@ private fun LazyListScope.leagueItems(league: League, ownOnly: Boolean, setOwnOn
     item(key = "own") {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
             SegmentedButton(selected = ownOnly, onClick = { setOwnOnly(true) }, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text("Unsere Spiele") }
-            SegmentedButton(selected = !ownOnly, onClick = { setOwnOnly(false) }, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text("Alle Spiele") }
+            SegmentedButton(selected = !ownOnly, onClick = { setOwnOnly(false) }, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text("Alle Spiele der Liga") }
         }
     }
     if (ownOnly) {
         league.runden.forEach { round ->
             items(round.spiele.filter { it.eigen }, key = { "o|${round.runde}|${it.id}" }) { f ->
-                FixtureRow(f, "${round.runde}. ${f.tag}", highlight = false, onClick = open)
+                FixtureRow(f, "${round.runde}. ${f.tag}", highlight = false) { open(f) }
                 HorizontalDivider(Modifier.padding(start = 16.dp))
             }
         }
@@ -240,17 +279,34 @@ private fun LazyListScope.leagueItems(league: League, ownOnly: Boolean, setOwnOn
         league.runden.forEach { round ->
             item(key = "r|${round.runde}") { SectionHeader(round.titel) }
             items(round.spiele, key = { "f|${round.runde}|${it.id}" }) { f ->
-                FixtureRow(f, f.zeit, highlight = f.eigen, onClick = open)
+                FixtureRow(f, f.zeit, highlight = f.eigen) { open(f) }
                 HorizontalDivider(Modifier.padding(start = 16.dp))
             }
         }
     }
 }
 
-/** Nächstes Spiel: Datum, Gegner, Heim/Auswärts und Zusage-Stand */
+/** Nächstes Spiel: Datum, Gegner, Heim/Auswärts und Zusage-Stand; tippen öffnet den Planer, lange drücken ein Menü */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun NextRow(game: ScheduleGame, showTeam: Boolean, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp)) {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        NextRowContent(game, showTeam, Modifier.combinedClickable(onClickLabel = "Spieltag planen", onClick = onClick, onLongClick = { menu = true }))
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(
+                text = { Text("Planen") },
+                leadingIcon = { Icon(Icons.Outlined.Groups, contentDescription = null) },
+                onClick = { menu = false; onClick() },
+            )
+        }
+    }
+}
+
+@Composable
+private fun NextRowContent(game: ScheduleGame, showTeam: Boolean, clickable: Modifier) {
+    Row(Modifier.fillMaxWidth().then(clickable).padding(horizontal = 16.dp, vertical = 10.dp)) {
+        val muted = MaterialTheme.colorScheme.onSurfaceVariant
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(game.tag, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
@@ -267,8 +323,13 @@ private fun NextRow(game: ScheduleGame, showTeam: Boolean, onClick: () -> Unit) 
                 if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (game.clash.isNotEmpty()) Text(game.clash, style = MaterialTheme.typography.bodySmall, color = Red)
             } else {
-                Text(game.heim, fontWeight = if (game.heimEigen) FontWeight.SemiBold else FontWeight.Normal)
-                Text(game.gast, fontWeight = if (game.gastEigen) FontWeight.SemiBold else FontWeight.Normal)
+                Text(
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(fontWeight = if (game.heimEigen) FontWeight.SemiBold else FontWeight.Normal)) { append(game.heim) }
+                        withStyle(SpanStyle(color = muted)) { append(" – ") }
+                        withStyle(SpanStyle(fontWeight = if (game.gastEigen) FontWeight.SemiBold else FontWeight.Normal)) { append(game.gast) }
+                    }
+                )
                 if (game.runde.isNotEmpty()) Text("Runde ${game.runde}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             game.spielstaette?.let { VenueLine(it) }
