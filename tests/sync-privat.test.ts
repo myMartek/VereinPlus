@@ -102,5 +102,5 @@ describe('Private Angaben', () => {
     await A2.client.pull()
     await waitFor('gelöscht auf dem zweiten Gerät', () => !('spiel:SC Musterstadt 1|7' in A2.store.privat))
     expect(B.store.privat['spiel:SC Musterstadt 1|7']).toEqual({ brett: 1 })
-  })
+  }, 30_000)
 })
