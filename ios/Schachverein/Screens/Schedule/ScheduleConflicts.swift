@@ -74,6 +74,8 @@ struct ScheduleConflictsSheet: View {
             }
             .foregroundStyle(.primary)
         }
+        // In einer Form färbt iOS Knöpfe sonst ganz in der Akzentfarbe
+        .tint(.primary)
     }
 
     private var chosen: [ResultConflict] { (list ?? []).filter { selected.contains($0.key) } }
