@@ -4,7 +4,8 @@
 # Alle Zugangsdaten kommen aus CI-Variablen; im Repository steht nichts davon.
 #
 #   bundle exec fastlane beta                 Archiv bauen, zu TestFlight hochladen, an die Gruppen verteilen
-#                                            (mit SUBMIT_FOR_REVIEW=1 danach zur Prüfung für den App Store einreichen)
+#                                            (mit SUBMIT_FOR_REVIEW=1 danach zur Prüfung für den App Store einreichen;
+#                                             SUBMIT_ONLY=1 und APP_BUILD_NUMBER: nur einen fertigen Build einreichen)
 #   bundle exec fastlane bootstrap_signing    Einmalig: App-Store-Profil im match-Repository anlegen (schreibt!)
 
 require "base64"
@@ -149,6 +150,13 @@ end
 
 desc "Archiv bauen, zu TestFlight hochladen und an die Testgruppen verteilen"
 lane :beta do
+  # Nur einreichen (SUBMIT_ONLY=1 mit APP_BUILD_NUMBER): kein neuer Build, etwa wenn in App Store Connect noch etwas fehlte
+  if truthy_env?("SUBMIT_ONLY")
+    UI.user_error!("APP_BUILD_NUMBER fehlt") if ENV["APP_BUILD_NUMBER"].to_s.strip.empty?
+    app_store_connect_key
+    submit_review
+    next
+  end
   prepare_signing_keychain if ci?
   app_store_connect_key
   fresh_push = ensure_push_capability
