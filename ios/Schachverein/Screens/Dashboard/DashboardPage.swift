@@ -315,7 +315,7 @@ private struct DashboardAgeChart: View {
     }
 }
 
-/// Zu- und Abgänge je Jahr; jede Jahreszahl, solange sie in ihre Spalte passt, sonst jede zweite oder dritte
+/// Zu- und Abgänge je Jahr; jede Jahreszahl, solange sie in ihre Spalte passt, sonst nur jede n-te
 private struct DashboardFlowChart: View {
     let years: [DashboardFlow]
     @State private var width: CGFloat = 0
@@ -330,7 +330,9 @@ private struct DashboardFlowChart: View {
     private var shown: [String] {
         let n = years.count
         let column = width / CGFloat(max(n, 1))
-        let step = width == 0 || column >= 28 ? 1 : column >= 12 ? 2 : 3
+        // Eine Jahreszahl braucht vier Ziffern plus etwas Luft; so viele Spalten überspringen, bis sie passt
+        let needed = 4 * digitWidth + 8
+        let step = width == 0 ? 1 : max(1, Int((needed / max(column, 1)).rounded(.up)))
         return years.enumerated().filter { (n - 1 - $0.offset) % step == 0 }.map { String($0.element.jahr) }
     }
 

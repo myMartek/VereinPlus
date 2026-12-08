@@ -40,7 +40,7 @@ struct RootView: View {
                 }
             } else if model.state == nil {
                 ProgressView("Daten werden geladen …")
-            } else if #available(iOS 18.0, *) {
+            } else if #available(iOS 18.0, *), SystemSidebar.available || sizeClass != .regular {
                 AdaptiveRoot()
             } else if sizeClass == .regular {
                 SplitRoot()
@@ -174,6 +174,13 @@ private struct TabRoot: View {
 }
 
 // MARK: - iOS 17: iPad und aufgeklapptes iPhone Duo
+
+/// Ob iOS aus `.sidebarAdaptable` eine echte Seitenleiste macht. Auf dem iPhone (auch dem aufgeklappten iPhone Duo) wird
+/// daraus nur eine Tab-Leiste mit allen Seiten; dort nimmt die App im breiten Fenster die eigene Seitenleiste (SplitRoot)
+/// mit dem Ein-/Aus-Knopf oben links. Eine Frage der Fähigkeit des Systems, nicht des Layouts.
+enum SystemSidebar {
+    @MainActor static var available: Bool { UIDevice.current.userInterfaceIdiom != .phone }
+}
 
 private struct SplitRoot: View {
     @Environment(AppModel.self) private var model
