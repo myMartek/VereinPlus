@@ -36,8 +36,10 @@ describe('Code-Update', () => {
 
   it('findet Beschreibung und Zip im Release', () => {
     const a = (name: string) => ({ name, browser_download_url: `https://github.com/x/${name}`, size: 1 })
-    expect(pickCodeAssets([a('S-2.6.0-mac-arm64.dmg'), a('S-2.6.0-code.zip'), a('S-2.6.0-code.json')])?.zip.name).toBe('S-2.6.0-code.zip')
-    expect(pickCodeAssets([a('S-2.6.0-code.zip')])).toBeNull()
+    expect(pickCodeAssets([a('V-2.8.0-mac-arm64.dmg'), a('V-2.8.0-update.zip'), a('V-2.8.0-update.json')])?.zip.name).toBe('V-2.8.0-update.zip')
+    expect(pickCodeAssets([a('V-2.8.0-update.zip')])).toBeNull()
+    // Code-Updates von vor 2.8 zählen nicht mehr: Der neue Name kommt nur mit dem ganzen Programm
+    expect(pickCodeAssets([a('S-2.7.1-code.zip'), a('S-2.7.1-code.json')])).toBeNull()
   })
 
   it('entpackt, merkt vor und räumt ältere Stände auf', () => {

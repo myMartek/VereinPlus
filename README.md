@@ -12,9 +12,9 @@ einen eigenen **Sync-Dienst** abgleichen.
 
 | System | Datei |
 |---|---|
-| **macOS** (Apple Silicon) | `…-mac-arm64.dmg` unter [Releases](../../releases/latest) |
-| **macOS** (Intel) | `…-mac-x64.dmg` unter [Releases](../../releases/latest) |
-| **Windows** | `…-windows-x64.msi` unter [Releases](../../releases/latest) |
+| **macOS** (Apple Silicon) | `VereinPlus-…-mac-arm64.dmg` unter [Releases](../../releases/latest) |
+| **macOS** (Intel) | `VereinPlus-…-mac-x64.dmg` unter [Releases](../../releases/latest) |
+| **Windows** | `VereinPlus-…-windows-x64.msi` unter [Releases](../../releases/latest) |
 | **iPhone und iPad** | Beta über TestFlight: [testflight.apple.com/join/TuswzVhd](https://testflight.apple.com/join/TuswzVhd) |
 
 Die Desktop-Installer sind nicht mit einem kostenpflichtigen Entwicklerzertifikat signiert. Beim ersten Start warnt das
@@ -24,8 +24,8 @@ Betriebssystem deshalb:
   „Dennoch öffnen“ klicken.
 - **Windows:** im SmartScreen-Hinweis „Weitere Informationen“ und dann „Trotzdem ausführen“ wählen.
 
-Die Installer heißen noch `Schachverein-Mitgliederverwaltung-…`, damit bestehende Installationen ihre Daten und Updates
-behalten. Danach aktualisiert sich die App selbst. Meist lädt ein Update nur den App-Code (unter 1 MB); das ganze Programm kommt nur,
+Danach aktualisiert sich die App selbst. Wer schon eine ältere Version („Schachverein Mitgliederverwaltung“) hat, bekommt
+Verein+ als normales Update; Daten und Einstellungen bleiben erhalten. Meist lädt ein Update nur den App-Code (unter 1 MB); das ganze Programm kommt nur,
 wenn sich Electron ändert, die Grundlage der Desktop-App.
 
 ## Funktionen

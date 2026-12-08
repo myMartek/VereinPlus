@@ -9,6 +9,7 @@
  * Diese Datei importiert bewusst nichts aus der App, damit sie unabhängig vom geladenen Code bleibt.
  */
 import { app } from 'electron'
+import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -40,7 +41,48 @@ const newer = (a: string, b: string) => {
 // Laden zur Laufzeit; der Bündler soll index.js nicht in boot.js ziehen
 const load = (file: string): unknown => require(file)
 
+/** Name bis 2.7; daran hängen Benutzerordner und alte Installationen */
+const OLD_NAME = 'Schachverein Mitgliederverwaltung'
+
+/**
+ * Seit 2.8 heißt die App „Verein+“. Electron legt den Benutzerordner nach dem App-Namen an; damit Einstellungen,
+ * Speicherort, Code-Updates und Stockfish erhalten bleiben, bleibt er beim alten Namen.
+ */
+function keepUserData() {
+  const dir = path.join(app.getPath('appData'), OLD_NAME)
+  app.setPath('userData', dir)
+  app.setPath('sessionData', dir)
+}
+
+/**
+ * macOS: Der Updater bis 2.7 ersetzt das Programm unter seinem alten Pfad („Schachverein Mitgliederverwaltung.app“).
+ * Beim ersten Start benennt sich die App dann in „Verein+.app“ um und startet von dort neu. Gibt es den neuen Namen
+ * schon oder fehlen Schreibrechte, bleibt alles, wie es ist.
+ * @returns true, wenn die App gleich neu startet
+ */
+function renameMacBundle(): boolean {
+  if (process.platform !== 'darwin' || !app.isPackaged) return false
+  try {
+    const bundle = path.resolve(app.getPath('exe'), '../../..')
+    if (path.basename(bundle) !== `${OLD_NAME}.app`) return false
+    if (bundle.startsWith('/Volumes/') || bundle.includes('/AppTranslocation/')) return false
+    const target = path.join(path.dirname(bundle), `${app.getName()}.app`)
+    if (target === bundle || fs.existsSync(target)) return false
+    fs.accessSync(path.dirname(bundle), fs.constants.W_OK)
+    fs.renameSync(bundle, target)
+    // app.relaunch startet über den alten Pfad, den es nicht mehr gibt; open startet das umbenannte Programm
+    spawn('/usr/bin/open', ['-n', target], { detached: true, stdio: 'ignore' }).unref()
+    app.exit(0)
+    return true
+  } catch (e) {
+    console.error('Umbenennen in Verein+.app nicht möglich:', e)
+    return false
+  }
+}
+
 function start() {
+  keepUserData()
+  if (renameMacBundle()) return
   const builtin = path.join(__dirname, 'index.js')
   if (!app.isPackaged) return load(builtin)
   const dir = path.join(app.getPath('userData'), 'app-code')

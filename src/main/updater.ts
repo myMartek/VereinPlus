@@ -68,7 +68,7 @@ async function codeUpdate(release: Release, version: string): Promise<{ manifest
 
 export async function checkForUpdate(): Promise<UpdateInfo> {
   const response = await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
-    headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Schachverein-Mitgliederverwaltung' }
+    headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'VereinPlus' }
   })
   if (!response.ok) throw new Error(`GitHub antwortet mit Status ${response.status}`)
   const release = (await response.json()) as Release

@@ -12,6 +12,16 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.8.0',
+    datum: '2026-12-08',
+    titel: 'Verein+ auch am Mac und unter Windows',
+    aenderungen: [
+      'Das Programm heißt jetzt auch am Mac und unter Windows Verein+: im Programme-Ordner, im Dock, im Startmenü und auf dem Desktop',
+      'Daten, Einstellungen und Speicherort bleiben, wo sie sind; das Update ersetzt die App an Ort und Stelle',
+      'Dieses Update lädt einmal das ganze Programm, damit der neue Name ankommt; danach kommen wieder die kleinen Code-Updates'
+    ]
+  },
+  {
     version: '2.7.1',
     datum: '2026-12-08',
     titel: 'Neuer Name: Verein+',

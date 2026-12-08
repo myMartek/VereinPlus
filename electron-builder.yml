@@ -1,5 +1,5 @@
 appId: io.github.mymartek.schachverein-mitgliederverwaltung
-productName: Schachverein Mitgliederverwaltung
+productName: Verein+
 copyright: Copyright © 2026 myMartek
 directories:
   output: dist
@@ -20,12 +20,16 @@ mac:
   hardenedRuntime: false
   target:
     - target: dmg
-  artifactName: Schachverein-Mitgliederverwaltung-${version}-mac-${arch}.${ext}
+  artifactName: VereinPlus-${version}-mac-${arch}.${ext}
 win:
   icon: build/icon.png
+  # Programmordner und exe behalten den Namen von vor 2.8 („Schachverein Mitgliederverwaltung“): Das MSI aktualisiert
+  # dann an Ort und Stelle, und der Updater älterer Versionen startet die App danach unter demselben Pfad wieder.
+  # Startmenü, Desktop-Verknüpfung und die Liste der Apps zeigen „Verein+“.
+  executableName: Schachverein Mitgliederverwaltung
   target:
     - target: msi
-  artifactName: Schachverein-Mitgliederverwaltung-${version}-windows-${arch}.${ext}
+  artifactName: VereinPlus-${version}-windows-${arch}.${ext}
 msi:
   oneClick: false
   perMachine: false

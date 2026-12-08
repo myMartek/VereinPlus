@@ -32,8 +32,9 @@ export interface CodeManifest {
 
 /** Release-Dateien des Code-Updates: Beschreibung und Zip */
 export function pickCodeAssets(assets: Asset[]): { manifest: Asset; zip: Asset } | null {
-  const manifest = assets.find((a) => a.name.endsWith('-code.json'))
-  const zip = assets.find((a) => a.name.endsWith('-code.zip'))
+  // Ab 2.8 „-update.json/.zip“; die alten „-code“-Dateien gehören zu Versionen vor dem neuen Namen
+  const manifest = assets.find((a) => a.name.endsWith('-update.json'))
+  const zip = assets.find((a) => a.name.endsWith('-update.zip'))
   return manifest && zip ? { manifest, zip } : null
 }
 

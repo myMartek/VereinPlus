@@ -28,10 +28,12 @@ if (!files['out/main/index.js'] || !files['out/main/boot.js']) throw new Error('
 
 // Feste Zeitstempel, damit derselbe Code dieselbe Datei ergibt
 const zip = zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, [v, { mtime: new Date('2020-01-01T00:00:00Z') }]])), { level: 9 })
-const name = `Schachverein-Mitgliederverwaltung-${pkg.version}-code.zip`
+// „-update“ statt „-code“ (bis 2.7): Versionen vor 2.8 finden dieses Code-Update nicht und laden das ganze Programm –
+// nur so kommt der neue Name Verein+ ins installierte Programm
+const name = `VereinPlus-${pkg.version}-update.zip`
 const sha256 = createHash('sha256').update(zip).digest('hex')
 fs.mkdirSync(outDir, { recursive: true })
 fs.writeFileSync(path.join(outDir, name), zip)
 const manifest = { version: pkg.version, electron, datei: name, sha256 }
-fs.writeFileSync(path.join(outDir, `Schachverein-Mitgliederverwaltung-${pkg.version}-code.json`), JSON.stringify(manifest, null, 2) + '\n')
+fs.writeFileSync(path.join(outDir, `VereinPlus-${pkg.version}-update.json`), JSON.stringify(manifest, null, 2) + '\n')
 console.log(`${name}: ${(zip.length / 1e6).toFixed(2)} MB für Electron ${electron}`)
