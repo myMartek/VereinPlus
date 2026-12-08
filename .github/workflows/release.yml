@@ -58,8 +58,8 @@ jobs:
           files: |
             dist/*.dmg
             dist/*.msi
-            dist/*-code.zip
-            dist/*-code.json
+            dist/*-update.zip
+            dist/*-update.json
           generate_release_notes: true
       - name: Sync-Dienst bauen
         if: matrix.server
