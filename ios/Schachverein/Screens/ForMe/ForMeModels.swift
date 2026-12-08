@@ -95,6 +95,8 @@ struct ForMeData: Decodable, Sendable {
     let serie: String?
     let dwz: DwzInfo?
     let letzte: [Partie]?
+    /// Dieselbe Statistik wie in der Spieleransicht (player.stats)
+    let spieler: TeamsPlayerStats?
     let achievements: [Achievement]?
     let erreicht: Int?
     let gesamt: Int?

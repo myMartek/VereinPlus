@@ -5,7 +5,7 @@ import { partien, playerKey, playerStats, ratingRule, seasonLabel, type RatingRu
 import { percent } from '../../renderer/src/PlayerStats'
 import { dwzText, fmt } from '../../renderer/src/ui'
 import type { View } from './context'
-import { rating } from './teams'
+import { rating } from './rating'
 
 function cells(t: Tally, rule: RatingRule) {
   return {

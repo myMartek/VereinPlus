@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { achievements, chronologisch, erfahrung, kennzahlen, stufeAus, STUFEN } from '../src/shared/achievements'
+import { achievements, chronologisch, dwzAnstieg, erfahrung, kennzahlen, stufeAus, STUFEN } from '../src/shared/achievements'
 import type { TeamResult } from '../src/shared/types'
 
 const r = (jahr: number, punkte: number | null, extra: Partial<TeamResult> = {}): TeamResult => ({
@@ -26,6 +26,7 @@ describe('Für mich: Kennzahlen und Achievements', () => {
     expect(k.starkeSiege).toBe(1)
     expect(k.comebacks).toBe(1)
     expect(k.saisons).toBe(2)
+    expect(k.saisonPartien).toBe(5)
     expect(k.ungeschlageneSaison).toBe(true)
     expect(k.perfekteSaison).toBe(false)
   })
@@ -54,6 +55,18 @@ describe('Für mich: Kennzahlen und Achievements', () => {
     expect(perfekt.rang).toBe('gold')
     const xp = erfahrung(k, a)
     expect(xp).toBe(12 * 30 + a.reduce((n, x) => n + x.stufe * 50, 0))
+  })
+
+  it('wertet den größten DWZ-Anstieg, egal wie stark jemand ist', () => {
+    const m = (verlauf: number[], dwz: number) =>
+      ({ dwz, dwzVerlauf: verlauf.map((v, i) => ({ auswertung: `20${10 + i}`, dwz: v })) }) as never
+    expect(dwzAnstieg(m([2200, 2150, 2190, 2140], 2180))).toBe(40)
+    expect(dwzAnstieg(m([900, 1000], 1120))).toBe(220)
+    expect(dwzAnstieg(m([1800, 1700], 1650))).toBe(0)
+    const a = achievements(kennzahlen([], null), m([2200, 2150, 2190, 2140], 2180), null).find((x) => x.id === 'dwz')!
+    expect(a.stufe).toBe(1)
+    expect(a.titel).toBe('Aufwärts')
+    expect(a.ziel).toBe(50)
   })
 
   it('rechnet Stufen und Fortschritt', () => {

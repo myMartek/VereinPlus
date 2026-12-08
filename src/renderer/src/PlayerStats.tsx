@@ -1,26 +1,92 @@
-import { useMemo } from 'react'
-import { displayName } from '../../shared/fields'
-import { playerPlace } from '../../shared/teampage'
-import { partien, playerKey, playerStats, ratingRule, seasonLabel, type Tally } from '../../shared/teamstats'
+/**
+ * Bausteine der Spieler-Statistik: Verlauf je Saison, Tabellen nach Saison, Brett und Mannschaft und der Hinweis zur
+ * Leistung. Sie zeigen das Ergebnis der Engine-Ansicht "player.stats" (src/engine/views/player.ts) und stehen im
+ * Dialog beim Öffnen eines Spielers (PlayerStatsDialog.tsx) und auf „Für mich“ (pages/ForMe.tsx).
+ */
 import { LineChart } from './charts'
-import { Leistung, Modal, StatusBadge, dwzText, fmt, useApp } from './ui'
+import { fmt } from './ui'
 
 export function percent(score: number | null): string {
   return score === null ? '–' : `${fmt(score * 100)} %`
 }
 
-function Cells({ t }: { t: Tally }) {
+// ───────── Vertrag der Ansicht "player.stats" ─────────
+
+/** Leistungszahl nach den Schwellen der Einstellungen (src/engine/views/rating.ts) */
+export interface Rating {
+  text: string
+  /** normal, grau oder keine */
+  state: string
+  hint: string
+}
+
+export interface PlayerStatsLine {
+  id: string
+  spiele: number
+  siege: number
+  remis: number
+  niederlagen: number
+  punkte: string
+  quote: string
+  gegner: string
+  leistung: Rating
+}
+
+export interface PlayerStatsData {
+  name: string
+  member: { id: string; status: string; dwz: string; elo: string; platz: string } | null
+  empty: boolean
+  kacheln: { label: string; value: string; detail: string }[]
+  leistung: Rating
+  /** Leer bei weniger als zwei Spielzeiten */
+  verlauf: {
+    jahr: number
+    label: string
+    titel: string
+    leistung: number | null
+    gegnerDwz: number | null
+    quote: number | null
+    detail: string
+  }[]
+  jahre: (PlayerStatsLine & { saison: string; mannschaften: string })[]
+  bretter: (PlayerStatsLine & { brett: string })[]
+  mannschaften: (PlayerStatsLine & { mannschaft: string })[]
+  hinweis: string
+}
+
+// ───────── Bausteine ─────────
+
+/** Leistungszahl wie <Leistung> aus ui.tsx: ohne Wert blass, unter der Schwelle grau, Begründung als Tooltip */
+export function RatingValue({ r }: { r: Rating }) {
+  if (r.state === 'keine') {
+    return (
+      <span className="faint" title={r.hint || undefined}>
+        {r.text}
+      </span>
+    )
+  }
+  if (r.state === 'grau') {
+    return (
+      <span className="rating-weak" title={r.hint || undefined}>
+        {r.text}
+      </span>
+    )
+  }
+  return <>{r.text}</>
+}
+
+function Cells({ t }: { t: PlayerStatsLine }) {
   return (
     <>
       <td className="num">{t.spiele}</td>
       <td className="num">{t.siege}</td>
       <td className="num">{t.remis}</td>
       <td className="num">{t.niederlagen}</td>
-      <td className="num">{fmt(t.punkte, 1)}</td>
-      <td className="num">{percent(t.score)}</td>
-      <td className="num muted">{t.gegnerDwz === null ? '' : fmt(t.gegnerDwz)}</td>
+      <td className="num">{t.punkte}</td>
+      <td className="num">{t.quote}</td>
+      <td className="num muted">{t.gegner}</td>
       <td className="num">
-        <Leistung t={t} />
+        <RatingValue r={t.leistung} />
       </td>
     </>
   )
@@ -39,200 +105,103 @@ const HEAD = (
   </>
 )
 
-export function PlayerStatsDialog({ name, onClose }: { name: string; onClose: () => void }) {
-  const { state, openMember } = useApp()
-  const key = playerKey(name)
-  const results = useMemo(() => state.teamResults.filter((r) => playerKey(r.spieler) === key), [state.teamResults, key])
-  const rule = ratingRule(state.settings)
-  const stats = useMemo(() => playerStats(results, rule.ab), [results, rule.ab])
-  // Platz laut Meldung beim Verband, sonst aus den Ergebnissen der letzten Saison
-  const place = useMemo(
-    () => playerPlace(state.members, state.teamResults, state.schedule?.ligen, key),
-    [state.members, state.teamResults, state.schedule, key]
-  )
-  const member = state.members.find((m) => playerKey(displayName(m)) === key)
-  const g = stats.gesamt
-  const years = stats.jahre.filter((j) => j.jahr !== null)
-
+function ShortTable({ title, first, rows }: { title: string; first: string; rows: (PlayerStatsLine & { label: string })[] }) {
   return (
-    <Modal
-      title={name}
-      onClose={onClose}
-      wide
-      footer={
-        <>
-          {member && (
-            <button className="btn" onClick={() => openMember(member)}>
-              Mitglied öffnen
-            </button>
-          )}
-          <div className="spacer" />
-          <button className="btn primary" onClick={onClose}>
-            Schließen
-          </button>
-        </>
-      }
-    >
-      {member && (
-        <div className="inline muted" style={{ marginBottom: 12 }}>
-          <StatusBadge status={member.status} />
-          {member.dwz !== null && <span>DWZ {dwzText(member)}</span>}
-          {member.elo !== null && <span>Elo {member.elo}</span>}
-          {place && (
-            <span>
-              {place.team}. Mannschaft
-              {place.brett ? `, ${place.meldung ? 'Rang' : 'Brett'} ${place.brett}` : ''}
-              {place.ersatz ? ' (Ersatz)' : ''}
-            </span>
-          )}
+    <div className="card flush">
+      <h2>{title}</h2>
+      <table className="table compact">
+        <thead>
+          <tr>
+            <th>{first}</th>
+            <th className="num">Spiele</th>
+            <th className="num">Punkte</th>
+            <th className="num">Quote</th>
+            <th className="num">Leistung</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id}>
+              <td>{r.label}</td>
+              <td className="num">{r.spiele}</td>
+              <td className="num">{r.punkte}</td>
+              <td className="num">{r.quote}</td>
+              <td className="num">
+                <RatingValue r={r.leistung} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+/** Diagramme „Leistung je Saison“ (mit Ø Gegner-DWZ) und „Quote je Saison“; nichts bei weniger als zwei Spielzeiten */
+export function PlayerStatsCharts({ verlauf }: { verlauf: PlayerStatsData['verlauf'] }) {
+  if (verlauf.length === 0) return null
+  const labels = verlauf.map((p) => p.label)
+  const titles = verlauf.map((p) => p.titel)
+  const details = verlauf.map((p) => p.detail)
+  return (
+    <div className="card" style={{ marginTop: 14 }}>
+      <h2>Leistung je Saison</h2>
+      <LineChart
+        labels={labels}
+        titles={titles}
+        details={details}
+        series={[
+          { label: 'Leistung', color: 'var(--accent)', values: verlauf.map((p) => p.leistung) },
+          { label: 'Ø Gegner-DWZ', color: 'var(--text-3)', dashed: true, values: verlauf.map((p) => p.gegnerDwz) }
+        ]}
+      />
+      <h2 style={{ marginTop: 16 }}>Quote je Saison in Prozent</h2>
+      <LineChart
+        height={130}
+        labels={labels}
+        titles={titles}
+        details={details}
+        series={[{ label: 'Quote', color: 'var(--green)', values: verlauf.map((p) => p.quote) }]}
+      />
+    </div>
+  )
+}
+
+/** Tabellen nach Saison, Brett und Mannschaft und darunter der Hinweis zur Leistung */
+export function PlayerStatsTables({ stats }: { stats: PlayerStatsData }) {
+  return (
+    <>
+      <div className="card flush" style={{ marginTop: 14 }}>
+        <h2>Nach Saison</h2>
+        <table className="table compact">
+          <thead>
+            <tr>
+              <th>Saison</th>
+              <th>Mannschaft</th>
+              {HEAD}
+            </tr>
+          </thead>
+          <tbody>
+            {stats.jahre.map((j) => (
+              <tr key={j.id}>
+                <td>{j.saison}</td>
+                <td className="muted">{j.mannschaften}</td>
+                <Cells t={j} />
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="grid cols-2" style={{ marginTop: 14 }}>
+        <ShortTable title="Nach Brett" first="Brett" rows={stats.bretter.map((b) => ({ ...b, label: b.brett }))} />
+        <ShortTable title="Nach Mannschaft" first="Mannschaft" rows={stats.mannschaften.map((t) => ({ ...t, label: t.mannschaft }))} />
+      </div>
+      {stats.hinweis && (
+        <div className="faint" style={{ marginTop: 10, lineHeight: 1.4 }}>
+          {stats.hinweis}
         </div>
       )}
-      {results.length === 0 ? (
-        <div className="empty">
-          <p>Für diesen Spieler sind noch keine Mannschaftskämpfe erfasst.</p>
-        </div>
-      ) : (
-        <>
-          <div className="grid tiles small">
-            <div className="card">
-              <div className="tile-label">Spiele</div>
-              <div className="tile-value">{g.spiele}</div>
-              <div className="tile-sub">
-                {g.spielzeiten} Spielzeiten{g.von !== null && ` · ${g.von}–${g.bis}`}
-              </div>
-            </div>
-            <div className="card">
-              <div className="tile-label">Punkte</div>
-              <div className="tile-value">{fmt(g.punkte, 1)}</div>
-              <div className="tile-sub">Quote {percent(g.score)}</div>
-            </div>
-            <div className="card">
-              <div className="tile-label">Bilanz</div>
-              <div className="tile-value">
-                {g.siege}–{g.remis}–{g.niederlagen}
-              </div>
-              <div className="tile-sub">Siege – Remis – Niederlagen</div>
-            </div>
-            <div className="card">
-              <div className="tile-label">Leistung</div>
-              <div className="tile-value">
-                <Leistung t={g} />
-              </div>
-              <div className="tile-sub">Ø Gegner-DWZ {g.gegnerDwz === null ? '–' : fmt(g.gegnerDwz)}</div>
-            </div>
-          </div>
-
-          {years.length > 1 && (
-            <div className="card" style={{ marginTop: 14 }}>
-              <h2>Leistung je Saison</h2>
-              <LineChart
-                labels={years.map((j) => String(j.jahr).slice(2))}
-                titles={years.map((j) => `Saison ${seasonLabel(j.jahr)}`)}
-                details={years.map((j) => `${fmt(j.punkte, 1)} Punkte aus ${j.spiele} Spielen · ${percent(j.score)}`)}
-                series={[
-                  { label: 'Leistung', color: 'var(--accent)', values: years.map((j) => j.leistung) },
-                  { label: 'Ø Gegner-DWZ', color: 'var(--text-3)', dashed: true, values: years.map((j) => j.gegnerDwz) }
-                ]}
-              />
-              <h2 style={{ marginTop: 16 }}>Quote je Saison in Prozent</h2>
-              <LineChart
-                height={130}
-                labels={years.map((j) => String(j.jahr).slice(2))}
-                titles={years.map((j) => `Saison ${seasonLabel(j.jahr)}`)}
-                details={years.map((j) => `${fmt(j.punkte, 1)} Punkte aus ${j.spiele} Spielen`)}
-                series={[
-                  { label: 'Quote', color: 'var(--green)', values: years.map((j) => (j.score === null ? null : j.score * 100)) }
-                ]}
-              />
-            </div>
-          )}
-
-          <div className="card flush" style={{ marginTop: 14 }}>
-            <h2>Nach Saison</h2>
-            <table className="table compact">
-              <thead>
-                <tr>
-                  <th>Saison</th>
-                  <th>Mannschaft</th>
-                  {HEAD}
-                </tr>
-              </thead>
-              <tbody>
-                {[...stats.jahre].reverse().map((j) => (
-                  <tr key={String(j.jahr)}>
-                    <td>{seasonLabel(j.jahr)}</td>
-                    <td className="muted">{j.mannschaften.join(', ')}</td>
-                    <Cells t={j} />
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="grid cols-2" style={{ marginTop: 14 }}>
-            <div className="card flush">
-              <h2>Nach Brett</h2>
-              <table className="table compact">
-                <thead>
-                  <tr>
-                    <th>Brett</th>
-                    <th className="num">Spiele</th>
-                    <th className="num">Punkte</th>
-                    <th className="num">Quote</th>
-                    <th className="num">Leistung</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {stats.bretter.map((b) => (
-                    <tr key={String(b.brett)}>
-                      <td>{b.brett ?? '–'}</td>
-                      <td className="num">{b.spiele}</td>
-                      <td className="num">{fmt(b.punkte, 1)}</td>
-                      <td className="num">{percent(b.score)}</td>
-                      <td className="num">
-                        <Leistung t={b} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="card flush">
-              <h2>Nach Mannschaft</h2>
-              <table className="table compact">
-                <thead>
-                  <tr>
-                    <th>Mannschaft</th>
-                    <th className="num">Spiele</th>
-                    <th className="num">Punkte</th>
-                    <th className="num">Quote</th>
-                    <th className="num">Leistung</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {stats.mannschaften.map((t) => (
-                    <tr key={t.mannschaft}>
-                      <td>{t.mannschaft || '–'}</td>
-                      <td className="num">{t.spiele}</td>
-                      <td className="num">{fmt(t.punkte, 1)}</td>
-                      <td className="num">{percent(t.score)}</td>
-                      <td className="num">
-                        <Leistung t={t} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-          <div className="faint" style={{ marginTop: 10, lineHeight: 1.4 }}>
-            Leistung: Durchschnitt der Gegner-DWZ plus Zuschlag nach Erfolgsquote (FIDE-Tabelle), nur aus Partien mit
-            bekannter Gegner-DWZ und ab {partien(rule.ab)} dieser Art
-            {rule.grauUnter > rule.ab ? `; grau mit weniger als ${partien(rule.grauUnter)}` : ''}. Die Schwellen stehen in den
-            Einstellungen.
-          </div>
-        </>
-      )}
-    </Modal>
+    </>
   )
 }

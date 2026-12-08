@@ -14,6 +14,7 @@ import { percent } from '../../renderer/src/PlayerStats'
 import { dwzText, fmt } from '../../renderer/src/ui'
 import type { View } from './context'
 import { rating } from './rating'
+import { views as player } from './player'
 
 const tag = (iso: string) =>
   iso ? new Date(`${iso}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }) : 'Termin offen'
@@ -158,6 +159,8 @@ export const views: Record<string, View> = {
           ausgang: r.punkte === null ? 0 : r.punkte >= 1 ? 1 : r.punkte > 0 ? 0 : -1,
           gegnerDwz: r.gegnerDwz === null ? '' : `Gegner ${r.gegnerDwz}`
         })),
+      /** Dieselbe Statistik wie beim Öffnen des Spielers: Verlauf je Saison, nach Saison, Brett und Mannschaft */
+      spieler: player.stats(ctx, { name }),
       achievements: list,
       erreicht: list.filter((a) => a.stufe > 0).length,
       gesamt: list.length,

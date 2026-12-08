@@ -1,7 +1,7 @@
 /**
- * „Für mich“ (eigene Seite unter „Nächstes Spiel“): Stufe, nächstes Spiel, Saison, Karriere, DWZ, letzte Partien
- * und Achievements für „Ich bin“. Rechnet mit der Engine-Ansicht src/engine/views/forme.ts (wie iOS und Android über
- * "forme.page"). Neues kündigt ein Hinweis unten an, Antippen zeigt die Feier im Vollbild; was schon gefeiert ist,
+ * „Für mich“ (eigene Seite unter „Nächstes Spiel“): Stufe, nächstes Spiel, Saison, Karriere, DWZ, letzte Partien,
+ * die Statistik wie beim Öffnen des Spielers (Bausteine aus PlayerStats.tsx) und Achievements für „Ich bin“. Rechnet
+ * mit der Engine-Ansicht src/engine/views/forme.ts (wie iOS und Android über "forme.page"). Neues kündigt ein Hinweis unten an, Antippen zeigt die Feier im Vollbild; was schon gefeiert ist,
  * merkt sich das Gerät (localStorage).
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
@@ -12,6 +12,7 @@ import type { Farbe } from '../../../shared/chess'
 import { currentMe } from '../../../shared/nextgame'
 import { LineChart } from '../charts'
 import { PieceIcon } from '../ChessBoard'
+import { PlayerStatsCharts, PlayerStatsTables, type PlayerStatsData } from '../PlayerStats'
 import { MeSelect } from '../Me'
 import { Icon, Modal, Toolbar, fmt, pageAllowed, useApp, type IconName } from '../ui'
 import { showGameNext } from './NextGame'
@@ -62,6 +63,8 @@ interface Profil extends Basis {
   serie: string
   dwz: { text: string; verlauf: { label: string; dwz: number }[]; veraenderung: string }
   letzte: { id: string; datum: string; mannschaft: string; brett: number | null; ergebnis: string; ausgang: number; gegnerDwz: string }[]
+  /** Ergebnis von "player.stats" für „Ich bin“, wie im Dialog beim Öffnen des Spielers */
+  spieler: PlayerStatsData
   achievements: Achievement[]
   erreicht: number
   gesamt: number
@@ -758,7 +761,15 @@ function ForMe() {
             </div>
           )}
 
-          {/* 7. Achievements */}
+          {/* 7. Statistik wie beim Öffnen des Spielers, ohne die Kacheln (die stehen oben unter Saison und Karriere) */}
+          {profil.spieler && !profil.spieler.empty && (
+            <>
+              <PlayerStatsCharts verlauf={profil.spieler.verlauf} />
+              <PlayerStatsTables stats={profil.spieler} />
+            </>
+          )}
+
+          {/* 8. Achievements */}
           {profil.achievements.length > 0 && (
             <div className="card fm-achievements">
               <h2>
@@ -776,7 +787,7 @@ function ForMe() {
             </div>
           )}
 
-          {/* 8. Fußzeile */}
+          {/* 9. Fußzeile */}
           <div className="fm-foot muted">{profil.xpRegeln}</div>
         </div>
       </div>
