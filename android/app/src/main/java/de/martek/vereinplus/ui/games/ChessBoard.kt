@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.res.painterResource
 import de.martek.vereinplus.R
@@ -97,11 +98,17 @@ private fun chessPainters(): Map<Char, Painter> {
     return map
 }
 
-/** Zeichnet eine Figur mittig um `center` mit der Kantenlänge `side` */
-private fun DrawScope.chessPiece(painters: Map<Char, Painter>, piece: Char, center: Offset, side: Float, alpha: Float = 1f, filter: ColorFilter? = null) {
+/**
+ * Zeichnet eine Figur mittig um `center` mit der Kantenlänge `side`, vergrößert um `scale`. Größer wird über eine
+ * Transformation, nicht über eine andere Größe: Ein VectorPainter merkt sich die zuletzt gezeichnete Größe, sonst
+ * würden im selben Bild alle Figuren dieses Typs größer.
+ */
+private fun DrawScope.chessPiece(painters: Map<Char, Painter>, piece: Char, center: Offset, side: Float, alpha: Float = 1f, filter: ColorFilter? = null, scale: Float = 1f) {
     val painter = painters[piece] ?: painters[if (piece.isUpperCase()) 'P' else 'p'] ?: return
-    translate(center.x - side / 2, center.y - side / 2) {
-        with(painter) { draw(Size(side, side), alpha, filter) }
+    scale(scale, scale, center) {
+        translate(center.x - side / 2, center.y - side / 2) {
+            with(painter) { draw(Size(side, side), alpha, filter) }
+        }
     }
 }
 
@@ -339,7 +346,7 @@ fun ChessBoard(
             }
             // Gezogene Figur unter dem Finger
             val from = dragFrom
-            if (from != null) piece(from)?.let { chessPiece(painters, it, dragPoint, s * 1.1f) }
+            if (from != null) piece(from)?.let { chessPiece(painters, it, dragPoint, s * 0.9f, scale = 1.1f / 0.9f) }
             drawRect(Color.Black.copy(alpha = 0.35f), Offset.Zero, Size(s * 8, s * 8), style = Stroke(1.dp.toPx()))
         }
     }

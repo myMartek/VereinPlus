@@ -153,7 +153,8 @@ fun SettingsRow(
                 value,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.End,
-                modifier = Modifier.weight(1f, fill = false),
+                // Der Titel hat Vorrang: sonst bricht „Benachrichtigungen“ neben einem langen Wert mitten im Wort um
+                modifier = Modifier.weight(0.7f, fill = false),
             )
         }
         if (trailing != null) {
