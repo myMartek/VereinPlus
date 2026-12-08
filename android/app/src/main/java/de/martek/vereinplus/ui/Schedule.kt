@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -33,15 +35,18 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -87,6 +92,7 @@ fun ScheduleScreen() {
     val state = rememberEngineView<SchedulePageData>("schedule.page", JsonObject(mapOf("team" to JsonPrimitive(team))))
     val data = (state as? Loaded.Ready)?.data
     val canUpdate = data != null && data.darfAbrufen && data.verband.isNotEmpty()
+    val progress by app.progress.collectAsState()
 
     /** Wie am Desktop: Spielpläne auffrischen, dann neue Ergebnisse beim Verband prüfen */
     fun update() {
@@ -118,24 +124,29 @@ fun ScheduleScreen() {
         PageBar("Spielpläne") {
             if (canUpdate) {
                 if (busy) CircularProgressIndicator(Modifier.size(24.dp).padding(end = 4.dp), strokeWidth = 2.dp)
-                else IconButton(onClick = ::update) { Icon(Icons.Outlined.Refresh, contentDescription = "Aktualisieren") }
+                else IconButton(onClick = { update() }) { Icon(Icons.Outlined.Refresh, contentDescription = "Aktualisieren") }
             }
         }
-        LoadedContent(state) { d ->
-            val empty = d.leer
-            if (empty != null) {
-                EmptyState(empty.titel, empty.text) {
-                    if (empty.einstellungen) Button(onClick = { app.goTab("einstellungen") }) { Text("Zu den Einstellungen") }
-                    else if (empty.abrufen) Button(onClick = ::update, enabled = !busy) { Text("Aktualisieren") }
-                }
-            } else if (canUpdate) {
-                // Ziehen zum Aktualisieren nur für den, der beim Verband abrufen darf
-                PullToRefreshBox(isRefreshing = busy, onRefresh = ::update, modifier = Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize()) {
+            LoadedContent(state) { d ->
+                val empty = d.leer
+                if (empty != null) {
+                    EmptyState(empty.titel, empty.text) {
+                        if (empty.einstellungen) Button(onClick = { app.goTab("einstellungen") }) { Text("Zu den Einstellungen") }
+                        else if (empty.abrufen) Button(onClick = { update() }, enabled = !busy) { Text("Aktualisieren") }
+                    }
+                } else if (canUpdate) {
+                    // Ziehen zum Aktualisieren nur für den, der beim Verband abrufen darf
+                    PullToRefreshBox(isRefreshing = busy, onRefresh = { update() }, modifier = Modifier.fillMaxSize()) {
+                        ScheduleList(d, onTeam = { team = it })
+                    }
+                } else {
                     ScheduleList(d, onTeam = { team = it })
                 }
-            } else {
-                ScheduleList(d, onTeam = { team = it })
             }
+            // Fortschritt des Abrufs beim Verband unten über der Liste (wie ProgressBanner in iOS)
+            val p = progress
+            if (p != null) ScheduleProgressBanner(p.first, p.second, Modifier.align(Alignment.BottomCenter))
         }
     }
 
@@ -153,6 +164,22 @@ fun ScheduleScreen() {
             },
             dismissButton = { TextButton(onClick = { incoming = null }) { Text("Später") } },
         )
+    }
+}
+
+/** „Abruf beim Verband … x von y“ mit Balken */
+@Composable
+private fun ScheduleProgressBanner(done: Int, total: Int, modifier: Modifier) {
+    Surface(
+        modifier = modifier.padding(16.dp).widthIn(max = 360.dp).fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        tonalElevation = 3.dp,
+        shadowElevation = 4.dp,
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Abruf beim Verband … $done von $total", style = MaterialTheme.typography.bodySmall)
+            LinearProgressIndicator(progress = { done.toFloat() / maxOf(total, 1) }, modifier = Modifier.fillMaxWidth())
+        }
     }
 }
 

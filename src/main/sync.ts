@@ -929,15 +929,16 @@ export class SyncClient {
 
   // ---------- Benachrichtigungen und abweichende Ergebnisse ----------
 
-  /** Benachrichtigungen dieses Geräts; iPhone und iPad schicken ihre Kennung für Apples Push-Dienst mit */
+  /** Benachrichtigungen dieses Geräts; iPhone und iPad schicken ihre Kennung für Apples Push-Dienst mit, Android die für FCM */
   async pushPrefs(): Promise<PushStatus> {
     if (!this.config) throw new Error('Benachrichtigungen gibt es nur mit Synchronisierung.')
     return cleanPushStatus(await this.request<unknown>('GET', '/api/me/push'))
   }
 
-  async savePushPrefs(prefs: PushPrefs, plattform: 'ios' | 'desktop', apns?: string): Promise<PushStatus> {
+  async savePushPrefs(prefs: PushPrefs, plattform: 'ios' | 'android' | 'desktop', token?: string): Promise<PushStatus> {
     if (!this.config) throw new Error('Benachrichtigungen gibt es nur mit Synchronisierung.')
-    return cleanPushStatus(await this.request<unknown>('POST', '/api/me/push', { prefs: cleanPushPrefs(prefs), plattform, ...(apns ? { apns } : {}) }))
+    const kennung = !token ? {} : plattform === 'ios' ? { apns: token } : plattform === 'android' ? { fcm: token } : {}
+    return cleanPushStatus(await this.request<unknown>('POST', '/api/me/push', { prefs: cleanPushPrefs(prefs), plattform, ...kennung }))
   }
 
   async conflicts(): Promise<ResultConflict[]> {
@@ -1002,5 +1003,12 @@ export class SyncClient {
 /** Antwort des Dienstes auf /api/me/push */
 function cleanPushStatus(v: unknown): PushStatus {
   const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>
-  return { prefs: cleanPushPrefs(o.prefs), apns: o.apns === true, iphone: o.iphone === true, bestaetigen: o.bestaetigen === true }
+  return {
+    prefs: cleanPushPrefs(o.prefs),
+    apns: o.apns === true,
+    iphone: o.iphone === true,
+    fcm: o.fcm === true,
+    android: o.android === true,
+    bestaetigen: o.bestaetigen === true
+  }
 }

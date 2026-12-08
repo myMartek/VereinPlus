@@ -70,8 +70,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 // Seite „Einstellungen“ wie in der iOS-App (ios/Schachverein/Screens/Settings/SettingsPage.swift), gerechnet in
-// src/engine/views/settings.ts. Updates und Speicherort gibt es auf Android nicht, Mitteilungen über Apples
-// Push-Dienst auch nicht; die Synchronisierung ist eine eigene Seite (SyncSettingsScreen).
+// src/engine/views/settings.ts. Updates und Speicherort gibt es auf Android nicht; Benachrichtigungen kommen über
+// Firebase Cloud Messaging (ui/push/PushSettings.kt); die Synchronisierung ist eine eigene Seite (SyncSettingsScreen).
 
 @Composable
 fun SettingsScreen() {
@@ -125,6 +125,8 @@ private fun SettingsForm(app: AppScope, data: SettingsPageData, state: SettingsA
                 SettingsRow("Ich bin", value = name.ifEmpty { "nicht gewählt" }, chevron = true, onClick = { app.push { SettingsMeChooser() } })
             }
         }
+
+        if (sync != null) PushSettingsSection()
 
         SettingsBackupSection()
 

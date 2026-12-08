@@ -35,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,7 +74,7 @@ import kotlin.math.abs
  * Eine Partie zum Durchspielen (wie GamesGameView.swift): Brett, Anfang/Zurück/Vor/Ende, Wischen oder Tippen,
  * antippbare Zugliste, Brett drehen. `meineFarbe`: eigene Farbe gegen ihn (diese Seite unten); `startIndex`: Halbzug,
  * bei dem sie beginnt (0 = Ausgangsstellung), etwa an der Stellung aus dem Eröffnungs-Explorer.
- * Die Stockfish-Analyse der iOS-App gibt es auf Android nicht.
+ * Mit Stockfish-Analyse (GamesAnalysisSection); sie läuft, bis man sie beendet oder die Seite verlässt.
  */
 @Composable
 fun GamesGameScreen(fideId: String, gameId: String, meineFarbe: String? = null, startIndex: Int = 0) {
@@ -84,6 +85,8 @@ fun GamesGameScreen(fideId: String, gameId: String, meineFarbe: String? = null, 
     var index by rememberSaveable { mutableStateOf(-1) }
     // Gedreht gegenüber der Standardansicht
     var turned by rememberSaveable { mutableStateOf(false) }
+    val analysis = remember { StockfishAnalysis() }
+    DisposableEffect(Unit) { onDispose { analysis.stop() } }
 
     LaunchedEffect(gameId) {
         try {
@@ -112,7 +115,7 @@ fun GamesGameScreen(fideId: String, gameId: String, meineFarbe: String? = null, 
                 if (!d.verfuegbar || d.kopf == null) {
                     EmptyState("Partie nicht verfügbar", listOf(d.hinweis, d.fehler).firstOrNull { it.isNotEmpty() } ?: "Diese Partie ist nicht mehr da.")
                 } else {
-                    GamesGameContent(d, index.coerceAtLeast(0), turned, onIndex = { index = it }, onTurn = { turned = !turned })
+                    GamesGameContent(d, index.coerceAtLeast(0), turned, analysis, onIndex = { index = it }, onTurn = { turned = !turned })
                 }
             }
             err != null -> EmptyState("Partie nicht verfügbar", err)
@@ -126,8 +129,10 @@ fun GamesGameScreen(fideId: String, gameId: String, meineFarbe: String? = null, 
 }
 
 @Composable
-private fun GamesGameContent(data: GamesGameData, index: Int, turned: Boolean, onIndex: (Int) -> Unit, onTurn: () -> Unit) {
+private fun GamesGameContent(data: GamesGameData, index: Int, turned: Boolean, analysis: StockfishAnalysis, onIndex: (Int) -> Unit, onTurn: () -> Unit) {
     val plies = data.zuege ?: emptyList()
+    // Stellung nach dem aktuellen Halbzug
+    val fen = (if (index in 1..plies.size) plies[index - 1].fen else null) ?: data.start ?: GamesStartFen
     val focus = remember { FocusRequester() }
     fun step(delta: Int) {
         val next = (index + delta).coerceIn(0, plies.size)
@@ -152,31 +157,41 @@ private fun GamesGameContent(data: GamesGameData, index: Int, turned: Boolean, o
     ) {
         val width = maxWidth
         val height = maxHeight
-        // Breit genug für Brett und eine Spalte daneben: Brett links, rechts die Züge
+        // Lambda statt ::step: Verweise auf lokale Funktionen gelten trotz anderer eingefangener Werte als gleich,
+        // dann blieb ein Rückruf mit dem Halbzug vom Anfang stehen
+        val onStep: (Int) -> Unit = { step(it) }
+        // Breit genug für Brett und eine Spalte daneben: Brett links, rechts Analyse (fest) und darunter die Züge
         if (width >= 640.dp) {
             // Auch nach der Höhe (quer): darunter brauchen die Knöpfe Platz
             val side = gamesFit(minOf(560.dp, width - 32.dp - 20.dp - 300.dp, height - 32.dp - 12.dp - 56.dp))
             Row(Modifier.fillMaxSize().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 Column(Modifier.width(maxOf(side, 320.dp)), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    GamesGameBoard(data, plies, index, turned, side, ::step)
-                    GamesGameControls(index, plies.size, onIndex, ::step, onTurn)
+                    GamesGameBoard(data, plies, index, turned, side, analysis.bestMove, onStep)
+                    GamesGameControls(index, plies.size, onIndex, onStep, onTurn)
                 }
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    GamesGameHeader(data)
-                    GamesGameMoves(data, plies, index, onIndex)
-                    GamesGameCredit(data)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    GamesAnalysisSection(analysis, fen)
+                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        GamesGameHeader(data)
+                        GamesGameMoves(data, plies, index, onIndex)
+                        GamesGameCredit(data)
+                    }
                 }
             }
         } else {
-            // Unter dem Brett bleibt Platz für Knöpfe und Züge
-            val side = gamesFit(maxOf(200.dp, minOf(560.dp, width - 16.dp, height - 300.dp)))
+            // Unter dem Brett bleiben gut 340 dp für Knöpfe, Analyse und Züge
+            val side = gamesFit(maxOf(200.dp, minOf(560.dp, width - 16.dp, height - 340.dp)))
             Column(Modifier.fillMaxSize().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                GamesGameBoard(data, plies, index, turned, side, ::step)
-                GamesGameControls(index, plies.size, onIndex, ::step, onTurn)
+                GamesGameBoard(data, plies, index, turned, side, analysis.bestMove, onStep)
+                GamesGameControls(index, plies.size, onIndex, onStep, onTurn)
+                // Läuft die Analyse, steht sie fest über der Zugliste: Das Scrollen zum aktuellen Zug schiebt sie nicht weg
+                val running = analysis.mode != StockfishMode.Off
+                if (running) GamesAnalysisSection(analysis, fen, Modifier.fillMaxWidth().padding(horizontal = 16.dp))
                 Column(
                     Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
+                    if (!running) GamesAnalysisSection(analysis, fen)
                     GamesGameHeader(data)
                     GamesGameMoves(data, plies, index, onIndex)
                     GamesGameCredit(data)
@@ -188,7 +203,7 @@ private fun GamesGameContent(data: GamesGameData, index: Int, turned: Boolean, o
 
 /** Brett; wischen oder rechts tippen für den nächsten Zug, links für den vorigen */
 @Composable
-private fun GamesGameBoard(data: GamesGameData, plies: List<GamesPly>, index: Int, turned: Boolean, side: Dp, step: (Int) -> Unit) {
+private fun GamesGameBoard(data: GamesGameData, plies: List<GamesPly>, index: Int, turned: Boolean, side: Dp, bestMove: Pair<String, String>?, step: (Int) -> Unit) {
     val ply = if (index in 1..plies.size) plies[index - 1] else null
     val fen = ply?.fen ?: data.start ?: GamesStartFen
     val blackBelow = data.ansicht == "schwarz"
@@ -220,6 +235,7 @@ private fun GamesGameBoard(data: GamesGameData, plies: List<GamesPly>, index: In
             },
         flipped = if (turned) !blackBelow else blackBelow,
         lastMove = ply?.let { it.von to it.nach },
+        bestMove = bestMove,
         description = ply?.let { "Brett nach ${it.nr}. ${if (it.weiss) "" else "… "}${it.zug}" } ?: "Brett in der Ausgangsstellung",
     )
 }
@@ -344,11 +360,12 @@ private fun GamesMoveButton(ply: GamesPly, active: Boolean, requester: BringInto
 
 @Composable
 private fun GamesGameCredit(data: GamesGameData) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             data.kopf?.quelleText ?: GamesCredit,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Text(GamesPiecesCredit, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

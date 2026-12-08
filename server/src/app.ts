@@ -34,6 +34,7 @@ import { anyPush, cleanPushPrefs, wantsPush, type PushMessage, type PushPrefs } 
 import type { LeagueGames, Member, Schedule, Settings, TeamResult } from '../../src/shared/types'
 import { cleanContext, createGamesService, type GamesContext, type GamesOptions } from './games/service'
 import { createApns, type ApnsOptions } from './push/apns'
+import { createFcm, type FcmOptions } from './push/fcm'
 import { createScheduleService, type ClubData } from './schedule/service'
 
 interface User {
@@ -58,8 +59,8 @@ interface Device {
   tokenHash: string
   seit: string
   zuletzt: string
-  /** Benachrichtigungen dieses Geräts (ab 2.9); iPhone und iPad mit Kennung für Apples Push-Dienst */
-  push?: { prefs: PushPrefs; plattform: 'ios' | 'desktop'; apns?: string; seit: string }
+  /** Benachrichtigungen dieses Geräts (ab 2.9); iPhone und iPad mit Kennung für Apples Push-Dienst, Android mit Kennung für FCM */
+  push?: { prefs: PushPrefs; plattform: 'ios' | 'android' | 'desktop'; apns?: string; fcm?: string; seit: string }
 }
 
 interface ClubMeta {
@@ -130,6 +131,8 @@ export interface SyncServerOptions {
   games?: Omit<GamesOptions, 'dir'>
   /** Push an iPhone und iPad; ohne gibt es Mitteilungen nur am Desktop */
   apns?: ApnsOptions
+  /** Push an Android über Firebase Cloud Messaging; ohne gibt es dort keine Mitteilungen */
+  fcm?: FcmOptions
   /** Spielplan-Dienst; Daten in DATA_DIR/spielplan. Tests geben Abruf und Uhr vor */
   schedule?: { auto?: boolean; fetchPage?: (r: NuligaRequest) => Promise<string>; now?: () => Date; pause?: number }
 }
@@ -239,13 +242,21 @@ export function createSyncServer(options: SyncServerOptions) {
       console.error('Push an iPhone und iPad aus: Schlüssel nicht lesbar', e)
     }
   }
+  let fcm: ReturnType<typeof createFcm> | null = null
+  if (options.fcm) {
+    try {
+      fcm = createFcm(options.fcm)
+    } catch (e) {
+      console.error('Push an Android aus: Dienstkonto nicht lesbar', e)
+    }
+  }
 
   const may = (club: Club, user: User, right: Right) => {
     const a = accessOf(club, user)
     return a.quelle !== 'beendet' && a.rechte.includes(right)
   }
 
-  /** Schickt eine Nachricht an alle Geräte, die sie eingeschaltet haben: iPhone und iPad über Apple, Desktop live */
+  /** Schickt eine Nachricht an alle Geräte, die sie eingeschaltet haben: iPhone und iPad über Apple, Android über FCM, Desktop live */
   async function sendPush(clubId: string, msg: PushMessage) {
     const club = clubs.get(clubId)
     if (!club) return
@@ -258,6 +269,19 @@ export function createSyncServer(options: SyncServerOptions) {
       if (msg.art === 'konflikte' && !may(club, user, 'ergebnisse.bearbeiten')) continue
       if (p.plattform === 'desktop') {
         for (const s of streams.get(clubId) ?? []) if (s.deviceId === d.id) s.res.write(`event: mitteilung\ndata: ${JSON.stringify(msg)}\n\n`)
+        continue
+      }
+      if (p.plattform === 'android') {
+        if (!fcm || !p.fcm) continue
+        const token = p.fcm
+        sent.push(
+          fcm.send(token, { titel: msg.titel, text: msg.text, daten: { ziel: msg.ziel, art: msg.art } }).then((r) => {
+            if (r.gone && d.push?.fcm === token) {
+              delete d.push.fcm
+              save(club)
+            } else if (!r.ok) console.error(`Push an Gerät ${d.id.slice(0, 8)} fehlgeschlagen: ${r.status} ${r.reason ?? ''}`)
+          })
+        )
         continue
       }
       if (!apns || !p.apns) continue
@@ -859,9 +883,18 @@ export function createSyncServer(options: SyncServerOptions) {
       if (m === 'POST') {
         const b = await body(req)
         const prefs = cleanPushPrefs(b.prefs)
-        const plattform = b.plattform === 'ios' ? 'ios' : 'desktop'
-        const token = typeof b.apns === 'string' && /^[0-9a-fA-F]{32,200}$/.test(b.apns) ? b.apns.toLowerCase() : undefined
-        if (anyPush(prefs, confirm)) device.push = { prefs, plattform, ...(token ? { apns: token } : {}), seit: device.push?.seit ?? new Date().toISOString() }
+        const plattform = b.plattform === 'ios' || b.plattform === 'android' ? b.plattform : 'desktop'
+        const apnsToken = plattform === 'ios' && typeof b.apns === 'string' && /^[0-9a-fA-F]{32,200}$/.test(b.apns) ? b.apns.toLowerCase() : undefined
+        // Kennungen von FCM: Buchstaben, Ziffern, „:“, „-“ und „_“, meist um 160 Zeichen
+        const fcmToken = plattform === 'android' && typeof b.fcm === 'string' && /^[\w:-]{32,1024}$/.test(b.fcm) ? b.fcm : undefined
+        if (anyPush(prefs, confirm))
+          device.push = {
+            prefs,
+            plattform,
+            ...(apnsToken ? { apns: apnsToken } : {}),
+            ...(fcmToken ? { fcm: fcmToken } : {}),
+            seit: device.push?.seit ?? new Date().toISOString()
+          }
         else delete device.push
         save(club)
       }
@@ -870,6 +903,8 @@ export function createSyncServer(options: SyncServerOptions) {
         prefs: device.push?.prefs ?? cleanPushPrefs({}),
         apns: !!device.push?.apns,
         iphone: !!apns,
+        fcm: !!device.push?.fcm,
+        android: !!fcm,
         bestaetigen: confirm
       }
     }
@@ -1099,10 +1134,13 @@ export function createSyncServer(options: SyncServerOptions) {
     flush,
     games,
     schedule,
+    /** Nachricht an alle Geräte, die sie eingeschaltet haben (für Tests) */
+    sendPush,
     close() {
       games.close()
       void schedule.close()
       apns?.close()
+      fcm?.close()
       flush()
       for (const set of streams.values()) for (const s of set) s.res.end()
       server.close()

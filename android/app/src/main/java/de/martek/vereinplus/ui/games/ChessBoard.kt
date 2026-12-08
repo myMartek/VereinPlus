@@ -1,14 +1,16 @@
 package de.martek.vereinplus.ui
 
 import android.graphics.Paint
-import android.graphics.Rect
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -19,6 +21,12 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.res.painterResource
+import de.martek.vereinplus.R
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -34,8 +42,11 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
 
-// Schachbrett mit Canvas (wie ios/Schachverein/UI/ChessBoard.swift). Die Figuren sind die Schachzeichen aus Unicode:
-// die volle Form als Fläche, bei Weiß darüber die Umrissform; so sind beide Farben auf hellen und dunklen Feldern gut lesbar.
+// Schachbrett mit Canvas (wie ios/Schachverein/UI/ChessBoard.swift). Figuren wie in der iOS-App: „Cburnett“ von
+// Colin M. L. Burnett (BSD-Lizenz) als Vektorgrafiken in res/drawable/chess_wk … chess_bp (aus den SVGs der iOS-App).
+
+/** Herkunft und Lizenz der Figuren, unter den Partienseiten zu nennen */
+const val GamesPiecesCredit = "Figuren: Colin M. L. Burnett, BSD-Lizenz"
 
 /** Ein Zug als blasser Vorschlag auf dem Brett: Figur auf dem Zielfeld, Pfeil und Text daneben ("62 %") */
 data class ChessBoardGhost(val from: String, val to: String, val piece: Char, val text: String)
@@ -45,6 +56,11 @@ private val ChessDark = Color(0.71f, 0.53f, 0.39f)
 private val ChessMark = Color(0.96f, 0.84f, 0.25f)
 private val ChessSelect = Color(0.42f, 0.62f, 0.30f)
 private val ChessTarget = Color(0.13f, 0.30f, 0.10f)
+/** Bester Zug der Engine */
+private val ChessBest = Color(0.08f, 0.5f, 0.24f).copy(alpha = 0.75f)
+
+/** Graustufen für die blasse Vorschau-Figur */
+private val ChessGray = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
 
 /** Stellung aus einer FEN: [Reihe 8 … 1][Linie a … h] */
 private fun chessSquares(fen: String): List<List<Char?>> {
@@ -60,58 +76,32 @@ private fun chessSquares(fen: String): List<List<Char?>> {
 
 private fun chessSquareName(file: Int, rank: Int) = "${'a' + file}$rank"
 
-/** Volle und hohle Form einer Figur; Textdarstellung erzwungen (U+FE0E), damit der Bauer kein Emoji wird */
-private fun chessGlyphs(piece: Char): Pair<String, String> = when (piece.lowercaseChar()) {
-    'k' -> "♚︎" to "♔︎"
-    'q' -> "♛︎" to "♕︎"
-    'r' -> "♜︎" to "♖︎"
-    'b' -> "♝︎" to "♗︎"
-    'n' -> "♞︎" to "♘︎"
-    else -> "♟︎" to "♙︎"
-}
-
-/** Höhe und Mitte des Königs im Verhältnis zur Schriftgröße; danach richten sich Größe und Grundlinie aller Figuren */
-private val chessKingMetrics: Pair<Float, Float> by lazy {
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 100f }
-    val bounds = Rect()
-    val king = chessGlyphs('k').first
-    paint.getTextBounds(king, 0, king.length, bounds)
-    val h = bounds.height().takeIf { it > 0 }?.div(100f) ?: 0.9f
-    h to bounds.exactCenterY() / 100f
-}
-
-/** Zeichnet eine Figur (FEN-Buchstabe, groß = Weiß) mittig um `center`; `size` ist die Kantenlänge des Felds */
-private fun DrawScope.chessPiece(piece: Char, center: Offset, size: Float, alpha: Float = 1f) {
-    val (solid, hollow) = chessGlyphs(piece)
+/** Grafik einer Figur aus der FEN-Schreibweise (K, Q, R, B, N, P; klein = Schwarz) */
+private fun chessDrawable(piece: Char): Int {
     val white = piece.isUpperCase()
-    val (kingHeight, kingCenter) = chessKingMetrics
-    // Der König füllt gut drei Viertel des Felds; alle Figuren stehen auf derselben Grundlinie
-    val textSize = size * 0.8f / kingHeight
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        this.textSize = textSize
-        textAlign = Paint.Align.CENTER
+    return when (piece.lowercaseChar()) {
+        'k' -> if (white) R.drawable.chess_wk else R.drawable.chess_bk
+        'q' -> if (white) R.drawable.chess_wq else R.drawable.chess_bq
+        'r' -> if (white) R.drawable.chess_wr else R.drawable.chess_br
+        'b' -> if (white) R.drawable.chess_wb else R.drawable.chess_bb
+        'n' -> if (white) R.drawable.chess_wn else R.drawable.chess_bn
+        else -> if (white) R.drawable.chess_wp else R.drawable.chess_bp
     }
-    val y = center.y - kingCenter * textSize
-    val a = (alpha * 255).toInt().coerceIn(0, 255)
-    val canvas = drawContext.canvas.nativeCanvas
-    if (white) {
-        paint.color = android.graphics.Color.WHITE
-        paint.alpha = a
-        canvas.drawText(solid, center.x, y, paint)
-        paint.color = 0xFF1A1A1A.toInt()
-        paint.alpha = a
-        canvas.drawText(hollow, center.x, y, paint)
-    } else {
-        // Schmaler heller Rand, damit Schwarz auch auf dunklen Feldern absteht
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = max(1f, size * 0.025f)
-        paint.color = Color.White.copy(alpha = 0.55f).toArgb()
-        paint.alpha = (a * 0.55f).toInt()
-        canvas.drawText(solid, center.x, y, paint)
-        paint.style = Paint.Style.FILL
-        paint.color = 0xFF151515.toInt()
-        paint.alpha = a
-        canvas.drawText(solid, center.x, y, paint)
+}
+
+/** Alle zwölf Figuren als Painter, zum Zeichnen im Canvas */
+@Composable
+private fun chessPainters(): Map<Char, Painter> {
+    val map = HashMap<Char, Painter>()
+    for (p in "KQRBNPkqrbnp") map[p] = painterResource(chessDrawable(p))
+    return map
+}
+
+/** Zeichnet eine Figur mittig um `center` mit der Kantenlänge `side` */
+private fun DrawScope.chessPiece(painters: Map<Char, Painter>, piece: Char, center: Offset, side: Float, alpha: Float = 1f, filter: ColorFilter? = null) {
+    val painter = painters[piece] ?: painters[if (piece.isUpperCase()) 'P' else 'p'] ?: return
+    translate(center.x - side / 2, center.y - side / 2) {
+        with(painter) { draw(Size(side, side), alpha, filter) }
     }
 }
 
@@ -145,7 +135,7 @@ private fun chessArrow(from: Offset, to: Offset, width: Float): Path? {
 /** Eine Figur aus der FEN-Schreibweise (K, Q, R, B, N, P; klein = Schwarz) als kleines Symbol */
 @Composable
 fun ChessPiece(piece: Char, size: Dp, modifier: Modifier = Modifier) {
-    Canvas(modifier.size(size)) { chessPiece(piece, Offset(this.size.width / 2, this.size.height / 2), this.size.minDimension / 0.95f) }
+    Image(painterResource(chessDrawable(piece)), contentDescription = null, modifier = modifier.size(size))
 }
 
 /** König einer Farbe ("weiss" oder "schwarz") als Symbol in Listen */
@@ -158,7 +148,7 @@ fun ChessColorIcon(farbe: String, size: Dp = 20.dp, modifier: Modifier = Modifie
  * Das Brett; `flipped`: Schwarz unten. `lastMove`: Felder des letzten Zugs ("e2" to "e4").
  * Mit `onSquare` ist jedes Feld antippbar; `selected` hebt ein Feld hervor, `targets` markiert Zielfelder.
  * `ghost` zeigt einen Zug blass als Vorschlag. Mit `onDrop` lassen sich die Figuren auf `draggable` ziehen;
- * `onDragStart` kommt beim Anheben (etwa um die Zielfelder zu zeigen).
+ * `onDragStart` kommt beim Anheben (etwa um die Zielfelder zu zeigen). `bestMove`: bester Zug der Engine als grüner Pfeil.
  */
 @Composable
 fun ChessBoard(
@@ -169,6 +159,7 @@ fun ChessBoard(
     selected: String? = null,
     targets: Set<String> = emptySet(),
     ghost: ChessBoardGhost? = null,
+    bestMove: Pair<String, String>? = null,
     onSquare: ((String) -> Unit)? = null,
     draggable: Set<String> = emptySet(),
     onDragStart: ((String) -> Unit)? = null,
@@ -178,9 +169,12 @@ fun ChessBoard(
     val squares = remember(fen) { chessSquares(fen) }
     var dragFrom by remember { mutableStateOf<String?>(null) }
     var dragPoint by remember { mutableStateOf(Offset.Zero) }
-    val currentOnSquare by rememberUpdatedState(onSquare)
-    val currentOnDrop by rememberUpdatedState(onDrop)
-    val currentOnDragStart by rememberUpdatedState(onDragStart)
+    // Rückrufe nach Identität aktualisieren: rememberUpdatedState vergleicht mit equals, und Verweise auf lokale
+    // Funktionen (::tap) gelten unabhängig von ihren eingefangenen Werten als gleich; so blieb der erste Rückruf mit
+    // der Stellung vom Anfang stehen
+    val currentOnSquare by chessLatest(onSquare)
+    val currentOnDrop by chessLatest(onDrop)
+    val currentOnDragStart by chessLatest(onDragStart)
     val currentDraggable by rememberUpdatedState(draggable)
     val currentFlipped by rememberUpdatedState(flipped)
 
@@ -190,6 +184,8 @@ fun ChessBoard(
         if (file !in 0..7 || rank !in 1..8) return null
         return squares[8 - rank][file]
     }
+
+    val painters = chessPainters()
 
     BoxWithConstraints(modifier.aspectRatio(1f)) {
         val sideDp = min(maxWidth.value, maxHeight.value).dp
@@ -285,7 +281,7 @@ fun ChessBoard(
                     drawContext.canvas.nativeCanvas.drawText("${'a' + file}", topLeft.x + s - pad, topLeft.y + s - pad - labelPaint.descent() * 0.5f, labelPaint)
                 }
                 val p = squares[8 - rank][file]
-                if (p != null) chessPiece(p, Offset(topLeft.x + s / 2, topLeft.y + s / 2), s, if (dragFrom == name) 0.3f else 1f)
+                if (p != null) chessPiece(painters, p, Offset(topLeft.x + s / 2, topLeft.y + s / 2), s * 0.9f, if (dragFrom == name) 0.3f else 1f)
                 if (name in targets) {
                     val c = Offset(topLeft.x + s / 2, topLeft.y + s / 2)
                     if (p == null) {
@@ -294,6 +290,19 @@ fun ChessBoard(
                         val w = max(2.dp.toPx(), s * 0.08f)
                         drawCircle(ChessTarget.copy(alpha = 0.45f), s * 0.48f - w / 2, c, style = Stroke(w))
                     }
+                }
+            }
+            // Bester Zug der Engine: grüner Pfeil von Feldmitte bis kurz vor die Mitte des Zielfelds
+            if (bestMove != null && dragFrom == null) {
+                val a = corner(bestMove.first)
+                val b = corner(bestMove.second)
+                if (a != null && b != null) {
+                    val start = Offset(a.x + s / 2, a.y + s / 2)
+                    val dx = b.x - a.x
+                    val dy = b.y - a.y
+                    val len = max(1f, sqrt(dx * dx + dy * dy))
+                    val k = max(0f, len - s * 0.3f) / len
+                    chessArrow(start, Offset(start.x + dx * k, start.y + dy * k), s * 0.16f)?.let { drawPath(it, ChessBest) }
                 }
             }
             // Vorschlag: Pfeil, blasse Figur auf dem Zielfeld, Anteil daneben
@@ -309,7 +318,7 @@ fun ChessBoard(
                     val k = max(0f, len - s * 0.42f) / len
                     val end = Offset(start.x + dx * k, start.y + dy * k)
                     chessArrow(start, end, s * 0.13f)?.let { drawPath(it, Color.Black.copy(alpha = 0.38f)) }
-                    chessPiece(ghost.piece, Offset(b.x + s / 2, b.y + s / 2), s, 0.5f)
+                    chessPiece(painters, ghost.piece, Offset(b.x + s / 2, b.y + s / 2), s * 0.9f, 0.5f, ChessGray)
                     val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                         textSize = max(9.dp.toPx(), s * 0.21f)
                         isFakeBoldText = true
@@ -330,8 +339,16 @@ fun ChessBoard(
             }
             // Gezogene Figur unter dem Finger
             val from = dragFrom
-            if (from != null) piece(from)?.let { chessPiece(it, dragPoint, s * 1.1f) }
+            if (from != null) piece(from)?.let { chessPiece(painters, it, dragPoint, s * 1.1f) }
             drawRect(Color.Black.copy(alpha = 0.35f), Offset.Zero, Size(s * 8, s * 8), style = Stroke(1.dp.toPx()))
         }
     }
+}
+
+/** Letzter Wert als Zustand, nach Identität verglichen (nicht mit equals wie rememberUpdatedState) */
+@Composable
+private fun <T> chessLatest(value: T): State<T> {
+    val state = remember { mutableStateOf(value, referentialEqualityPolicy()) }
+    state.value = value
+    return state
 }

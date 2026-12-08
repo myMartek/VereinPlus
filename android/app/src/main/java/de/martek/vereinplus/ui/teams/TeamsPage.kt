@@ -24,7 +24,6 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Warning
@@ -131,21 +130,15 @@ fun TeamsScreen() {
                                 )
                             }
                             if (!info.empty) {
-                                DropdownMenuItem(
-                                    text = { Text("Drucken oder PDF …") },
-                                    leadingIcon = { Icon(Icons.Outlined.Print, contentDescription = null) },
-                                    onClick = {
-                                        menu = false
-                                        app.printView(
-                                            "teams.print",
-                                            buildJsonObject {
-                                                put("view", mode)
-                                                put("lineup", lineupArgs)
-                                                put("results", resultsArgs)
-                                            },
-                                        )
+                                // iOS: Untermenü „Drucken oder PDF“; hier beide Einträge direkt im Menü
+                                PdfPrintItems(
+                                    "teams.print",
+                                    buildJsonObject {
+                                        put("view", mode)
+                                        put("lineup", lineupArgs)
+                                        put("results", resultsArgs)
                                     },
-                                )
+                                ) { menu = false }
                             }
                             if ("statistik" in app.pages) {
                                 DropdownMenuItem(
@@ -174,7 +167,7 @@ fun TeamsScreen() {
                     onSource = { source = it },
                     onJahr = { lineupJahr = it },
                     canEdit = page.canEdit,
-                    onImport = ::startImport,
+                    onImport = { startImport() },
                 )
             } else {
                 TeamsResultsList(
@@ -187,8 +180,8 @@ fun TeamsScreen() {
                     onSuspectOnly = { suspectOnly = it },
                     onLimit = { limit = it },
                     canEdit = page.canEdit,
-                    onEdit = ::edit,
-                    onImport = ::startImport,
+                    onEdit = { edit(it) },
+                    onImport = { startImport() },
                 )
             }
         }

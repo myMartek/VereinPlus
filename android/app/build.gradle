@@ -7,6 +7,13 @@ plugins {
 // Version wie die Desktop-App (package.json); versionCode zählt mit jedem Build hoch
 def pkg = new groovy.json.JsonSlurper().parse(file('../../package.json'))
 
+// Push über Firebase Cloud Messaging: Werte aus android/firebase.properties (nicht im Repo, Vorlage
+// firebase.properties.example). Ohne die Datei baut die App trotzdem, Push ist dann aus.
+def firebase = new Properties()
+def firebaseFile = rootProject.file('firebase.properties')
+if (firebaseFile.exists()) firebaseFile.withReader('UTF-8') { firebase.load(it) }
+def firebaseValue = { String key -> '"' + firebase.getProperty(key, '').trim().replace('\\', '').replace('"', '') + '"' }
+
 android {
     namespace = 'de.martek.vereinplus'
     // Compose ab 1.13 braucht Android 37.1 zum Übersetzen (lädt AGP selbst nach)
@@ -22,6 +29,11 @@ android {
         targetSdk = 36
         versionCode = (System.currentTimeMillis() / 60000L) as int
         versionName = pkg.version
+
+        buildConfigField 'String', 'FIREBASE_PROJECT_ID', firebaseValue('projectId')
+        buildConfigField 'String', 'FIREBASE_APPLICATION_ID', firebaseValue('applicationId')
+        buildConfigField 'String', 'FIREBASE_API_KEY', firebaseValue('apiKey')
+        buildConfigField 'String', 'FIREBASE_SENDER_ID', firebaseValue('gcmSenderId')
     }
 
     buildTypes {
@@ -32,6 +44,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {
@@ -47,4 +60,8 @@ dependencies {
     implementation 'androidx.compose.ui:ui'
     implementation 'androidx.compose.material:material-icons-extended:1.7.8'
     implementation 'org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0'
+    implementation 'org.osmdroid:osmdroid-android:6.1.20'
+    // Push an Android (ohne das google-services-Plugin; die App startet Firebase selbst, siehe push/PushCenter.kt)
+    implementation platform('com.google.firebase:firebase-bom:35.2.0')
+    implementation 'com.google.firebase:firebase-messaging'
 }

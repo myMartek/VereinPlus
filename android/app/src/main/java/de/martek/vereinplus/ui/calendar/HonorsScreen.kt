@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.MilitaryTech
+import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -45,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import kotlinx.serialization.json.JsonElement
 
 /**
  * Ehrungen: Vereinsjubiläen und runde Geburtstage des Jahres, eigene Urkunden; Urkunden als randlose A4-Seiten.
@@ -57,6 +59,7 @@ fun HonorsScreen() {
     val page = (state as? Loaded.Ready)?.data
     var selecting by rememberSaveable { mutableStateOf(false) }
     var checked by remember { mutableStateOf(emptySet<String>()) }
+    var printMenu by remember { mutableStateOf(false) }
     val items = page?.items ?: emptyList()
 
     fun addCustom() {
@@ -74,7 +77,7 @@ fun HonorsScreen() {
     Column(Modifier.fillMaxSize()) {
         PageBar("Ehrungen") {
             if (!selecting) {
-                IconButton(onClick = ::addCustom) { Icon(Icons.Outlined.Add, contentDescription = "Eigene Urkunde") }
+                IconButton(onClick = { addCustom() }) { Icon(Icons.Outlined.Add, contentDescription = "Eigene Urkunde") }
             }
             if (items.isNotEmpty()) {
                 TextButton(onClick = { selecting = !selecting }) { Text(if (selecting) "Fertig" else "Auswählen") }
@@ -92,7 +95,7 @@ fun HonorsScreen() {
                         checked = emptySet()
                         HonorsKept.year = value
                     },
-                    onAdd = ::addCustom,
+                    onAdd = { addCustom() },
                     onRemove = { id ->
                         HonorsKept.remove(id)
                         checked = checked - id
@@ -108,13 +111,17 @@ fun HonorsScreen() {
                         Text(if (all) "Keine auswählen" else "Alle auswählen")
                     }
                     Spacer(Modifier.weight(1f))
-                    Button(
-                        onClick = { app.printView("honors.print", HonorsKept.printArgs(page.year, HonorsKept.edits.toMap(), checked.toList(), "")) },
-                        enabled = checked.isNotEmpty(),
-                    ) {
-                        Icon(Icons.Outlined.Print, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (checked.isEmpty()) "Drucken" else "Drucken (${checked.size})")
+                    Box {
+                        Button(onClick = { printMenu = true }, enabled = checked.isNotEmpty()) {
+                            Icon(Icons.Outlined.Print, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (checked.isEmpty()) "Drucken" else "Drucken (${checked.size})")
+                        }
+                        HonorsPrintMenu(
+                            expanded = printMenu,
+                            onDismiss = { printMenu = false },
+                            args = { HonorsKept.printArgs(page.year, HonorsKept.edits.toMap(), checked.toList(), "") },
+                        )
                     }
                 }
             }
@@ -222,5 +229,29 @@ private fun HonorsRow(item: HonorsItem, name: String, selecting: Boolean, checke
                 )
             }
         }
+    }
+}
+
+/** Menü „Drucken …“ und „Als PDF teilen …“ für die Urkunden (iOS: PrintMenu) */
+@Composable
+fun HonorsPrintMenu(expanded: Boolean, onDismiss: () -> Unit, args: () -> JsonElement) {
+    val app = LocalApp.current
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        DropdownMenuItem(
+            text = { Text("Drucken …") },
+            leadingIcon = { Icon(Icons.Outlined.Print, contentDescription = null) },
+            onClick = {
+                onDismiss()
+                app.printView("honors.print", args())
+            },
+        )
+        DropdownMenuItem(
+            text = { Text("Als PDF teilen …") },
+            leadingIcon = { Icon(Icons.Outlined.PictureAsPdf, contentDescription = null) },
+            onClick = {
+                onDismiss()
+                app.sharePdfView("honors.print", args())
+            },
+        )
     }
 }

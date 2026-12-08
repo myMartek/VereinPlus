@@ -150,7 +150,7 @@ private fun TeamsEditorForm(data: TeamsEditorData) {
     Column(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalBack provides { if (!busy) app.pop() }) {
             PageBar(data.title) {
-                TextButton(onClick = ::save, enabled = !busy && spieler.isNotBlank()) { Text("Speichern") }
+                TextButton(onClick = { save() }, enabled = !busy && spieler.isNotBlank()) { Text("Speichern") }
             }
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {

@@ -24,7 +24,6 @@ import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Groups
-import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SwapVert
@@ -36,6 +35,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -46,6 +46,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -277,8 +278,8 @@ fun StatisticsScreen() {
         onlyMembers = onlyMembers,
         setOnlyMembers = { onlyMembers = it },
         loadingLeague = loadingLeague,
-        loadLeague = ::loadLeague,
-        sort = ::sortBy,
+        loadLeague = { loadLeague() },
+        sort = { p0, p1 -> sortBy(p0, p1) },
     )
 
     Column(Modifier.fillMaxSize()) {
@@ -313,7 +314,7 @@ fun StatisticsScreen() {
                 }
             }
             if (data != null && !data.empty) {
-                IconButton(onClick = { app.printView("statistics.print", args) }) { Icon(Icons.Outlined.Print, contentDescription = "Drucken") }
+                PdfPrintButton("statistics.print", args)
             }
         }
         if (searching && isPlayerView(view)) {
@@ -337,7 +338,7 @@ fun StatisticsScreen() {
                         if ("mannschaft" in app.pages) Button(onClick = { app.goTab("mannschaft") }) { Text("Zu den Mannschaftskämpfen") }
                     }
                     d.records != null && regular -> RecordCards(d, d.records, controls)
-                    d.leagueMode && d.canLoadLeague -> PullToRefreshBox(isRefreshing = loadingLeague, onRefresh = ::loadLeague, modifier = Modifier.fillMaxSize()) {
+                    d.leagueMode && d.canLoadLeague -> PullToRefreshBox(isRefreshing = loadingLeague, onRefresh = { loadLeague() }, modifier = Modifier.fillMaxSize()) {
                         StatisticsList(d, controls, width, regular)
                     }
                     else -> StatisticsList(d, controls, width, regular)
@@ -365,6 +366,13 @@ private class StatisticsControls(
     val loadLeague: () -> Unit,
     val sort: (String, StatisticsRanking) -> Unit,
 )
+
+/** Titel des Knopfs „Ligadaten aktualisieren“; beim Abruf wie iOS „Spielbericht x von y“ */
+private fun statisticsLeagueTitle(loading: Boolean, progress: Pair<Int, Int>?): String = when {
+    !loading -> "Ligadaten aktualisieren"
+    progress != null && progress.second > 0 -> "Spielbericht ${minOf(progress.first + 1, progress.second)} von ${progress.second}"
+    else -> "Lade …"
+}
 
 /** Arbeit im Hintergrund mit Fehlermeldung und Abschluss (wie do/catch/defer in iOS) */
 private fun CoroutineScope.launchCatching(work: suspend () -> Unit, failed: (String) -> Unit, done: () -> Unit) {
@@ -454,11 +462,11 @@ private fun Controls(data: StatisticsData, c: StatisticsControls, regular: Boole
             if (data.leagueMode) {
                 if (data.ligen.isNotEmpty()) StatisticsPickerRow("Liga", data.league ?: "", data.ligen.map { it.key to it.label }, c.setLeagueKey)
                 val enabled = !c.loadingLeague && data.canLoadLeague
+                val progress by LocalApp.current.progress.collectAsState()
                 ListItem(
                     headlineContent = {
                         Text(
-                            // Fortschritt der Spielberichte meldet die Engine (noch) nicht an die native Oberfläche
-                            if (c.loadingLeague) "Lade …" else "Ligadaten aktualisieren",
+                            statisticsLeagueTitle(c.loadingLeague, progress),
                             color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                         )
                     },
@@ -522,8 +530,15 @@ private fun Notice(notice: StatisticsNotice, data: StatisticsData, c: Statistics
             Text(notice.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         }
         if (notice.loadLeague) {
+            val progress by LocalApp.current.progress.collectAsState()
             Button(onClick = c.loadLeague, enabled = !c.loadingLeague && data.canLoadLeague) {
                 if (c.loadingLeague) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Ligadaten abrufen")
+            }
+            // iOS zeigt dazu unten den Fortschritt des Abrufs
+            val p = progress
+            if (c.loadingLeague && p != null) {
+                Text("Abruf beim Verband … ${p.first} von ${p.second}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                LinearProgressIndicator(progress = { p.first.toFloat() / maxOf(p.second, 1) }, modifier = Modifier.fillMaxWidth())
             }
         }
     }

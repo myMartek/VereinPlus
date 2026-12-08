@@ -666,6 +666,10 @@ export interface PushStatus {
   apns: boolean
   /** Der Dienst kann an iPhone und iPad schicken */
   iphone: boolean
+  /** Das Gerät hat eine Kennung für Firebase Cloud Messaging hinterlegt (Android) */
+  fcm: boolean
+  /** Der Dienst kann an Android schicken */
+  android: boolean
   /** Dieser Nutzer darf abweichende Ergebnisse bestätigen */
   bestaetigen: boolean
 }

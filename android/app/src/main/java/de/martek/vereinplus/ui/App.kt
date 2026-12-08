@@ -73,6 +73,7 @@ import de.martek.vereinplus.EngineHost
 import de.martek.vereinplus.Fixture
 import de.martek.vereinplus.PrintJob
 import de.martek.vereinplus.Printer
+import de.martek.vereinplus.push.PushCenter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
@@ -140,6 +141,12 @@ class AppScope internal constructor(
 
     /** Ansicht laden, die einen Druckauftrag liefert, und drucken */
     fun printView(name: String, args: JsonElement? = null) = perform { print(view<PrintJob>(name, args)) }
+
+    /** Druckauftrag als PDF-Datei erzeugen und über das Teilen-Menü weitergeben (wie „Als PDF teilen …“ in iOS) */
+    fun sharePdf(job: PrintJob) = perform { Printer.sharePdf(host.activity, job) }
+
+    /** Ansicht laden, die einen Druckauftrag liefert, und als PDF teilen */
+    fun sharePdfView(name: String, args: JsonElement? = null) = perform { Printer.sharePdf(host.activity, view<PrintJob>(name, args)) }
 
     // MARK: Navigation
 
@@ -316,7 +323,21 @@ fun VereinPlusApp(host: EngineHost) {
 
         BackHandler { if (!nav.back()) activity?.finish() }
 
+        // Angetippte Mitteilung: Spielpläne mit der Mannschaft der Nachricht (wie PushCenter in iOS)
+        val opened by PushCenter.opened.collectAsState()
+        LaunchedEffect(opened, current != null) {
+            val target = opened ?: return@LaunchedEffect
+            val loaded = current ?: return@LaunchedEffect
+            PushCenter.opened.value = null
+            if ("spielplan" in loaded.pages) {
+                nav.scheduleTarget = target.mannschaft
+                nav.goTab("spielplan")
+            }
+        }
+
         val appScope = AppScope(host, current ?: AppInfo(), snackbar, scope, nav)
+        // Abgleich mit dem Gerätekalender, wenn eingeschaltet: bei jeder Änderung, beim Start und beim Zurückkehren
+        CalendarSyncEffect(host)
 
         Scaffold(
             snackbarHost = { SnackbarHost(snackbar) },
@@ -349,6 +370,11 @@ fun VereinPlusApp(host: EngineHost) {
                         }
                     },
                     modifier = Modifier.fillMaxSize(),
+                    // Verdeckt nicht für Bedienungshilfen (TalkBack) sichtbar
+                    update = {
+                        it.importantForAccessibility =
+                            if (nav.web == null) android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else android.view.View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                    },
                 )
                 if (nav.web == null) {
                     Box(

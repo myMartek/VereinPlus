@@ -59,10 +59,10 @@ internal fun gamesFit(side: Dp): Dp = (floor(side.value / 8f) * 8f).coerceAtLeas
  * Eröffnungs-Explorer im Gegnerprofil (Ansicht games.explorer, wie GamesExplorerPanel.swift): Brett aus eigener Sicht,
  * je Stellung die Züge aus seinen Partien mit Häufigkeit und Ergebnis für ihn. Zug antippen oder auf dem Brett ziehen
  * geht weiter. Farbe und Pfad hält das Profil, weil die Partienliste darunter der Stellung folgt.
- * Die Stockfish-Analyse der iOS-App gibt es auf Android nicht (die Engine bringt keine eigene Analyse mit).
+ * `analysis`: Stockfish-Analyse der Seite; eine Variante antippen spielt ihren ersten Zug.
  */
 @Composable
-fun GamesExplorerPanel(data: GamesExplorerData, wide: Boolean, boardSide: Dp = 400.dp, onPfad: (List<String>) -> Unit) {
+fun GamesExplorerPanel(data: GamesExplorerData, wide: Boolean, boardSide: Dp = 400.dp, analysis: StockfishAnalysis, onPfad: (List<String>) -> Unit) {
     // Ausgewähltes Feld mit eigener Figur; gedreht gegenüber der eigenen Sicht
     var selected by remember { mutableStateOf<String?>(null) }
     var turned by remember { mutableStateOf(false) }
@@ -131,10 +131,13 @@ fun GamesExplorerPanel(data: GamesExplorerData, wide: Boolean, boardSide: Dp = 4
             selected = sel,
             targets = targets,
             ghost = ghost,
-            onSquare = ::tap,
+            bestMove = if (sel == null) analysis.bestMove else null,
+            // Lambdas statt ::tap/::drop: Verweise auf lokale Funktionen gelten trotz anderer eingefangener Werte
+            // (Stellung, erlaubte Züge, Pfad) als gleich, und das Brett behielt die vom ersten Zug
+            onSquare = { tap(it) },
             draggable = movable,
             onDragStart = { selected = it },
-            onDrop = ::drop,
+            onDrop = { von, nach -> drop(von, nach) },
             description = if (last != null) "Brett nach ${last.zug}" else "Brett in der Grundstellung",
         )
     }
@@ -170,6 +173,7 @@ fun GamesExplorerPanel(data: GamesExplorerData, wide: Boolean, boardSide: Dp = 4
                 Column(Modifier.width(boardSide), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     board(gamesFit(boardSide))
                     controls()
+                    GamesAnalysisSection(analysis, data.fen ?: GamesStartFen, Modifier.fillMaxWidth()) { play(it) }
                 }
                 Box(Modifier.weight(1f)) { GamesExplorerSide(data, steps, pfad, wide, onPfad = { selected = null; onPfad(it) }) }
             }
@@ -180,6 +184,7 @@ fun GamesExplorerPanel(data: GamesExplorerData, wide: Boolean, boardSide: Dp = 4
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { board(side) }
                     controls()
+                    GamesAnalysisSection(analysis, data.fen ?: GamesStartFen, Modifier.fillMaxWidth()) { play(it) }
                     GamesExplorerSide(data, steps, pfad, wide, onPfad = { selected = null; onPfad(it) })
                 }
             }

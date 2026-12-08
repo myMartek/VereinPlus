@@ -79,14 +79,20 @@ fun HonorsEditorScreen(id: String) {
     val page = (state as? Loaded.Ready)?.data
     val item = page?.items?.firstOrNull { it.id == id }
     val patch = HonorsKept.edits[id] ?: emptyMap()
+    var printMenu by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
         PageBar(item?.title(patch) ?: "Urkunde") {
             if (page != null && item != null) {
-                IconButton(onClick = {
+                Box {
+                    IconButton(onClick = { printMenu = true }) { Icon(Icons.Outlined.Print, contentDescription = "Drucken") }
                     // Genau diese Urkunde mit ihren Änderungen
-                    app.printView("honors.print", HonorsKept.printArgs(page.year, mapOf(id to patch), emptyList(), id))
-                }) { Icon(Icons.Outlined.Print, contentDescription = "Drucken") }
+                    HonorsPrintMenu(
+                        expanded = printMenu,
+                        onDismiss = { printMenu = false },
+                        args = { HonorsKept.printArgs(page.year, mapOf(id to patch), emptyList(), id) },
+                    )
+                }
             }
         }
         LoadedContent(state) { data ->
@@ -126,7 +132,7 @@ private fun HonorsEditorContent(
     }
 
     // Beim Verlassen der Seite geänderte Vorgaben speichern
-    val latestSave by rememberUpdatedState(::saveSigner)
+    val latestSave by rememberUpdatedState({ saveSigner() })
     DisposableEffect(Unit) { onDispose { latestSave() } }
 
     val form: @Composable (Boolean) -> Unit = { withPreview ->
@@ -159,11 +165,11 @@ private fun HonorsEditorContent(
 
             SectionHeader("Für alle Urkunden")
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                HonorsSignerField("Ort", draft.ort, canEditSigner, ::saveSigner) { draft = draft.copy(ort = it) }
-                HonorsSignerField("Unterschrift links", draft.name1, canEditSigner, ::saveSigner) { draft = draft.copy(name1 = it) }
-                HonorsSignerField("Funktion links", draft.rolle1, canEditSigner, ::saveSigner) { draft = draft.copy(rolle1 = it) }
-                HonorsSignerField("Unterschrift rechts", draft.name2, canEditSigner, ::saveSigner) { draft = draft.copy(name2 = it) }
-                HonorsSignerField("Funktion rechts", draft.rolle2, canEditSigner, ::saveSigner) { draft = draft.copy(rolle2 = it) }
+                HonorsSignerField("Ort", draft.ort, canEditSigner, { saveSigner() }) { draft = draft.copy(ort = it) }
+                HonorsSignerField("Unterschrift links", draft.name1, canEditSigner, { saveSigner() }) { draft = draft.copy(name1 = it) }
+                HonorsSignerField("Funktion links", draft.rolle1, canEditSigner, { saveSigner() }) { draft = draft.copy(rolle1 = it) }
+                HonorsSignerField("Unterschrift rechts", draft.name2, canEditSigner, { saveSigner() }) { draft = draft.copy(name2 = it) }
+                HonorsSignerField("Funktion rechts", draft.rolle2, canEditSigner, { saveSigner() }) { draft = draft.copy(rolle2 = it) }
             }
             Footnote(
                 if (canEditSigner) "Das Vereinslogo und der Vereinsname kommen aus den Einstellungen."

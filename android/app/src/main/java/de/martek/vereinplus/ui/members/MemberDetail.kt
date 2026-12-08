@@ -36,6 +36,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
@@ -94,25 +95,29 @@ import kotlin.math.max
 /**
  * Mitglied ansehen und bearbeiten (wie MemberSheet.swift und MemberDialog am Desktop). Vorhandene Mitglieder
  * öffnen zum Ansehen, „Bearbeiten“ führt ins Formular; ein neues Mitglied (memberId null) beginnt im Formular.
+ * prefill: Vorbelegung eines neuen Mitglieds (etwa aus der Verbandsliste), hint: Hinweis über dem Formular.
  */
 @Composable
-fun MemberDetailScreen(memberId: String?) {
+fun MemberDetailScreen(memberId: String?, prefill: JsonObject? = null, hint: String = "") {
     val app = LocalApp.current
     val isNew = memberId == null
+    val initial = remember(prefill) {
+        if (isNew && prefill != null) MemberJson.decodeFromJsonElement(MemberData.serializer(), prefill) else MemberData()
+    }
     val canEdit = app.can("mitglieder.bearbeiten")
 
     // Aktueller Stand aus der Engine (etwa nach einem Abgleich); fehlt das Mitglied später, bleibt der letzte Stand
     val getArgs = remember(memberId) { JsonObject(mapOf("id" to JsonPrimitive(memberId ?: ""))) }
     val loaded: Loaded<MemberData?> =
-        if (memberId != null) rememberEngineView<MemberData?>("members.get", getArgs) else Loaded.Ready(MemberData())
+        if (memberId != null) rememberEngineView<MemberData?>("members.get", getArgs) else Loaded.Ready(initial)
     var last by remember { mutableStateOf<MemberData?>(null) }
     val fresh = (loaded as? Loaded.Ready)?.data
     LaunchedEffect(fresh) { if (fresh != null) last = fresh }
     val shown = fresh ?: last
 
     var editing by rememberSaveable { mutableStateOf(isNew) }
-    var draft by rememberSaveable(stateSaver = MemberSaver) { mutableStateOf(MemberData()) }
-    var baseline by rememberSaveable(stateSaver = MemberSaver) { mutableStateOf(MemberData()) }
+    var draft by rememberSaveable(stateSaver = MemberSaver) { mutableStateOf(initial) }
+    var baseline by rememberSaveable(stateSaver = MemberSaver) { mutableStateOf(initial) }
     var detail by remember { mutableStateOf<MemberDetailData?>(null) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
@@ -216,9 +221,9 @@ fun MemberDetailScreen(memberId: String?) {
                 EmptyState("Nicht gefunden", "Dieses Mitglied gibt es auf diesem Gerät nicht (mehr).")
             d != null && shown != null ->
                 if (editing) {
-                    MemberForm(draft, d, isNew, onChange = { draft = it }, onDelete = { confirmDelete = true })
+                    MemberForm(draft, d, hint, isNew, onChange = { draft = it }, onDelete = { confirmDelete = true })
                 } else {
-                    MemberOverview(shown, d, canEdit, onPlayer = { app.openPlayer(it) })
+                    MemberOverview(shown, d, hint, canEdit, onPlayer = { app.openPlayer(it) })
                 }
             loadError != null -> MemberError(loadError ?: "")
             loaded is Loaded.Failed -> MemberError(loaded.message)
@@ -291,6 +296,19 @@ private fun MemberSection(title: String?, footer: String? = null, content: @Comp
     }
 }
 
+/** Hinweis über dem Inhalt (etwa „Aus der Verbandsliste übernommen …“), wie Label mit info.circle in iOS */
+@Composable
+private fun MemberHint(text: String) {
+    if (text.isEmpty()) return
+    MemberSection(null) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(12.dp))
+            Text(text)
+        }
+    }
+}
+
 /** Fußzeile ohne Inhalt darüber */
 @Composable
 private fun MemberFooterOnly(text: String) {
@@ -340,7 +358,7 @@ private data class MemberPhone(
 )
 
 @Composable
-private fun MemberOverview(member: MemberData, detail: MemberDetailData, canEdit: Boolean, onPlayer: (String) -> Unit) {
+private fun MemberOverview(member: MemberData, detail: MemberDetailData, hint: String, canEdit: Boolean, onPlayer: (String) -> Unit) {
     val context = LocalContext.current
     fun visible(key: String, value: String) = detail.shows(key) && value.isNotBlank()
 
@@ -360,6 +378,7 @@ private fun MemberOverview(member: MemberData, detail: MemberDetailData, canEdit
     val hasActions = phones.isNotEmpty() || canMessage || email.isNotEmpty() || address.isNotEmpty()
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+        MemberHint(hint)
         MemberSection(null) {
             Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -419,7 +438,7 @@ private fun MemberOverview(member: MemberData, detail: MemberDetailData, canEdit
                 Triple("geschlecht", "Geschlecht", MemberGender.label(member.geschlecht)),
                 Triple("nation", "Nation", member.nation),
             ),
-            ::visible,
+            { p0, p1 -> visible(p0, p1) },
         )
         MemberValues(
             "Mitgliedschaft",
@@ -429,7 +448,7 @@ private fun MemberOverview(member: MemberData, detail: MemberDetailData, canEdit
                 Triple("wiedereintritt", "Wiedereintritt", MemberFmt.day(member.wiedereintritt)),
                 Triple("wiederaustritt", "Wiederaustritt", MemberFmt.day(member.wiederaustritt)),
             ),
-            ::visible,
+            { p0, p1 -> visible(p0, p1) },
         )
 
         // Kontakt
@@ -458,7 +477,7 @@ private fun MemberOverview(member: MemberData, detail: MemberDetailData, canEdit
                 Triple("spielgenehmigung", "Spielgenehmigung", member.spielgenehmigung),
                 Triple("spielgenehmigungVon", "Spielgenehmigung von", MemberFmt.day(member.spielgenehmigungVon)),
             ),
-            ::visible,
+            { p0, p1 -> visible(p0, p1) },
         )
         if (!detail.limited && member.notizen.isNotEmpty()) {
             MemberSection("Notizen") {
@@ -624,8 +643,9 @@ private fun MemberDwzChart(points: List<MemberVerlaufPoint>) {
 // MARK: - Bearbeiten
 
 @Composable
-private fun MemberForm(draft: MemberData, detail: MemberDetailData, isNew: Boolean, onChange: (MemberData) -> Unit, onDelete: () -> Unit) {
+private fun MemberForm(draft: MemberData, detail: MemberDetailData, hint: String, isNew: Boolean, onChange: (MemberData) -> Unit, onDelete: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+        MemberHint(hint)
         MemberSection("Person", footer = if (draft.nachname.isBlank()) "Der Nachname ist Pflicht." else null) {
             MemberTextField(detail, "nachname", "Nachname", draft.nachname) { onChange(draft.copy(nachname = it)) }
             MemberTextField(detail, "vorname", "Vorname", draft.vorname) { onChange(draft.copy(vorname = it)) }

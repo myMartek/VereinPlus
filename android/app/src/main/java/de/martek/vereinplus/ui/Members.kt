@@ -198,8 +198,8 @@ fun MembersScreen() {
             data = data,
             selection = selection,
             group = group,
-            onSelection = ::setSelection,
-            onGroup = ::setGroup,
+            onSelection = { setSelection(it) },
+            onGroup = { setGroup(it) },
             onDismiss = { filtering = false },
         )
     }

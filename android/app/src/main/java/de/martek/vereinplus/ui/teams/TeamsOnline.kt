@@ -36,6 +36,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -214,7 +215,7 @@ fun TeamsOnlineSheet(years: List<TeamsYear>, verband: String) {
                         }
                     }
                 }
-                TextButton(onClick = ::apply, enabled = !busy && (chosen.isNotEmpty() || dates.isNotEmpty())) { Text("Übernehmen") }
+                TextButton(onClick = { apply() }, enabled = !busy && (chosen.isNotEmpty() || dates.isNotEmpty())) { Text("Übernehmen") }
             }
         }
         PullToRefreshBox(
@@ -250,7 +251,7 @@ fun TeamsOnlineSheet(years: List<TeamsYear>, verband: String) {
                 val fail = failure
                 when {
                     fail != null -> item(key = "fail") { OnlineError(fail) }
-                    d == null -> item(key = "loading") { OnlineLoading(stage, null) }
+                    d == null -> item(key = "loading") { OnlineLoading(stage) }
                     !d.ok -> item(key = "error") { OnlineError(d.error ?: "Der Abruf ist fehlgeschlagen.") }
                     meetings.isEmpty() -> item(key = "nothing") {
                         Text(
@@ -313,10 +314,12 @@ private fun OnlineError(text: String) {
 
 /**
  * Fortschritt wie am Desktop: erst Spielpläne und Ligadaten, dann die Spielberichte der Saison.
- * progress (erledigt, gesamt) meldet die Engine als "progress"; das Gerüst reicht es noch nicht weiter, daher hier null.
+ * progress (erledigt, gesamt) meldet die Engine als "progress" (app.progress).
  */
 @Composable
-private fun OnlineLoading(stage: String, progress: Pair<Int, Int>?) {
+private fun OnlineLoading(stage: String) {
+    val reported by LocalApp.current.progress.collectAsState()
+    val progress = reported
     val step = progress?.let { minOf(it.first + 1, it.second) }
     val text = if (stage == "plan") {
         progress?.let { "Ligadaten: Spielbericht $step von ${it.second} wird gelesen …" } ?: "Spielpläne und Tabellen werden aktualisiert …"

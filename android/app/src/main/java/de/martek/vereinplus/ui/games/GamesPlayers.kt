@@ -83,7 +83,8 @@ fun GamesScreen() {
     // Namen und Vereine üblicherweise A–Z, Zahlen absteigend
     val ascending = aufsteigend ?: (sortierung == "name" || sortierung == "verein")
 
-    // Wählt eine Spalte; dieselbe noch einmal dreht die Richtung
+    // Wählt eine Spalte; dieselbe noch einmal dreht die Richtung. Nur als Lambda weitergeben ({ sort(it) }), nicht als
+    // ::sort: Verweise auf lokale Funktionen gelten trotz anderer eingefangener Werte als gleich und blieben veraltet
     fun sort(key: String) {
         if (key == sortierung) {
             aufsteigend = !ascending
@@ -171,7 +172,7 @@ fun GamesScreen() {
                 if (busy) {
                     CircularProgressIndicator(Modifier.size(24.dp).padding(end = 4.dp), strokeWidth = 2.dp)
                 } else {
-                    IconButton(onClick = ::update) { Icon(Icons.Outlined.Refresh, contentDescription = "Aktualisieren") }
+                    IconButton(onClick = { update() }) { Icon(Icons.Outlined.Refresh, contentDescription = "Aktualisieren") }
                 }
                 if (app.can("sync.verwalten")) {
                     Box {
@@ -226,11 +227,11 @@ fun GamesScreen() {
                             listOf(cache?.fehler ?: "", data.fehler).firstOrNull { it.isNotEmpty() }
                                 ?: "Die Partien kommen vom Sync-Server des Vereins und liegen danach auf diesem Gerät.",
                         ) {
-                            Button(onClick = ::update) { Text("Aktualisieren") }
+                            Button(onClick = { update() }) { Text("Aktualisieren") }
                         }
                     }
                 }
-                else -> PullToRefreshBox(isRefreshing = updating, onRefresh = ::update, modifier = Modifier.fillMaxSize()) {
+                else -> PullToRefreshBox(isRefreshing = updating, onRefresh = { update() }, modifier = Modifier.fillMaxSize()) {
                     GamesPlayersList(
                         data = data,
                         query = query,
@@ -242,7 +243,7 @@ fun GamesScreen() {
                         onMannschaft = { mannschaft = it },
                         sortierung = sortierung,
                         ascending = ascending,
-                        onSort = ::sort,
+                        onSort = { sort(it) },
                     )
                 }
             }

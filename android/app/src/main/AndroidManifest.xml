@@ -2,6 +2,23 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Kartenvorschau (osmdroid) prüft vor dem Laden der Kacheln, ob Netz da ist -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Installierte Karten-Apps für die Spielstätte finden (geo:) -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="geo" />
+        </intent>
+    </queries>
+
+    <!-- Abgleich mit dem Kalender des Geräts (eigener Kalender der App) -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
+
+    <!-- Mitteilungen zum Spieltag (Android 13 und neuer fragt die App beim Einschalten) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:label="Verein+"
@@ -21,6 +38,22 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Push über Firebase Cloud Messaging: neue Kennungen und Mitteilungen bei offener App -->
+        <service
+            android:name=".push.PushMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <!-- Mitteilungen, die Android bei geschlossener App selbst zeigt: Kanal und Symbol wie in PushCenter -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="spieltag" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@android:drawable/ic_popup_reminder" />
 
         <!-- Dateien zum Teilen (Listen, Kalender, Backups) aus dem Cache der App -->
         <provider

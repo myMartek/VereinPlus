@@ -1,0 +1,12 @@
+# Push an Android über Firebase Cloud Messaging. Kopieren nach firebase.properties (nicht ins Repo) und ausfüllen.
+# Werte aus der Firebase-Konsole: Projekteinstellungen > Allgemein > Meine Apps > Android-App
+# (oder aus google-services.json). Fehlt die Datei, baut die App ohne Push.
+
+# Projekt-ID (google-services.json: project_info.project_id)
+projectId=verein-plus-12345
+# App-ID (google-services.json: client[].client_info.mobilesdk_app_id)
+applicationId=1:123456789012:android:0123456789abcdef012345
+# Web-API-Schlüssel der App (google-services.json: client[].api_key[].current_key)
+apiKey=AIzaSy...
+# Absender-ID (google-services.json: project_info.project_number)
+gcmSenderId=123456789012

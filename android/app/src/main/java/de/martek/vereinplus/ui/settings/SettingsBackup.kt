@@ -238,8 +238,8 @@ private fun SettingsBackupPage() {
         when {
             s != null && o != null -> SettingsBackupForm(
                 app, s, o, busy,
-                onSave = ::save,
-                onRule = ::saveRule,
+                onSave = { save(it) },
+                onRule = { saveRule(it) },
                 onBackup = {
                     busy = true
                     app.perform("Backup angelegt.") {
@@ -478,7 +478,7 @@ private fun SettingsBackupRestorePage() {
                             )
                         },
                     ) {
-                        SettingsBackupCalendar(month, o.tage, day, onMonth = { month = it }, onSelect = ::chooseDay)
+                        SettingsBackupCalendar(month, o.tage, day, onMonth = { month = it }, onSelect = { chooseDay(it) })
                     }
 
                     if (times.isNotEmpty()) {

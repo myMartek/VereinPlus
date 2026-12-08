@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { isMainThread, workerData } from 'node:worker_threads'
 import { createSyncServer } from './app'
 import { apnsFromEnv } from './push/apns'
+import { fcmFromEnv } from './push/fcm'
 import { runScanWorker } from './games/worker'
 
 if (!isMainThread && workerData?.gamesScan) {
@@ -19,6 +20,7 @@ if (!isMainThread && workerData?.gamesScan) {
     allowNewClubs,
     games: { pcloudLink: process.env.GAMES_PCLOUD_LINK || undefined, lichess: process.env.GAMES_LICHESS !== '0', workerFile: fileURLToPath(import.meta.url) },
     apns: apnsFromEnv(process.env),
+    fcm: fcmFromEnv(process.env),
     schedule: { auto: process.env.SCHEDULE_AUTO !== '0' }
   })
   sync.server.listen(port, host, () => {

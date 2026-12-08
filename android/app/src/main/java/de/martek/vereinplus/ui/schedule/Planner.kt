@@ -25,8 +25,6 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Map
-import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Sync
@@ -50,6 +48,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -301,7 +300,7 @@ fun PlannerScreen(mannschaft: String, fixture: String) {
                 }
                 Box(Modifier.fillMaxSize()) {
                     if (preview) {
-                        PlannerPreviewContent(d, loading, ::loadLeague)
+                        PlannerPreviewContent(d, loading, { loadLeague() })
                     } else {
                         LazyColumn(Modifier.fillMaxSize()) {
                             lineupItems(
@@ -369,7 +368,7 @@ private fun LazyListScope.lineupItems(
     item(key = "kopf") {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(data.wann, style = MaterialTheme.typography.bodyMedium)
-            data.spielstaette?.let { PlannerVenueBlock(it) }
+            data.spielstaette?.let { VenueRow(it) }
             Text(data.stand, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (data.hinweisKader.isNotEmpty()) PlannerNote(data.hinweisKader, Icons.Outlined.Warning, Orange)
             if (data.hinweisEigene.isNotEmpty()) PlannerNote(data.hinweisEigene, Icons.Outlined.Info, MaterialTheme.colorScheme.onSurface)
@@ -535,8 +534,15 @@ private fun PlannerPreviewContent(data: PlannerData, loading: Boolean, loadLeagu
             )
             if (data.darfLigadaten) {
                 Spacer(Modifier.size(16.dp))
+                // Wie iOS: während des Abrufs „Spielbericht x von y“, sonst ein Kreisel
+                val progress by LocalApp.current.progress.collectAsState()
                 Button(onClick = loadLeague, enabled = !loading) {
-                    if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Ligadaten abrufen")
+                    val p = progress
+                    when {
+                        loading && p != null -> Text("Spielbericht ${minOf(p.first + 1, p.second)} von ${p.second}")
+                        loading -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        else -> Text("Ligadaten abrufen")
+                    }
                 }
             }
         }
@@ -600,28 +606,8 @@ private fun PlannerSide(name: String, dwz: Int?, empty: Boolean, weight: FontWei
     }
 }
 
-// MARK: Spielstätte (wie VenueRow in iOS; auch für „Nächstes Spiel“)
+// MARK: Spielstätte
 
-/** Spielstätte mit Name, Adresse, Verein und Knopf für Google Maps */
+/** Spielstätte mit Knöpfen für die Karten-Apps; jetzt VenueRow (ui/map/VenueViews.kt), der Name bleibt für andere Aufrufer */
 @Composable
-fun PlannerVenueBlock(venue: Venue) {
-    val app = LocalApp.current
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.Top) {
-            Icon(Icons.Outlined.Place, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp).padding(top = 2.dp))
-            Spacer(Modifier.width(8.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                if (venue.name.isNotEmpty()) Text(venue.name, fontWeight = FontWeight.Medium)
-                if (venue.adresse.isNotEmpty()) Text(venue.adresse, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (venue.verein.isNotEmpty()) Text(venue.verein, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        if (venue.karten.google.startsWith("https")) {
-            OutlinedButton(onClick = { app.host.openUrl(venue.karten.google) }) {
-                Icon(Icons.Outlined.Map, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Google Maps")
-            }
-        }
-    }
-}
+fun PlannerVenueBlock(venue: Venue) = VenueRow(venue)

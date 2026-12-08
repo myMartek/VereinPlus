@@ -16,7 +16,6 @@ import androidx.compose.material.icons.outlined.ContactPage
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.FileCopy
-import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material3.Button
@@ -93,8 +92,7 @@ fun ListsScreen() {
                     }
                 }
             }
-            // Druckdialog von Android; dort auch „Als PDF speichern“
-            IconButton(onClick = { app.printView("lists.print", args) }) { Icon(Icons.Outlined.Print, contentDescription = "Drucken") }
+            PdfPrintButton("lists.print", args)
         }
         LoadedContent(state) { page -> ListsContent(page, options) { ListsKept.options = it } }
     }

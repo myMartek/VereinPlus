@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import de.martek.vereinplus.push.PushCenter
 import de.martek.vereinplus.ui.VereinPlusApp
 
 /**
@@ -18,7 +19,16 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         host = EngineHost(this)
+        // Push: Firebase starten, Kennung melden; Start aus einer angetippten Mitteilung öffnet die Spielpläne
+        PushCenter.launch(this, host)
+        if (savedInstanceState == null) PushCenter.handleIntent(intent)
         setContent { VereinPlusApp(host) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        PushCenter.handleIntent(intent)
     }
 
     @Deprecated("Bridge.java wählt Dateien mit startActivityForResult")
@@ -39,6 +49,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        PushCenter.detach(host)
         host.close()
         super.onDestroy()
     }

@@ -81,7 +81,7 @@ fun TeamsImportSheet(info: TeamsFileInfo) {
     Column(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalBack provides { if (!busy) app.pop() }) {
             PageBar("Mannschaftsergebnisse importieren") {
-                TextButton(onClick = ::apply, enabled = !busy && count > 0) { Text("Importieren") }
+                TextButton(onClick = { apply() }, enabled = !busy && count > 0) { Text("Importieren") }
             }
         }
         LazyColumn(Modifier.fillMaxSize()) {

@@ -29,6 +29,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -82,6 +83,9 @@ fun GamesProfileScreen(fideId: String, name: String, farbe: String?) {
     var explorerError by remember { mutableStateOf<String?>(null) }
     val cache = if (app.info.sync) rememberGamesCache() else null
     val revision = app.info.revision
+    // Stockfish im Explorer; bleibt an, bis man sie beendet oder die Seite verlässt
+    val analysis = remember { StockfishAnalysis() }
+    DisposableEffect(Unit) { onDispose { analysis.stop() } }
 
     suspend fun load(fresh: Boolean) {
         try {
@@ -169,6 +173,7 @@ fun GamesProfileScreen(fideId: String, name: String, farbe: String?) {
                             xFarbe = xFarbe,
                             explorer = explorer,
                             explorerError = explorerError,
+                            analysis = analysis,
                             onFarbe = { value ->
                                 if (value != xFarbe) {
                                     xFarbe = value
@@ -199,6 +204,7 @@ private fun GamesProfileList(
     xFarbe: String,
     explorer: GamesExplorerData?,
     explorerError: String?,
+    analysis: StockfishAnalysis,
     onFarbe: (String) -> Unit,
     onPfad: (List<String>) -> Unit,
 ) {
@@ -268,6 +274,7 @@ private fun GamesProfileList(
                             data = explorer!!,
                             wide = wide,
                             boardSide = minOf(460.dp, maxOf(280.dp, (width - 140.dp) * 0.5f)),
+                            analysis = analysis,
                             onPfad = onPfad,
                         )
                         explorer != null -> GamesNote(explorer.fehler.ifEmpty { explorer.hinweis }, Icons.Outlined.WarningAmber, Orange)
@@ -302,6 +309,7 @@ private fun GamesProfileList(
             Column(Modifier.padding(top = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (cache != null && cache.hasData) Footnote(cache.summary)
                 Footnote(data.quelle ?: GamesCredit)
+                Footnote(GamesPiecesCredit)
             }
         }
     }

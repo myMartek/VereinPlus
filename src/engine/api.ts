@@ -354,9 +354,10 @@ export function createMobileApi(platform: 'ios' | 'android'): Api {
     gamesRefresh: handle('gamesRefresh', () => sync.gamesRefresh()),
     // Die App braucht dazu die Mannschaften aus dem Spielplan (der Stand der App enthält ihn auf iOS nicht)
     syncPushPrefs: handle('syncPushPrefs', async () => ({ ...(await sync.pushPrefs()), mannschaften: (store.schedule?.ligen ?? []).map((l) => l.mannschaft) })),
-    // iPhone und iPad schicken die Kennung für Apples Push-Dienst mit (aus der App, nach der Erlaubnis)
-    syncSavePushPrefs: handle('syncSavePushPrefs', (prefs: PushPrefs, apns?: string) =>
-      sync.savePushPrefs(prefs, 'ios', typeof apns === 'string' ? apns : undefined)
+    // iPhone und iPad schicken die Kennung für Apples Push-Dienst mit, Android die für Firebase Cloud Messaging
+    // (aus der App, nach der Erlaubnis)
+    syncSavePushPrefs: handle('syncSavePushPrefs', (prefs: PushPrefs, token?: string) =>
+      sync.savePushPrefs(prefs, platform, typeof token === 'string' ? token : undefined)
     ),
     syncConflicts: handle('syncConflicts', () => sync.conflicts()),
     syncResolveConflicts: handle('syncResolveConflicts', (erledigt: string[], verworfen: string[]) =>

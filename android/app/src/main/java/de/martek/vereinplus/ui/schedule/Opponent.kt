@@ -224,7 +224,7 @@ fun OpponentPickScreen(spiel: Match, verein: String, initial: List<OpponentCandi
                         keyboardActions = KeyboardActions(onDone = { takeFreeName() }),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    TextButton(onClick = ::takeFreeName, enabled = freeName.isNotBlank()) { Text("Diesen Namen übernehmen") }
+                    TextButton(onClick = { takeFreeName() }, enabled = freeName.isNotBlank()) { Text("Diesen Namen übernehmen") }
                 }
             }
             item(key = "f-frei") {

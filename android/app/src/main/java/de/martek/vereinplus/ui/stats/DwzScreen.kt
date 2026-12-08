@@ -53,7 +53,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import de.martek.vereinplus.EngineHost
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
@@ -76,7 +75,9 @@ private data class DwzPageData(
     val ignored: List<DwzIgnoredEntry> = emptyList(),
     val ranking: List<Player> = emptyList(),
 ) {
-    @Serializable data class Suggestion(val key: String = "", val name: String = "", val detail: String = "", val hint: String = "")
+    /** member: vorbelegtes neues Mitglied aus den Angaben der Verbandsliste */
+    @Serializable
+    data class Suggestion(val key: String = "", val name: String = "", val detail: String = "", val member: JsonObject? = null, val hint: String = "")
     @Serializable data class Missing(val id: String = "", val name: String = "", val status: String = "")
 
     /** memberId: zugeordnetes Mitglied in der App; null heißt: fehlt */
@@ -131,26 +132,9 @@ fun DwzIgnoredRows(entries: List<DwzIgnoredEntry>) {
     }
 }
 
-/**
- * „Hinzufügen …“: iOS öffnet ein neues Mitglied, vorbelegt aus der Verbandsliste. Die native Mitgliedsseite kennt
- * nur vorhandene oder leere Mitglieder; deshalb übernimmt die DWZ-Seite der Desktop-Oberfläche den Schritt (sie
- * öffnet denselben vorbelegten Dialog mit Hinweis) und die App kehrt danach zurück.
- */
-private fun addInWeb(app: AppScope, name: String) {
-    app.openWeb("dwz", modal = true)
-    val script = """
-        (() => {
-          const name = ${EngineHost.q(name)}
-          let n = 0
-          const timer = setInterval(() => {
-            n++
-            const row = [...document.querySelectorAll('.row')].find((r) => r.querySelector('b')?.textContent?.trim() === name)
-            const button = row && [...row.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith('Hinzufügen'))
-            if (button) { clearInterval(timer); button.click() } else if (n > 40) clearInterval(timer)
-          }, 100)
-        })()
-    """.trimIndent()
-    app.host.web.post { app.host.web.evaluateJavascript(script, null) }
+/** „Hinzufügen …“: neues Mitglied, vorbelegt aus der Verbandsliste, mit Hinweis (wie model.openMember in iOS) */
+private fun addMember(app: AppScope, p: DwzPageData.Suggestion) {
+    app.push { MemberDetailScreen(null, p.member, p.hint) }
 }
 
 /** Wie localizedStandardContains: ohne Groß- und Kleinschreibung und Akzente */
@@ -196,7 +180,7 @@ fun DwzScreen() {
                     if (busy) {
                         CircularProgressIndicator(Modifier.size(24.dp).padding(end = 4.dp), strokeWidth = 2.dp)
                     } else {
-                        IconButton(onClick = ::update) { Icon(Icons.Outlined.Refresh, contentDescription = "Jetzt aktualisieren") }
+                        IconButton(onClick = { update() }) { Icon(Icons.Outlined.Refresh, contentDescription = "Jetzt aktualisieren") }
                     }
                 }
             }
@@ -219,11 +203,11 @@ fun DwzScreen() {
                     Button(onClick = { app.goTab("einstellungen") }) { Text("Zu den Einstellungen") }
                 }
             } else if (canFetch) {
-                PullToRefreshBox(isRefreshing = busy, onRefresh = ::update, modifier = Modifier.fillMaxSize()) {
-                    DwzContent(d, query, busy, ::update)
+                PullToRefreshBox(isRefreshing = busy, onRefresh = { update() }, modifier = Modifier.fillMaxSize()) {
+                    DwzContent(d, query, busy, { update() })
                 }
             } else {
-                DwzContent(d, query, busy, ::update)
+                DwzContent(d, query, busy, { update() })
             }
         }
     }
@@ -349,7 +333,7 @@ private fun SuggestionRow(p: DwzPageData.Suggestion, ignoredKeys: List<String>) 
                 }
             }
             if (canAdd) {
-                OutlinedButton(onClick = { addInWeb(app, p.name) }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) { Text("Hinzufügen …") }
+                OutlinedButton(onClick = { addMember(app, p) }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) { Text("Hinzufügen …") }
             }
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -357,7 +341,7 @@ private fun SuggestionRow(p: DwzPageData.Suggestion, ignoredKeys: List<String>) 
                 DropdownMenuItem(
                     text = { Text("Hinzufügen …") },
                     leadingIcon = { Icon(Icons.Outlined.PersonAdd, contentDescription = null) },
-                    onClick = { menu = false; addInWeb(app, p.name) },
+                    onClick = { menu = false; addMember(app, p) },
                 )
             }
             if (canIgnore) {

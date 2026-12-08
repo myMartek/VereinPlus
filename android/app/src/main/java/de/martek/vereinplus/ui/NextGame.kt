@@ -159,15 +159,15 @@ fun NextGameScreen() {
             if (spiel == null) {
                 EmptyState("Kein Spiel in Sicht", data.hinweis) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (data.ich.id.isEmpty() && data.ich.waehlbar) Button(onClick = ::chooseMe) { Text("Ich bin …") }
-                        else if (data.ich.waehlbar) TextButton(onClick = ::chooseMe) { Text("Ich bin jemand anderes …") }
+                        if (data.ich.id.isEmpty() && data.ich.waehlbar) Button(onClick = { chooseMe() }) { Text("Ich bin …") }
+                        else if (data.ich.waehlbar) TextButton(onClick = { chooseMe() }) { Text("Ich bin jemand anderes …") }
                         if (app.info.scheduleAbgerufen.isEmpty() && "spielplan" in app.pages) {
                             TextButton(onClick = { app.goTab("spielplan") }) { Text("Zu den Spielplänen") }
                         }
                     }
                 }
             } else {
-                MatchContent(d, spiel, list, onKey = { key = it }, onChooseMe = ::chooseMe)
+                MatchContent(d, spiel, list, onKey = { key = it }, onChooseMe = { chooseMe() })
             }
         }
     }
@@ -218,7 +218,7 @@ private fun MatchContent(detail: OpponentDetail, spiel: Match, list: NextGameLis
                 }
             }
             item(key = "brett") { BoardSection(spiel, data.liga) }
-            item(key = "ort") { VenueSection(spiel) }
+            item(key = "ort") { VenueSection(spiel, wide) }
 
             // Gegner
             item(key = "h-gegner") { SectionHeader(if (spiel.gewaehlt == null) "Voraussichtlicher Gegner" else "Gegner") }
@@ -242,7 +242,7 @@ private fun MatchContent(detail: OpponentDetail, spiel: Match, list: NextGameLis
             }
             items(spiel.vermutet, key = { "v|${it.brett}|${it.name}" }) { OpponentLink(it, spiel, chosen = false) }
             item(key = "gegner-waehlen") {
-                TextButton(onClick = ::openOpponent, modifier = Modifier.padding(horizontal = 8.dp)) {
+                TextButton(onClick = { openOpponent() }, modifier = Modifier.padding(horizontal = 8.dp)) {
                     Icon(Icons.Outlined.HowToReg, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(if (spiel.gewaehlt == null) "Gegner wählen …" else "Anderen Gegner wählen …")
@@ -495,7 +495,7 @@ private fun BoardSection(spiel: Match, liga: NextGameLeague?) {
 }
 
 @Composable
-private fun VenueSection(spiel: Match) {
+private fun VenueSection(spiel: Match, wide: Boolean) {
     Column {
         SectionHeader("Spielstätte")
         val venue = spiel.spielstaette
@@ -507,7 +507,18 @@ private fun VenueSection(spiel: Match) {
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
         } else {
-            Box(Modifier.padding(horizontal = 16.dp)) { PlannerVenueBlock(venue) }
+            if (wide) {
+                // Breit wie iOS: Adresse und Knöpfe links, Karte rechts
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
+                    VenueRow(venue, modifier = Modifier.weight(1f))
+                    VenueMap(venue, modifier = Modifier.weight(1f), height = 220.dp)
+                }
+            } else {
+                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    VenueRow(venue)
+                    VenueMap(venue, modifier = Modifier.padding(vertical = 4.dp))
+                }
+            }
         }
     }
 }

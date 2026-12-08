@@ -13,9 +13,9 @@ import java.io.FileNotFoundException;
 
 /** Gibt Dateien aus cache/share zum Teilen frei (nur lesen, nur mit Freigabe im Intent) */
 public class ShareProvider extends ContentProvider {
-    static final String AUTHORITY = "de.martek.schach.mitgliederverwaltung.share";
+    public static final String AUTHORITY = "de.martek.schach.mitgliederverwaltung.share";
 
-    static String typeOf(String name) {
+    public static String typeOf(String name) {
         String n = name.toLowerCase();
         if (n.endsWith(".pdf")) return "application/pdf";
         if (n.endsWith(".csv")) return "text/csv";

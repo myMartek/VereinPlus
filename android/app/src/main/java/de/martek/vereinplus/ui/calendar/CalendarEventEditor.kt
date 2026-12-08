@@ -78,7 +78,7 @@ fun CalendarEventEditor(initial: CalendarClubEvent) {
 
     Column(Modifier.fillMaxSize()) {
         PageBar(if (event.id.isEmpty()) "Neuer Termin" else "Termin bearbeiten") {
-            TextButton(onClick = ::save, enabled = valid) { Text("Speichern") }
+            TextButton(onClick = { save() }, enabled = valid) { Text("Speichern") }
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

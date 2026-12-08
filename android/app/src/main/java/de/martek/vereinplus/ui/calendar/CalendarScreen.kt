@@ -32,7 +32,6 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EditCalendar
-import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
@@ -59,7 +58,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -74,7 +72,6 @@ import kotlin.math.abs
 @Composable
 fun CalendarScreen() {
     val app = LocalApp.current
-    val context = LocalContext.current
     val now = remember { LocalDate.now() }
     var year by rememberSaveable { mutableStateOf(now.year) }
     var month by rememberSaveable { mutableStateOf(now.monthValue - 1) }
@@ -83,10 +80,11 @@ fun CalendarScreen() {
     /** Gewählter Tag (ISO); null zeigt alle Einträge des Monats */
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<CalendarClubEvent?>(null) }
-    /** Blatt für die Übernahme in den Kalender des Geräts */
-    var syncing by rememberSaveable { mutableStateOf(false) }
     var filterMenu by remember { mutableStateOf(false) }
     var exportMenu by remember { mutableStateOf(false) }
+
+    // Abgleich mit dem Kalender des Geräts; löst nur aus, solange VereinPlusApp ihn nicht selbst einbindet
+    CalendarSyncEffect(app.host)
 
     // Eigene Termine mit Wiederholung und Enddatum (iOS: model.state.events)
     val events by produceState(emptyList<CalendarClubEvent>(), app.info.revision) { value = CalendarStateReader.events(app) }
@@ -139,10 +137,9 @@ fun CalendarScreen() {
 
     val actions = CalendarActions(
         open = { entry -> data?.let { open(entry, it) } },
-        edit = ::edit,
+        edit = { edit(it) },
         delete = { deleting = it },
-        eventFor = ::eventFor,
-        addToDevice = { entry -> CalendarDevice.insert(app, context, entry) },
+        eventFor = { eventFor(it) },
         toSchedule = { app.goTab("spielplan") },
     )
 
@@ -180,9 +177,9 @@ fun CalendarScreen() {
                         onClick = { exportMenu = false; exportIcs() },
                     )
                     DropdownMenuItem(
-                        text = { Text("In Handy-Kalender übernehmen …") },
+                        text = { Text("Mit Handy-Kalender abgleichen …") },
                         leadingIcon = { Icon(Icons.Outlined.EditCalendar, contentDescription = null) },
-                        onClick = { exportMenu = false; syncing = true },
+                        onClick = { exportMenu = false; app.push { CalendarSyncScreen() } },
                     )
                 }
             }
@@ -198,8 +195,8 @@ fun CalendarScreen() {
                 kinds = kinds,
                 selected = selected,
                 onSelect = { selected = it },
-                step = ::step,
-                today = ::goToday,
+                step = { step(it) },
+                today = { goToday() },
                 actions = actions,
                 new = if (shownMonth.darfBearbeiten) ({ day -> edit(CalendarClubEvent(datum = day)) }) else null,
             )
@@ -220,8 +217,6 @@ fun CalendarScreen() {
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Abbrechen") } },
         )
     }
-
-    if (syncing) CalendarDeviceSheet(onDismiss = { syncing = false })
 }
 
 /** Was eine Zeile oder ein Feld des Rasters auslösen kann */
@@ -230,7 +225,6 @@ private class CalendarActions(
     val edit: (CalendarClubEvent) -> Unit,
     val delete: (CalendarClubEvent) -> Unit,
     val eventFor: (CalendarEntry) -> CalendarClubEvent?,
-    val addToDevice: (CalendarEntry) -> Unit,
     val toSchedule: () -> Unit,
 )
 
@@ -326,7 +320,11 @@ private fun CalendarEntryRow(entry: CalendarEntry, data: CalendarMonthData, show
         Row(
             Modifier
                 .fillMaxWidth()
-                .combinedClickable(onClick = { if (tappable) actions.open(entry) else menu = true }, onLongClick = { menu = true })
+                .combinedClickable(
+                    enabled = tappable,
+                    onClick = { actions.open(entry) },
+                    onLongClick = { menu = true },
+                )
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -366,11 +364,6 @@ private fun CalendarEntryRow(entry: CalendarEntry, data: CalendarMonthData, show
                     onClick = { menu = false; actions.toSchedule() },
                 )
             }
-            DropdownMenuItem(
-                text = { Text("In Handy-Kalender eintragen …") },
-                leadingIcon = { Icon(Icons.Outlined.EventAvailable, contentDescription = null) },
-                onClick = { menu = false; actions.addToDevice(entry) },
-            )
         }
     }
 }
