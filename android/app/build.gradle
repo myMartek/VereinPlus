@@ -36,9 +36,26 @@ android {
         buildConfigField 'String', 'FIREBASE_SENDER_ID', firebaseValue('gcmSenderId')
     }
 
+    // Signatur für Release-Builds: eigener Schlüssel aus keystore.properties (nicht im Repo: storeFile, storePassword,
+    // keyAlias, keyPassword); ohne die Datei der Entwicklerschlüssel dieses Rechners (für APK-Zwischenstände)
+    def keystoreFile = rootProject.file('keystore.properties')
+    signingConfigs {
+        if (keystoreFile.exists()) {
+            def ks = new Properties()
+            keystoreFile.withInputStream { ks.load(it) }
+            upload {
+                storeFile = rootProject.file(ks.getProperty('storeFile'))
+                storePassword = ks.getProperty('storePassword')
+                keyAlias = ks.getProperty('keyAlias')
+                keyPassword = ks.getProperty('keyPassword')
+            }
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled = false
+            signingConfig = keystoreFile.exists() ? signingConfigs.upload : signingConfigs.debug
         }
     }
 

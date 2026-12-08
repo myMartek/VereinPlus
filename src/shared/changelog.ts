@@ -12,6 +12,17 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.10.0',
+    datum: '2026-12-08',
+    titel: 'Verein+ für Android',
+    aenderungen: [
+      'Neu: Verein+ für Android-Handys (ab Android 8) mit allen Seiten der iPhone-App – vorerst als APK unter Releases, bald über Google Play',
+      'Mitteilungen zum Spieltag jetzt auch auf Android-Handys (der Sync-Dienst schickt sie über Google)',
+      'Android: Abgleich mit dem Handy-Kalender, Karte der Spielstätte, Stockfish-Analyse, Drucken und PDF teilen',
+      'iPhone und iPad: erste Version für den App Store'
+    ]
+  },
+  {
     version: '2.9.2',
     datum: '2026-12-08',
     titel: 'Anleitung in der App',

@@ -4,6 +4,7 @@
 # Alle Zugangsdaten kommen aus CI-Variablen; im Repository steht nichts davon.
 #
 #   bundle exec fastlane beta                 Archiv bauen, zu TestFlight hochladen, an die Gruppen verteilen
+#                                            (mit SUBMIT_FOR_REVIEW=1 danach zur Prüfung für den App Store einreichen)
 #   bundle exec fastlane bootstrap_signing    Einmalig: App-Store-Profil im match-Repository anlegen (schreibt!)
 
 require "base64"
@@ -39,8 +40,8 @@ def csv_env(name)
   ENV[name].to_s.split(",").map(&:strip).reject(&:empty?)
 end
 
-# Versionsnummer der iOS-App: bleibt bis zum öffentlichen Release fest (ios/project.yml, MARKETING_VERSION), damit
-# TestFlight neue Builds ohne neue externe Beta-Prüfung verteilt. Nur die Build-Nummer steigt.
+# Versionsnummer der iOS-App (ios/project.yml, MARKETING_VERSION). Zwischen zwei App-Store-Versionen bleibt sie fest,
+# damit TestFlight neue Builds ohne neue externe Beta-Prüfung verteilt; nur die Build-Nummer steigt.
 def marketing_version
   ENV["IOS_MARKETING_VERSION"].to_s.strip.empty? ? File.read(File.join(REPO_ROOT, "ios/project.yml"))[/MARKETING_VERSION:\s*"([^"]+)"/, 1] : ENV["IOS_MARKETING_VERSION"].strip
 end
@@ -192,6 +193,52 @@ lane :beta do
 
   upload_build(ipa)
   distribute_build
+  submit_review if truthy_env?("SUBMIT_FOR_REVIEW")
+end
+
+# Wartet, bis Apple den Build verarbeitet hat (für das Einreichen nötig)
+def wait_for_processing
+  app = Spaceship::ConnectAPI::App.find(APP_IDENTIFIER)
+  UI.user_error!("App #{APP_IDENTIFIER} nicht gefunden") unless app
+  90.times do
+    build = Spaceship::ConnectAPI::Build.all(app_id: app.id, version: marketing_version, build_number: build_number).first
+    state = build&.processing_state
+    return build if state == Spaceship::ConnectAPI::Build::ProcessingState::VALID
+    UI.user_error!("Build #{build_number} ist bei Apple ungültig (#{state})") if %w[FAILED INVALID].include?(state.to_s)
+    UI.message("Warte auf die Verarbeitung von #{marketing_version} (#{build_number}) …#{state ? " #{state}" : ''}")
+    sleep(30)
+  end
+  UI.user_error!("Build #{build_number} nach 45 Minuten noch nicht verarbeitet")
+end
+
+# Version im App Store anlegen bzw. den Build daran hängen und zur Prüfung einreichen. Texte und Bilder pflegt der
+# Inhaber in App Store Connect; sie bleiben unverändert. Freigegeben wird nach der Prüfung von Hand.
+def submit_review
+  wait_for_processing
+  deliver(
+    api_key: app_store_connect_key,
+    app_identifier: APP_IDENTIFIER,
+    platform: "ios",
+    app_version: marketing_version,
+    build_number: build_number,
+    skip_binary_upload: true,
+    skip_metadata: true,
+    skip_screenshots: true,
+    skip_app_version_update: false,
+    submit_for_review: true,
+    automatic_release: false,
+    force: true,
+    run_precheck_before_submit: false,
+    submission_information: { add_id_info_uses_idfa: false }
+  )
+  UI.success("Version #{marketing_version} (#{build_number}) ist zur Prüfung eingereicht.")
+end
+
+desc "Einen schon hochgeladenen Build zur Prüfung einreichen (APP_BUILD_NUMBER = Build-Nummer)"
+lane :submit do
+  UI.user_error!("APP_BUILD_NUMBER fehlt") if ENV["APP_BUILD_NUMBER"].to_s.strip.empty?
+  app_store_connect_key
+  submit_review
 end
 
 # Hochladen. Mit Apple-ID und App-Passwort über altool wie bei den anderen Apps auf diesem Runner:

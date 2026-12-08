@@ -6,3 +6,8 @@ local.properties
 app/src/main/assets/web/
 # Zugangsdaten für Firebase (Push); Vorlage firebase.properties.example
 firebase.properties
+
+# Signaturschlüssel für Release-Builds
+keystore.properties
+*.jks
+*.keystore

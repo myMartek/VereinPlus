@@ -1,7 +1,7 @@
 # Verein+
 
 **Verein+** (bis Version 2.7.0 „Schachverein Mitgliederverwaltung“) verwaltet die Mitglieder eines Schachvereins und hilft im
-Mannschaftsspielbetrieb – als Desktop-App für **macOS** und **Windows** und als App für **iPhone und iPad**. Jedes Gerät arbeitet für sich allein; mehrere Geräte und Personen eines Vereins können sich über
+Mannschaftsspielbetrieb – als Desktop-App für **macOS** und **Windows** und als App für **iPhone und iPad** und **Android**. Jedes Gerät arbeitet für sich allein; mehrere Geräte und Personen eines Vereins können sich über
 einen eigenen **Sync-Dienst** abgleichen.
 
 📖 **Ausführliche Anleitung mit Bildern: [Wiki](../../wiki)**
@@ -16,6 +16,7 @@ einen eigenen **Sync-Dienst** abgleichen.
 | **macOS** (Intel) | `VereinPlus-…-mac-x64.dmg` unter [Releases](../../releases/latest) |
 | **Windows** | `VereinPlus-…-windows-x64.msi` unter [Releases](../../releases/latest) |
 | **iPhone und iPad** | Beta über TestFlight: [testflight.apple.com/join/TuswzVhd](https://testflight.apple.com/join/TuswzVhd) |
+| **Android** (ab 8) | Google Play: Test-Link folgt. Bis dahin `VereinPlus-…-android.apk` unter [Releases](../../releases/latest), Anleitung im [Wiki](../../wiki/Android) |
 
 Die Desktop-Installer sind nicht mit einem kostenpflichtigen Entwicklerzertifikat signiert. Beim ersten Start warnt das
 Betriebssystem deshalb:
@@ -73,7 +74,7 @@ dazu. Wie man den Dienst betreibt, steht in [server/README.md](server/README.md)
 
 ## Entwicklung
 
-Voraussetzung: Node.js 22, für die iOS-App zusätzlich Xcode und [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+Voraussetzung: Node.js 22, für die iOS-App zusätzlich Xcode und [XcodeGen](https://github.com/yonaskolb/XcodeGen), für die Android-App Android Studio (JDK und SDK).
 
 ```bash
 npm install
@@ -84,6 +85,7 @@ npm run dist:mac       # dmg bauen (auf macOS)
 npm run dist:win       # msi bauen (auf Windows)
 npm run build:server   # Sync-Dienst als eine Datei (server/dist/sync-server.mjs)
 npm run ios:project    # Engine für iOS bauen und das Xcode-Projekt erzeugen
+npm run build:android-web && (cd android && ./gradlew assembleDebug)   # Android-App (APK)
 ```
 
 Erfundene Beispieldaten zum Ausprobieren:
@@ -102,8 +104,9 @@ Danach den Ordner in den Einstellungen als Speicherort wählen („Vorhandene ve
 | `src/main` | Electron-Hauptprozess: Speicherung, Synchronisierung, Updates, Stockfish laden |
 | `src/preload` | Schmale, typisierte Brücke zwischen Oberfläche und Hauptprozess |
 | `src/renderer` | Oberfläche der Desktop-App (React) |
-| `src/engine` | Dieselbe Logik als JavaScript-Engine für die iOS-App |
+| `src/engine` | Dieselbe Logik als JavaScript-Engine für die iOS- und die Android-App |
 | `ios` | iOS-App in SwiftUI |
+| `android` | Android-App in Jetpack Compose; die Engine läuft dort in einer unsichtbaren WebView (`src/android`). Push braucht eine eigene `android/firebase.properties` (Vorlage `firebase.properties.example`) |
 | `server` | Sync-Dienst mit Partiendienst (Node.js) |
 
 Ein Release entsteht automatisch, sobald ein Tag `v*` gepusht wird (`.github/workflows/release.yml`).
