@@ -29,8 +29,12 @@ import {
   type Right,
   type SyncOp
 } from '../../src/shared/sync'
-import type { Member } from '../../src/shared/types'
+import { gamesContext, type NuligaRequest } from '../../src/shared/nuliga'
+import { anyPush, cleanPushPrefs, wantsPush, type PushMessage, type PushPrefs } from '../../src/shared/push'
+import type { LeagueGames, Member, Schedule, Settings, TeamResult } from '../../src/shared/types'
 import { cleanContext, createGamesService, type GamesContext, type GamesOptions } from './games/service'
+import { createApns, type ApnsOptions } from './push/apns'
+import { createScheduleService, type ClubData } from './schedule/service'
 
 interface User {
   id: string
@@ -54,6 +58,8 @@ interface Device {
   tokenHash: string
   seit: string
   zuletzt: string
+  /** Benachrichtigungen dieses Geräts (ab 2.9); iPhone und iPad mit Kennung für Apples Push-Dienst */
+  push?: { prefs: PushPrefs; plattform: 'ios' | 'desktop'; apns?: string; seit: string }
 }
 
 interface ClubMeta {
@@ -122,6 +128,22 @@ export interface SyncServerOptions {
   flushDelay?: number
   /** Partiendienst; Daten in DATA_DIR/games */
   games?: Omit<GamesOptions, 'dir'>
+  /** Push an iPhone und iPad; ohne gibt es Mitteilungen nur am Desktop */
+  apns?: ApnsOptions
+  /** Spielplan-Dienst; Daten in DATA_DIR/spielplan. Tests geben Abruf und Uhr vor */
+  schedule?: { auto?: boolean; fetchPage?: (r: NuligaRequest) => Promise<string>; now?: () => Date; pause?: number }
+}
+
+/** Abruf beim Verband für den Spielplan-Dienst */
+async function fetchPage({ url, form }: NuligaRequest): Promise<string> {
+  const res = await fetch(url, {
+    method: form ? 'POST' : 'GET',
+    headers: { 'User-Agent': 'Mozilla/5.0 VereinPlus-Sync', ...(form ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}) },
+    body: form ? new URLSearchParams(form).toString() : undefined,
+    signal: AbortSignal.timeout(20_000)
+  })
+  if (!res.ok) throw new Error(`Der Ergebnisdienst antwortet mit Status ${res.status}`)
+  return res.text()
 }
 
 export function createSyncServer(options: SyncServerOptions) {
@@ -206,6 +228,121 @@ export function createSyncServer(options: SyncServerOptions) {
   const games = createGamesService({ ...options.games, dir: path.join(options.dataDir, 'games') }, () =>
     [...clubs.values()].flatMap((c) => (c.meta.games ? [c.meta.games] : []))
   )
+
+  // ---------- Benachrichtigungen und Spielplan-Dienst ----------
+
+  let apns: ReturnType<typeof createApns> | null = null
+  if (options.apns) {
+    try {
+      apns = createApns(options.apns)
+    } catch (e) {
+      console.error('Push an iPhone und iPad aus: Schlüssel nicht lesbar', e)
+    }
+  }
+
+  const may = (club: Club, user: User, right: Right) => {
+    const a = accessOf(club, user)
+    return a.quelle !== 'beendet' && a.rechte.includes(right)
+  }
+
+  /** Schickt eine Nachricht an alle Geräte, die sie eingeschaltet haben: iPhone und iPad über Apple, Desktop live */
+  async function sendPush(clubId: string, msg: PushMessage) {
+    const club = clubs.get(clubId)
+    if (!club) return
+    const sent: Promise<void>[] = []
+    for (const d of club.meta.devices) {
+      const p = d.push
+      const user = club.meta.users.find((u) => u.id === d.userId)
+      if (!p || !user || !wantsPush(p.prefs, msg.art, msg.mannschaft)) continue
+      if (accessOf(club, user).quelle === 'beendet') continue
+      if (msg.art === 'konflikte' && !may(club, user, 'ergebnisse.bearbeiten')) continue
+      if (p.plattform === 'desktop') {
+        for (const s of streams.get(clubId) ?? []) if (s.deviceId === d.id) s.res.write(`event: mitteilung\ndata: ${JSON.stringify(msg)}\n\n`)
+        continue
+      }
+      if (!apns || !p.apns) continue
+      const token = p.apns
+      sent.push(
+        apns
+          .send(token, { titel: msg.titel, text: msg.text, gruppe: msg.mannschaft || msg.art, daten: { ziel: msg.ziel, art: msg.art } })
+          .then((r) => {
+            if (r.gone && d.push?.apns === token) {
+              delete d.push.apns
+              save(club)
+            } else if (!r.ok) console.error(`Push an Gerät ${d.id.slice(0, 8)} fehlgeschlagen: ${r.status} ${r.reason ?? ''}`)
+          })
+      )
+    }
+    await Promise.all(sent)
+  }
+
+  /** Schreibt Datensätze im Namen des Dienstes und meldet sie allen Geräten */
+  function systemWrite(clubId: string, ops: { col: Collection; id: string; data: unknown }[]) {
+    const club = clubs.get(clubId)
+    if (!club) return
+    let changed = false
+    for (const op of ops) {
+      const recs = (club.records[op.col] ??= {})
+      const prev = recs[op.id]
+      if (JSON.stringify(prev?.data ?? null) === JSON.stringify(op.data ?? null)) continue
+      recs[op.id] = { seq: club.meta.seq + 1, ord: prev?.ord ?? club.meta.ord + 1, data: op.data }
+      club.meta.seq++
+      if (!prev) club.meta.ord++
+      changed = true
+    }
+    if (!changed) return
+    save(club)
+    notify(clubId, 'change', { seq: club.meta.seq })
+  }
+
+  const recordData = <T,>(club: Club, col: Collection, id = 'main') => (club.records[col]?.[id]?.data ?? null) as T | null
+
+  const schedule = createScheduleService({
+    dir: path.join(options.dataDir, 'spielplan'),
+    clubs: () => [...clubs.keys()],
+    data(clubId): ClubData | null {
+      const club = clubs.get(clubId)
+      if (!club) return null
+      return {
+        settings: recordData<Partial<Settings>>(club, 'settings') ?? {},
+        schedule: recordData<Schedule>(club, 'schedule'),
+        leagueGames: recordData<LeagueGames>(club, 'leagueGames'),
+        teamResults: Object.values(club.records.teamResults ?? {})
+          .map((r) => r.data as TeamResult | null)
+          .filter((r): r is TeamResult => !!r),
+        names: Object.values(club.records.members ?? {})
+          .map((r) => r.data as Partial<Member> | null)
+          .filter((m): m is Partial<Member> => !!m)
+          .map((m) => displayName(m as Member))
+          .filter(Boolean)
+      }
+    },
+    write: systemWrite,
+    scheduleWritten(clubId, sched) {
+      const club = clubs.get(clubId)
+      const settings = club ? recordData<Partial<Settings>>(club, 'settings') : null
+      if (!club || !settings) return
+      try {
+        const ctx = cleanContext(gamesContext(sched, { zps: settings.zps ?? '', lv: settings.lv ?? '' }) as unknown as Record<string, unknown>)
+        if (!ctx.vereine.length) return
+        club.meta.games = ctx
+        save(club)
+        games.contextChanged()
+      } catch {
+        // Partiendienst bleibt beim bisherigen Stand
+      }
+    },
+    send: sendPush,
+    conflictsChanged(clubId, n) {
+      const club = clubs.get(clubId)
+      if (!club) return
+      for (const u of club.meta.users) if (may(club, u, 'ergebnisse.bearbeiten')) notify(clubId, 'konflikte', { n }, u.id)
+    },
+    fetchPage: options.schedule?.fetchPage ?? fetchPage,
+    now: options.schedule?.now,
+    auto: options.schedule?.auto ?? false,
+    pause: options.schedule?.pause
+  })
 
   function writeAtomic(file: string, data: unknown) {
     const tmp = `${file}.tmp`
@@ -715,6 +852,51 @@ export function createSyncServer(options: SyncServerOptions) {
       return undefined
     }
 
+    // Benachrichtigungen dieses Geräts
+    if (p === '/api/me/push') {
+      const { club, user, device, rechte } = auth(req)
+      const confirm = rechte.includes('ergebnisse.bearbeiten')
+      if (m === 'POST') {
+        const b = await body(req)
+        const prefs = cleanPushPrefs(b.prefs)
+        const plattform = b.plattform === 'ios' ? 'ios' : 'desktop'
+        const token = typeof b.apns === 'string' && /^[0-9a-fA-F]{32,200}$/.test(b.apns) ? b.apns.toLowerCase() : undefined
+        if (anyPush(prefs, confirm)) device.push = { prefs, plattform, ...(token ? { apns: token } : {}), seit: device.push?.seit ?? new Date().toISOString() }
+        else delete device.push
+        save(club)
+      }
+      void user
+      return {
+        prefs: device.push?.prefs ?? cleanPushPrefs({}),
+        apns: !!device.push?.apns,
+        iphone: !!apns,
+        bestaetigen: confirm
+      }
+    }
+
+    // Abweichende Ergebnisse beim Verband, die auf Bestätigung warten
+    if (p === '/api/results/conflicts') {
+      const { club, rechte } = auth(req)
+      requireRight(rechte, 'ergebnisse.bearbeiten')
+      if (m === 'POST') {
+        const b = await body(req)
+        const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 2000) : [])
+        return { konflikte: schedule.resolve(club.meta.id, list(b.erledigt), list(b.verworfen)) }
+      }
+      return { konflikte: schedule.conflicts(club.meta.id) }
+    }
+
+    if (p === '/api/schedule/status' && m === 'GET') {
+      const { club } = auth(req)
+      return schedule.status(club.meta.id)
+    }
+    if (p === '/api/schedule/refresh' && m === 'POST') {
+      const { club, rechte } = auth(req)
+      requireRight(rechte, 'spielplan.abrufen')
+      void schedule.refresh(club.meta.id)
+      return schedule.status(club.meta.id)
+    }
+
     // Partiendienst: lesen dürfen alle verbundenen Nutzer des Vereins
     if (p.startsWith('/api/games/')) {
       const { club, rechte } = auth(req)
@@ -916,8 +1098,11 @@ export function createSyncServer(options: SyncServerOptions) {
     server,
     flush,
     games,
+    schedule,
     close() {
       games.close()
+      void schedule.close()
+      apns?.close()
       flush()
       for (const set of streams.values()) for (const s of set) s.res.end()
       server.close()

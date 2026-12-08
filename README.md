@@ -43,6 +43,8 @@ wenn sich Electron ändert, die Grundlage der Desktop-App.
   Württemberg, Sachsen), mit Spielstätten und Karte.
 - **Aufstellungsplaner** mit Zu- und Absagen je Spieltag und vorgeschlagener Aufstellung.
 - **Nächstes Spiel:** Termin, Ort mit Karte, eigenes Brett und Farbe, voraussichtlicher Gegner.
+- **Ergebnisse von selbst** (mit Sync-Dienst): Spielpläne und Ergebnisse kommen zweimal täglich und am Spieltag alle 5 Minuten
+  ohne Zutun; **Benachrichtigungen**, wenn ein Spieltag komplett ist oder euer Endstand feststeht.
 - **Mannschaftskämpfe und Statistiken:** Ranglisten, Bilanz je Mannschaft, Rekorde, Vergleich mit der ganzen Liga.
 
 **Gegner vorbereiten** (mit Sync-Dienst)

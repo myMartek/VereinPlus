@@ -2,6 +2,7 @@
 import { fileURLToPath } from 'node:url'
 import { isMainThread, workerData } from 'node:worker_threads'
 import { createSyncServer } from './app'
+import { apnsFromEnv } from './push/apns'
 import { runScanWorker } from './games/worker'
 
 if (!isMainThread && workerData?.gamesScan) {
@@ -16,7 +17,9 @@ if (!isMainThread && workerData?.gamesScan) {
   const sync = createSyncServer({
     dataDir,
     allowNewClubs,
-    games: { pcloudLink: process.env.GAMES_PCLOUD_LINK || undefined, lichess: process.env.GAMES_LICHESS !== '0', workerFile: fileURLToPath(import.meta.url) }
+    games: { pcloudLink: process.env.GAMES_PCLOUD_LINK || undefined, lichess: process.env.GAMES_LICHESS !== '0', workerFile: fileURLToPath(import.meta.url) },
+    apns: apnsFromEnv(process.env),
+    schedule: { auto: process.env.SCHEDULE_AUTO !== '0' }
   })
   sync.server.listen(port, host, () => {
     console.log(`Sync-Dienst läuft auf http://${host}:${port}, Daten in ${dataDir}`)

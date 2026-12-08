@@ -73,7 +73,11 @@ const channels = [
   'gamesPlayer',
   'gamesRefresh',
   'gamesUpdate',
-  'loadStockfish'
+  'loadStockfish',
+  'syncPushPrefs',
+  'syncSavePushPrefs',
+  'syncConflicts',
+  'syncResolveConflicts'
 ] as const
 
 const api = Object.fromEntries(channels.map((c) => [c, call(c)])) as unknown as Api
@@ -94,6 +98,12 @@ api.onOnlineProgress = (cb: (done: number, total: number) => void) => {
   const listener = (_e: unknown, done: number, total: number) => cb(done, total)
   ipcRenderer.on('online-progress', listener)
   return () => ipcRenderer.removeListener('online-progress', listener)
+}
+
+api.onNavigate = (cb) => {
+  const listener = (_e: unknown, ziel: Parameters<Parameters<Api['onNavigate']>[0]>[0]) => cb(ziel)
+  ipcRenderer.on('navigate', listener)
+  return () => ipcRenderer.removeListener('navigate', listener)
 }
 
 contextBridge.exposeInMainWorld('api', api)

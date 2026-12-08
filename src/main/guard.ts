@@ -28,6 +28,8 @@ export const CHANNEL_RIGHTS: Record<string, Right[]> = {
   removeLogo: ['einstellungen.bearbeiten'],
   syncAdminFunctions: ['sync.verwalten'],
   gamesRefresh: ['sync.verwalten'],
+  syncConflicts: ['ergebnisse.bearbeiten'],
+  syncResolveConflicts: ['ergebnisse.bearbeiten'],
   // Alle Geräte des Vereins übernehmen den Stand; Backups selbst sind lokal und frei
   restoreBackup: ['sync.verwalten']
 }
@@ -66,7 +68,12 @@ export const READ_ONLY_CHANNELS = new Set([
   'gamesPlayers',
   'gamesPlayer',
   'gamesRefresh',
-  'gamesUpdate'
+  'gamesUpdate',
+  // Benachrichtigungen gehören zum Gerät; Konflikte übernimmt applyOnlineResults
+  'syncPushPrefs',
+  'syncSavePushPrefs',
+  'syncConflicts',
+  'syncResolveConflicts'
 ])
 
 export function guardChannel(channel: string, args: unknown[], store: Store, sync: SyncClient): string | null {

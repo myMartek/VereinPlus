@@ -1,3 +1,4 @@
+import type { PushMessage, PushPrefs, ResultConflict } from './push'
 import type { PairApproveResult, PairPending, PairTarget, Profile, SyncAdmin, SyncFunctionsPatch, SyncInfo, SyncUserPatch } from './sync'
 import type { BackupPreview, BackupSettings, BackupStatus } from './backup'
 import type { GamesCacheInfo, GamesPlayerData, GamesPlayers, GamesStatus } from './games'
@@ -174,6 +175,8 @@ export interface Settings {
   leistungAb: number
   /** Leistungszahl: mit weniger Partien steht sie ausgegraut */
   leistungGrauUnter: number
+  /** Der Sync-Dienst holt Spielpläne und Ergebnisse selbst (zweimal täglich, am Spieltag alle 5 Minuten); fehlt: an */
+  autoSpielplan?: boolean
   /** Ab diesem Jahr sind Ein- und Austritte vollständig erfasst; davor zeigen die Diagramme nichts. null = alle Jahre */
   mitgliederAbJahr: number | null
   /** Funktionen, die nicht zum Verteiler „Vorstand und Funktionsträger“ gehören */
@@ -458,6 +461,8 @@ export interface Schedule {
   ligen: League[]
   /** Vereine der eigenen Ligen (Heimvereine und der eigene) nach nuLiga-Vereins-id; fehlt bei älteren Abrufen */
   vereine?: Record<string, ScheduleClub>
+  /** Vom Sync-Dienst abgerufen statt in der App */
+  vomDienst?: boolean
 }
 
 /** Eine Partie aus einem Spielbericht der Liga, aus Sicht eines der beiden Spieler */
@@ -639,5 +644,25 @@ export interface Api {
   gamesUpdate(): Promise<GamesCacheInfo>
   /** Sofort prüfen und neu einlesen; nur mit sync.verwalten */
   gamesRefresh(): Promise<GamesStatus>
+  /** Benachrichtigungen dieses Geräts (nur mit Synchronisierung) */
+  syncPushPrefs(): Promise<PushStatus>
+  syncSavePushPrefs(prefs: PushPrefs): Promise<PushStatus>
+  /** Abweichende Ergebnisse beim Verband, die auf Bestätigung warten (Recht „Ergebnisse eintragen“) */
+  syncConflicts(): Promise<ResultConflict[]>
+  /** `erledigt`: in der App übernommen; `verworfen`: derselbe Stand wird nicht noch einmal gemeldet */
+  syncResolveConflicts(erledigt: string[], verworfen: string[]): Promise<ResultConflict[]>
   onStateChanged(cb: (s: AppState) => void): () => void
+  /** Antippen einer Mitteilung: dorthin wechseln */
+  onNavigate(cb: (ziel: PushMessage['ziel']) => void): () => void
+}
+
+/** Benachrichtigungen dieses Geräts laut Sync-Dienst */
+export interface PushStatus {
+  prefs: PushPrefs
+  /** Das Gerät hat eine Kennung für Apples Push-Dienst hinterlegt */
+  apns: boolean
+  /** Der Dienst kann an iPhone und iPad schicken */
+  iphone: boolean
+  /** Dieser Nutzer darf abweichende Ergebnisse bestätigen */
+  bestaetigen: boolean
 }

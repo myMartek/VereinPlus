@@ -153,11 +153,14 @@ struct Settings: Codable, Hashable, Sendable {
     var leistungGrauUnter = 3
     var mitgliederAbJahr: Int?
     var nichtImVorstand: [String] = []
+    /// Der Sync-Dienst holt Spielpläne und Ergebnisse selbst (ab 2.9)
+    var autoSpielplan = true
 
     init() {}
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        autoSpielplan = c.value(.autoSpielplan, true)
         vereinsname = c.value(.vereinsname, "")
         zps = c.value(.zps, "")
         lv = c.value(.lv, "")
@@ -191,9 +194,12 @@ struct SyncInfo: Codable, Hashable, Sendable {
     var fehler = ""
     /// Woher die Rechte kommen: manuell, funktion, standard oder beendet
     var quelle = ""
+    /// Abweichende Ergebnisse beim Verband, die auf Bestätigung warten (ab 2.9)
+    var konflikte = 0
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        konflikte = c.value(.konflikte, 0)
         server = c.value(.server, "")
         clubId = c.value(.clubId, "")
         verein = c.value(.verein, "")

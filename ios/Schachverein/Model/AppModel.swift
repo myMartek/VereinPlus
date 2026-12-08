@@ -102,6 +102,8 @@ final class AppModel {
     /// Die Engine ließ sich nicht starten; Meldung statt Ladeanzeige
     var bootError: String?
     var page: Page = .uebersicht
+    /// Mannschaft aus einer angetippten Mitteilung; die Spielpläne zeigen sie und setzen das zurück
+    var scheduleTarget: String?
     /// Fortschritt langer Abrufe beim Verband (erledigt, gesamt)
     var progress: (done: Int, total: Int)?
     /// Fehlermeldung als Hinweis-Fenster

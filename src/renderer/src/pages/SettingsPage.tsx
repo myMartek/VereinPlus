@@ -7,6 +7,7 @@ import type { Club, DataDirCheck, DwzSchedule, Settings } from '../../../shared/
 import { ChangelogDialog } from '../Changelog'
 import { MeSelect } from '../Me'
 import { BackupSettings } from '../BackupSettings'
+import { PushSettings } from '../PushSettings'
 import { SyncSettings } from '../SyncSettings'
 import { message } from '../syncAccess'
 import { Modal, Segmented, Toolbar, can, useApp } from '../ui'
@@ -332,6 +333,8 @@ export function SettingsPage() {
             </div>
           </div>
 
+          {state.sync && <PushSettings />}
+
           <BackupSettings />
 
           <div className={'card' + (locked ? ' locked' : '')} inert={locked || undefined}>
@@ -421,6 +424,25 @@ export function SettingsPage() {
                 )}
               </div>
             </div>
+            {state.sync && (
+              <div className="setting">
+                <div className="setting-label">
+                  Spielpläne automatisch abrufen
+                  <small>
+                    Der Sync-Dienst holt Spielpläne, Tabellen und neue Ergebnisse um 5 und 23 Uhr, am Spieltag alle 5 Minuten. Geänderte
+                    Ergebnisse übernimmt er erst nach Bestätigung.
+                  </small>
+                </div>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={draft.autoSpielplan !== false}
+                    onChange={(e) => save({ autoSpielplan: e.target.checked })}
+                  />
+                  Automatisch abrufen
+                </label>
+              </div>
+            )}
           </div>
 
           <div className={'card' + (fnLocked ? ' locked' : '')} inert={fnLocked || undefined}>

@@ -12,6 +12,18 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.9.0',
+    datum: '2026-12-08',
+    titel: 'Ergebnisse von selbst, Benachrichtigungen zum Spieltag',
+    aenderungen: [
+      'Der Sync-Dienst holt Spielpläne, Tabellen und neue Ergebnisse selbst: um 5 und um 23 Uhr, am Spieltag ab Spielbeginn alle 5 Minuten, und zwar nur die Ligen, die an diesem Tag spielen. Alle Geräte haben die Ergebnisse sofort, auch ohne „Aktualisieren“',
+      'Neue Einzelergebnisse übernimmt der Dienst gleich. Steht beim Verband etwas anders als bei euch, wartet er: Bei den Spielplänen erscheint „Ergebnisse weichen vom Verband ab – prüfen“, dort übernehmen oder verwerfen',
+      'Neu in den Einstellungen: Benachrichtigungen. Je Mannschaft „Spieltag komplett“ (alle Ergebnisse der Liga da, mit eurem neuen Tabellenplatz) und „Unser Ergebnis“ (Endstand eurer Begegnung mit Bilanz der Bretter)',
+      'Auf iPhone und iPad als Push-Nachricht, am Mac und unter Windows als Mitteilung, solange die App läuft. Antippen öffnet die Spielpläne der Mannschaft',
+      'Der automatische Abruf lässt sich unter Einstellungen › Verein abschalten'
+    ]
+  },
+  {
     version: '2.8.0',
     datum: '2026-12-08',
     titel: 'Verein+ auch am Mac und unter Windows',

@@ -117,7 +117,7 @@ def prepare_signing_keychain
   end
 end
 
-def sync_signing(readonly:)
+def sync_signing(readonly:, force: false)
   UI.user_error!("MATCH_GIT_URL fehlt") if ENV["MATCH_GIT_URL"].to_s.strip.empty?
 
   sync_code_signing(
@@ -126,16 +126,34 @@ def sync_signing(readonly:)
     platform: "ios",
     git_url: ENV.fetch("MATCH_GIT_URL"),
     readonly: readonly,
+    force: force,
     team_id: TEAM_ID,
     api_key: app_store_connect_key
   )
+end
+
+# Push-Nachrichten zum Spieltag (ab 2.9): Die App-ID braucht die Fähigkeit „Push Notifications“, sonst lässt sich das
+# Entitlement aps-environment nicht signieren. Gibt true zurück, wenn sie eben erst eingeschaltet wurde; dann muss das
+# Profil neu erzeugt werden (MATCH_ALLOW_WRITES=1).
+def ensure_push_capability
+  app_store_connect_key
+  type = Spaceship::ConnectAPI::BundleIdCapability::Type::PUSH_NOTIFICATIONS
+  bundle = Spaceship::ConnectAPI::BundleId.find(APP_IDENTIFIER)
+  UI.user_error!("App-ID #{APP_IDENTIFIER} nicht gefunden") unless bundle
+  return false if bundle.get_capabilities.any? { |c| c.capability_type == type }
+  bundle.create_capability(type)
+  UI.important("Push Notifications für #{APP_IDENTIFIER} eingeschaltet")
+  true
 end
 
 desc "Archiv bauen, zu TestFlight hochladen und an die Testgruppen verteilen"
 lane :beta do
   prepare_signing_keychain if ci?
   app_store_connect_key
-  sync_signing(readonly: !truthy_env?("MATCH_ALLOW_WRITES"))
+  fresh_push = ensure_push_capability
+  writes = truthy_env?("MATCH_ALLOW_WRITES")
+  UI.user_error!("Push Notifications ist neu: einmal mit MATCH_ALLOW_WRITES=1 laufen lassen, damit das Profil neu entsteht") if fresh_push && !writes
+  sync_signing(readonly: !writes, force: writes && (fresh_push || truthy_env?("MATCH_FORCE")))
 
   profile = Actions.lane_context[SharedValues::MATCH_PROVISIONING_PROFILE_MAPPING]&.fetch(APP_IDENTIFIER, nil)
   UI.user_error!("Kein App-Store-Profil aus match für #{APP_IDENTIFIER}") unless profile

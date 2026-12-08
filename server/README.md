@@ -77,6 +77,20 @@ Die App arbeitet auch ohne den Dienst vollständig. Er wird erst gebraucht, wenn
 | `ALLOW_NEW_CLUBS` | `1` | `0` verbietet das Anlegen weiterer Vereine, sobald eurer steht |
 | `GAMES_PCLOUD_LINK` | leer | Öffentlicher pCloud-Ordner mit der Partiendatei für den Partiendienst, etwa `https://e.pcloud.link/publink/show?code=…`; leer: keine LumbrasGigabase |
 | `GAMES_LICHESS` | `1` | `0` schaltet die Übertragungen auf Lichess als zweite Partienquelle aus |
+| `SCHEDULE_AUTO` | `1` | `0` schaltet den Spielplan-Dienst ab (Abruf beim Verband und Benachrichtigungen) |
+| `APNS_KEY_FILE` | leer | Schlüssel (.p8) aus dem Apple-Entwicklerkonto für Push an iPhone und iPad; leer: Mitteilungen nur am Desktop |
+| `APNS_KEY_ID` | leer | Key-ID dieses Schlüssels |
+| `APNS_TEAM_ID` | leer | Team-ID des Apple-Entwicklerkontos |
+| `APNS_TOPIC` | leer | Bundle-ID der iOS-App |
+
+## Spielplan-Dienst und Benachrichtigungen (ab 2.9)
+
+Der Dienst holt je Verein Spielpläne, Tabellen und Spielberichte beim Ergebnisdienst des Verbands, wie der Knopf „Aktualisieren“ in der App.
+
+- **Tageslauf** um 5 und um 23 Uhr (deutsche Zeit, unabhängig von der Zeitzone des Servers). Neue Einzelergebnisse übernimmt er in die Vereinsdaten; weicht ein Ergebnis beim Verband von einem vorhandenen ab, legt er es zur Bestätigung ab (`GET/POST /api/results/conflicts`, Recht „Ergebnisse eintragen“).
+- **Spieltag:** In jeder Liga mit einer Begegnung an diesem Tag ab der Anfangszeit alle 5 Minuten nur die Ligaseite. Ist bis Mitternacht nicht alles gemeldet, an den nächsten drei Tagen stündlich von 8 bis 22 Uhr.
+- **Benachrichtigungen** je Gerät (`GET/POST /api/me/push`): „Spieltag komplett“, „Unser Ergebnis“ und abweichende Ergebnisse. An iPhone und iPad über Apples Push-Dienst (Einstellungen `APNS_*`), an die Desktop-App als Live-Meldung, solange sie läuft. Die Nachrichten enthalten nur öffentliche Verbandsdaten.
+- Zustand je Verein in `DATA_DIR/spielplan/`; Push-Kennungen stehen beim Gerät in `meta.json` und verschwinden mit ihm. Abschalten je Verein in der App (Einstellungen › Verein).
 
 ## Partiendienst (ab 2.3)
 

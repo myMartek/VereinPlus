@@ -10,6 +10,7 @@ struct SchedulePage: View {
     @State private var planning: SchedulePlanTarget?
     @State private var report: ScheduleFixture?
     @State private var incoming: ScheduleOnlineCheck?
+    @State private var conflicts = false
 
     var body: some View {
         EngineView("schedule.page", args: ScheduleArgs(team: team)) { (data: SchedulePageData) in
@@ -33,6 +34,11 @@ struct SchedulePage: View {
                 .modifier(ScheduleRefresh(enabled: data.darfAbrufen && !data.verband.isEmpty) { await update(data) })
         }
         .navigationTitle("Spielpläne")
+        .onAppear(perform: takeTarget)
+        .onChange(of: model.scheduleTarget) { _, _ in takeTarget() }
+        .sheet(isPresented: $conflicts) {
+            NavigationStack { ScheduleConflictsSheet() }
+        }
         .sheet(item: $planning) { target in
             NavigationStack { SchedulePlannerSheet(target: target) }
         }
@@ -51,6 +57,13 @@ struct SchedulePage: View {
         } message: { check in
             Text(incomingText(check))
         }
+    }
+
+    /// Mannschaft aus einer angetippten Mitteilung übernehmen
+    private func takeTarget() {
+        guard let t = model.scheduleTarget else { return }
+        team = t
+        model.scheduleTarget = nil
     }
 
     @ViewBuilder
@@ -76,6 +89,19 @@ struct SchedulePage: View {
             }
         } else {
             List {
+                if let n = model.state?.sync?.konflikte, n > 0, model.can("ergebnisse.bearbeiten") {
+                    Section {
+                        Button {
+                            conflicts = true
+                        } label: {
+                            Label(n == 1 ? "1 Ergebnis weicht vom Verband ab – prüfen" : "\(n) Ergebnisse weichen vom Verband ab – prüfen",
+                                  systemImage: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.orange)
+                        }
+                    } footer: {
+                        Text("Der Sync-Dienst übernimmt geänderte Ergebnisse erst, wenn jemand bestätigt.")
+                    }
+                }
                 if !data.mannschaften.isEmpty || !data.stand.isEmpty {
                     Section {
                         if !data.mannschaften.isEmpty {

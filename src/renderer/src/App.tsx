@@ -15,7 +15,7 @@ import { ImportPage } from './pages/Import'
 import { Lists } from './pages/Lists'
 import { Members } from './pages/Members'
 import { NextGamePage } from './pages/NextGame'
-import { SchedulePage } from './pages/Schedule'
+import { SchedulePage, setTarget } from './pages/Schedule'
 import { SettingsPage } from './pages/SettingsPage'
 import { Statistics } from './pages/Statistics'
 import { Teams } from './pages/Teams'
@@ -96,6 +96,15 @@ export function App() {
   }, [autoUpdate, checkUpdate])
 
   useEffect(() => window.api.onUpdateProgress(setProgress), [])
+  // Angeklickte Mitteilung des Sync-Dienstes: zu den Spielplänen, mit der Mannschaft der Nachricht
+  useEffect(
+    () =>
+      window.api.onNavigate((ziel) => {
+        if (ziel?.mannschaft) setTarget(ziel.mannschaft)
+        setPage('spielplan')
+      }),
+    []
+  )
 
   // Suche über alles: Cmd+K auf dem Mac, Strg+K unter Windows
   useEffect(() => {

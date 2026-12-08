@@ -371,6 +371,8 @@ export interface SyncInfo {
   wartend: number
   letzterAbgleich: string
   fehler: string
+  /** Abweichende Ergebnisse beim Verband, die auf Bestätigung warten; nur mit Recht „Ergebnisse eintragen“ */
+  konflikte?: number
 }
 
 /** Laufender Code zum Verbinden; die App holt ihn sofort und erneuert ihn still, wenn er abläuft */

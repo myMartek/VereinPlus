@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell, systemPreferences } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification, shell, systemPreferences } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { BackupSettings } from '../shared/backup'
@@ -36,6 +36,7 @@ import type { PairTarget, Right, SyncFunctionsPatch, SyncUserPatch } from '../sh
 import { READ_ONLY_CHANNELS, guardChannel } from './guard'
 import { SyncClient } from './sync'
 import { loadStockfish } from './stockfish'
+import type { PushMessage, PushPrefs } from '../shared/push'
 import { checkForUpdate, installUpdate, markCodeUpdateGood } from './updater'
 
 const isMac = process.platform === 'darwin'
@@ -55,6 +56,20 @@ function accentColor(): string {
     // Systemfarbe nicht verfügbar
   }
   return ''
+}
+
+/** Mitteilung des Sync-Dienstes als Benachrichtigung des Systems; ein Klick öffnet die passende Seite */
+function showMessage(msg: PushMessage) {
+  if (!Notification.isSupported()) return
+  const n = new Notification({ title: msg.titel, body: msg.text, silent: false })
+  n.on('click', () => {
+    if (!win) return
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.focus()
+    win.webContents.send('navigate', msg.ziel)
+  })
+  n.show()
 }
 
 function state(): AppState {
@@ -464,6 +479,12 @@ function registerIpc(): void {
 
   // Stellungsanalyse: Stockfish liegt auf dem Gerät oder wird nach Rückfrage geladen
   handle('loadStockfish', (download: boolean) => loadStockfish(download === true))
+  handle('syncPushPrefs', () => sync.pushPrefs())
+  handle('syncSavePushPrefs', (prefs: PushPrefs) => sync.savePushPrefs(prefs, 'desktop'))
+  handle('syncConflicts', () => sync.conflicts())
+  handle('syncResolveConflicts', (erledigt: string[], verworfen: string[]) =>
+    sync.resolveConflicts(Array.isArray(erledigt) ? erledigt.map(String) : [], Array.isArray(verworfen) ? verworfen.map(String) : [])
+  )
 
   // Synchronisierung
   const syncState = async <T>(fn: () => Promise<T>) => {
@@ -541,6 +562,7 @@ if (!gotLock) {
     store = new Store()
     sync = new SyncClient(store, () => pushState())
     offline = new GamesOffline(sync, () => pushState())
+    sync.onMessage((msg) => showMessage(msg))
     backups = new Backups(store, {
       defaultDir: path.join(app.getPath('documents'), 'Mitgliederverwaltung Backups'),
       folder: diskFolder,

@@ -12,6 +12,7 @@ function otherSystem(lv: string): string {
     : `Spielpläne und Tabellen liest die App aus dem nuLiga-Ergebnisdienst. Unterstützt werden: ${supported}.`
 }
 import type { Fixture, League, MatchReport, OnlineResults } from '../../../shared/types'
+import { ConflictsBanner } from '../Conflicts'
 import { OnlineResultsDialog, onlineSource, pendingResults } from '../OnlineResults'
 import { planKey } from '../../../shared/planner'
 import { PlannerDialog } from '../Planner'
@@ -385,12 +386,42 @@ export function LeagueTable({ league, highlight }: { league: League; highlight?:
   )
 }
 
+/** Mannschaft aus einer angetippten Mitteilung, einmalig */
+export const TARGET_EVENT = 'ziel-mannschaft'
+const TARGET_KEY = 'ziel-mannschaft'
+function takeTarget(): string | null {
+  try {
+    const t = sessionStorage.getItem(TARGET_KEY)
+    sessionStorage.removeItem(TARGET_KEY)
+    return t
+  } catch {
+    return null
+  }
+}
+export function setTarget(mannschaft: string) {
+  try {
+    sessionStorage.setItem(TARGET_KEY, mannschaft)
+  } catch {
+    // ohne Speicher bleibt die Auswahl
+  }
+  window.dispatchEvent(new Event(TARGET_EVENT))
+}
+
 export function SchedulePage() {
   const { state, setState, toast, today, navigate } = useApp()
   const may = useCan()
   const schedule = state.schedule
   const [busy, setBusy] = useState(false)
-  const [selected, setSelected] = useState('')
+  // Eine angetippte Mitteilung kann eine Mannschaft vorgeben
+  const [selected, setSelected] = useState(() => takeTarget() ?? '')
+  useEffect(() => {
+    const on = () => {
+      const t = takeTarget()
+      if (t) setSelected(t)
+    }
+    window.addEventListener(TARGET_EVENT, on)
+    return () => window.removeEventListener(TARGET_EVENT, on)
+  }, [])
   const [scope, setScope] = useState<'eigene' | 'alle'>('eigene')
   const [report, setReport] = useState<Fixture | null>(null)
   const [planning, setPlanning] = useState<{ league: League; fixture: Fixture } | null>(null)
@@ -489,11 +520,13 @@ export function SchedulePage() {
             Stand{' '}
             {new Date(schedule.abgerufen).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })},{' '}
             {new Date(schedule.abgerufen).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr
+            {schedule.vomDienst ? ' · vom Sync-Dienst' : ''}
           </span>
         )}
         {button}
       </Toolbar>
       <div className="content">
+        <ConflictsBanner />
         {!schedule || !league ? (
           <div className="empty">
             <h2>{schedule ? 'Keine Ligen gefunden' : 'Noch keine Spielpläne geladen'}</h2>

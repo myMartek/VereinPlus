@@ -6,6 +6,7 @@
 import type { BackupSettings } from '../shared/backup'
 import { mergeFunktionen } from '../shared/fields'
 import { gamesContext } from '../shared/nuliga'
+import type { PushPrefs } from '../shared/push'
 import { applyLineup, newResults, normalizeTeam } from '../shared/teamstats'
 import type {
   Api,
@@ -350,6 +351,18 @@ export function createMobileApi(platform: 'ios' | 'android'): Api {
     // Auf iOS lädt und startet die App Stockfish selbst (StockfishEngine.swift)
     loadStockfish: async () => null,
     gamesRefresh: handle('gamesRefresh', () => sync.gamesRefresh()),
+    // Die App braucht dazu die Mannschaften aus dem Spielplan (der Stand der App enthält ihn auf iOS nicht)
+    syncPushPrefs: handle('syncPushPrefs', async () => ({ ...(await sync.pushPrefs()), mannschaften: (store.schedule?.ligen ?? []).map((l) => l.mannschaft) })),
+    // iPhone und iPad schicken die Kennung für Apples Push-Dienst mit (aus der App, nach der Erlaubnis)
+    syncSavePushPrefs: handle('syncSavePushPrefs', (prefs: PushPrefs, apns?: string) =>
+      sync.savePushPrefs(prefs, 'ios', typeof apns === 'string' ? apns : undefined)
+    ),
+    syncConflicts: handle('syncConflicts', () => sync.conflicts()),
+    syncResolveConflicts: handle('syncResolveConflicts', (erledigt: string[], verworfen: string[]) =>
+      sync.resolveConflicts(Array.isArray(erledigt) ? erledigt.map(String) : [], Array.isArray(verworfen) ? verworfen.map(String) : [])
+    ),
+    // Antippen einer Mitteilung erledigt die App selbst
+    onNavigate: () => () => {},
     onStateChanged: (cb) => {
       stateListeners.add(cb)
       return () => stateListeners.delete(cb)

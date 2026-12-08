@@ -31,6 +31,8 @@ import {
 import { displayName } from '../shared/fields'
 import type { GamesContext, GamesPlayer, GamesPlayerData, GamesPlayers, GamesStatus, StoredGame } from '../shared/games'
 import { DEFAULT_SETTINGS, emptyMember, type ClubEvent, type MatchPlan, type Member, type Settings, type TeamResult } from '../shared/types'
+import { cleanPushPrefs, type PushMessage, type PushPrefs, type ResultConflict } from '../shared/push'
+import type { PushStatus } from '../shared/types'
 import { writeFileSafe } from './safeWrite'
 import type { Store } from './store'
 
@@ -160,6 +162,9 @@ export class SyncClient {
   private pair: (PairPending & { secret: string; timer: NodeJS.Timeout }) | null = null
   private connectedHooks: (() => void)[] = []
   private leftHooks: (() => void)[] = []
+  private messageHooks: ((msg: PushMessage) => void)[] = []
+  /** Abweichende Ergebnisse beim Verband (Zahl), für den Hinweis bei den Spielplänen */
+  private conflictCount = 0
   notice = ''
 
   constructor(
@@ -221,7 +226,8 @@ export class SyncClient {
       status: this.status,
       wartend: c.pending.length,
       letzterAbgleich: this.lastSync,
-      fehler: this.error
+      fehler: this.error,
+      konflikte: this.conflictCount
     }
   }
 
@@ -264,6 +270,11 @@ export class SyncClient {
   /** Nach jedem erfolgreichen Verbinden (Start, nach Netzausfall, nach dem Anmelden) */
   onConnected(fn: () => void): void {
     this.connectedHooks.push(fn)
+  }
+
+  /** Mitteilung des Dienstes an dieses Gerät (Desktop, solange die App läuft) */
+  onMessage(fn: (msg: PushMessage) => void): void {
+    this.messageHooks.push(fn)
   }
 
   /** Wenn das Gerät nicht mehr mit dem Verein abgleicht (abgemeldet oder entfernt) */
@@ -588,6 +599,7 @@ export class SyncClient {
         await this.push()
         await this.pull()
         if (this.config === c) for (const fn of this.connectedHooks) fn()
+        void this.refreshConflicts()
         const res = await fetch(`${c.server}/api/sync/events?privat=1`, { headers: { Authorization: `Bearer ${c.token}` }, signal: ctrl.signal })
         if (res.status === 401) return this.removed('Dieses Gerät ist beim Verein nicht mehr angemeldet. Die Daten bleiben auf diesem Rechner.')
         if (!res.ok || !res.body) throw new Error(`Live-Kanal: Fehler ${res.status}`)
@@ -622,7 +634,7 @@ export class SyncClient {
     })()
   }
 
-  private async onEvent(event: string | undefined, data: { seq?: number; rev?: number; reason?: string }) {
+  private async onEvent(event: string | undefined, data: { seq?: number; rev?: number; reason?: string; n?: number }) {
     const c = this.config
     if (!c) return
     if (event === 'change' && (data.seq ?? 0) > c.lastSeq) await this.pull()
@@ -630,6 +642,13 @@ export class SyncClient {
       if ((data.rev ?? c.rev) !== c.rev) await this.refreshMe()
       else if ((data.seq ?? 0) > c.lastSeq) await this.pull()
     } else if (event === 'me') await this.refreshMe()
+    else if (event === 'konflikte') {
+      this.conflictCount = typeof data.n === 'number' ? data.n : this.conflictCount
+      this.changed()
+    } else if (event === 'mitteilung') {
+      const msg = data as unknown as PushMessage
+      if (msg && typeof msg.titel === 'string') for (const fn of this.messageHooks) fn(msg)
+    }
     else if (event === 'removed') {
       this.removed(
         data.reason === 'entfernt'
@@ -908,6 +927,48 @@ export class SyncClient {
     return { spieler: cleanPlayer(r.spieler), partien: Array.isArray(r.partien) ? r.partien.map(cleanGame) : [] }
   }
 
+  // ---------- Benachrichtigungen und abweichende Ergebnisse ----------
+
+  /** Benachrichtigungen dieses Geräts; iPhone und iPad schicken ihre Kennung für Apples Push-Dienst mit */
+  async pushPrefs(): Promise<PushStatus> {
+    if (!this.config) throw new Error('Benachrichtigungen gibt es nur mit Synchronisierung.')
+    return cleanPushStatus(await this.request<unknown>('GET', '/api/me/push'))
+  }
+
+  async savePushPrefs(prefs: PushPrefs, plattform: 'ios' | 'desktop', apns?: string): Promise<PushStatus> {
+    if (!this.config) throw new Error('Benachrichtigungen gibt es nur mit Synchronisierung.')
+    return cleanPushStatus(await this.request<unknown>('POST', '/api/me/push', { prefs: cleanPushPrefs(prefs), plattform, ...(apns ? { apns } : {}) }))
+  }
+
+  async conflicts(): Promise<ResultConflict[]> {
+    if (!this.config || !this.can('ergebnisse.bearbeiten')) return []
+    const r = await this.request<{ konflikte?: ResultConflict[] }>('GET', '/api/results/conflicts')
+    const list = Array.isArray(r.konflikte) ? r.konflikte : []
+    if (list.length !== this.conflictCount) {
+      this.conflictCount = list.length
+      this.changed()
+    }
+    return list
+  }
+
+  async resolveConflicts(erledigt: string[], verworfen: string[]): Promise<ResultConflict[]> {
+    if (!this.config) return []
+    const r = await this.request<{ konflikte?: ResultConflict[] }>('POST', '/api/results/conflicts', { erledigt, verworfen })
+    const list = Array.isArray(r.konflikte) ? r.konflikte : []
+    this.conflictCount = list.length
+    this.changed()
+    return list
+  }
+
+  /** Zahl der abweichenden Ergebnisse auffrischen; ohne Recht oder bei älteren Diensten bleibt es bei 0 */
+  private async refreshConflicts() {
+    try {
+      await this.conflicts()
+    } catch {
+      // Dienst vor 2.9: kennt keine Konflikte
+    }
+  }
+
   /** Nach jedem Spielplan-Abruf: welche Vereine und Ligen zählen. Nur mit Recht zum Abrufen der Spielpläne. */
   async gamesContext(context: GamesContext): Promise<void> {
     if (!this.config || !this.can('spielplan.abrufen') || !context.vereine.length) return
@@ -936,4 +997,10 @@ export class SyncClient {
   gamesRefresh(): Promise<GamesStatus> {
     return this.gamesRequest<unknown>('POST', '/api/games/refresh').then(() => this.gamesStatus())
   }
+}
+
+/** Antwort des Dienstes auf /api/me/push */
+function cleanPushStatus(v: unknown): PushStatus {
+  const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>
+  return { prefs: cleanPushPrefs(o.prefs), apns: o.apns === true, iphone: o.iphone === true, bestaetigen: o.bestaetigen === true }
 }

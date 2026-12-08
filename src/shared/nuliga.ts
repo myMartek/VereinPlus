@@ -317,6 +317,8 @@ export interface LoadOptions {
   onProgress?: (done: number, total: number) => void
   /** Pause zwischen zwei Abrufen in Millisekunden, um den Server zu schonen */
   pause?: number
+  /** Nur diese Begegnungen (nuLiga-meeting-ids) lesen; der Sync-Dienst holt am Spieltag so nur den neuen Spielbericht */
+  meetings?: string[]
 }
 
 /** Ruft alle Spielberichte einer Saison ab und stellt sie den vorhandenen Ergebnissen gegenüber. Speichert nichts. */
@@ -353,7 +355,9 @@ export async function loadOnlineResults(options: LoadOptions): Promise<OnlineRes
         searchMeetings: 'Suchen'
       }
     })
-  ).sort((a, b) => a.datum.localeCompare(b.datum))
+  )
+    .filter((m) => !options.meetings || options.meetings.includes(m.id))
+    .sort((a, b) => a.datum.localeCompare(b.datum))
 
   const known = new Map(options.knownNames.map((name) => [playerKey(name), name]))
   const spelling = (name: string) => known.get(playerKey(name)) ?? name
@@ -720,6 +724,12 @@ export async function loadSchedule(options: ScheduleOptions): Promise<Schedule> 
   // Fehler einzelner Seiten überspringen still; dann bleibt es bei den Spielberichten.
   await loadOtherMeldungen({ ligen, vereine, ownClub: club.id, fetchPage: options.fetchPage, wait, absolute, base: `${fed.origin}${APP}` })
   return { ...base, ok: true, verein: club.name, ligen, vereine }
+}
+
+/** Ganzer Spielplan einer Liga zur Adresse ihrer Ligaseite; die Ligaseite selbst zeigt nur die aktuellen Runden */
+export function fullScheduleUrl(leagueUrl: string): string {
+  const u = new URL(leagueUrl)
+  return `${u.origin}${APP}/groupPage?displayTyp=vorrunde&displayDetail=meetings&${u.search.slice(1)}`
 }
 
 /** Nummer einer Mannschaft aus ihrem Namen: "SK Beispielhausen 2" → "2", ohne Zahl "1" */

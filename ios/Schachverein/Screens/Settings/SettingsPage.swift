@@ -130,6 +130,10 @@ struct SettingsPage: View {
                     : "Für „Nächstes Spiel“: deine Spiele, dein Brett und deine Farbe. Gilt nur für dieses Gerät.")
             }
 
+            if state.sync != nil {
+                SettingsPushSection()
+            }
+
             SettingsBackupSection()
 
             Section {
@@ -149,8 +153,15 @@ struct SettingsPage: View {
                 SettingsTextRow(title: "Landesverband (LV)", hint: "Kennung für den DWZ-Download, erste Stelle der Vereinsnummer",
                                 value: settings.lv, keyboard: .asciiCapable) { save("lv", $0) }
                 OptionalDatePicker(title: "Gründungsdatum", iso: Binding(get: { settings.gruendung }, set: { save("gruendung", $0) }))
+                if state.sync != nil {
+                    Toggle("Spielpläne automatisch abrufen", isOn: Binding(get: { settings.autoSpielplan }, set: { save("autoSpielplan", $0) }))
+                }
             } header: {
                 Text("Verein")
+            } footer: {
+                if state.sync != nil {
+                    Text("Der Sync-Dienst holt Spielpläne, Tabellen und neue Ergebnisse um 5 und 23 Uhr, am Spieltag alle 5 Minuten.")
+                }
             }
             .disabled(locked)
 
