@@ -325,7 +325,6 @@ private struct SplitRoot: View {
                     .toolbar { sidebarButton }
                     .navigationDestination(for: Page.self) { page in
                         PageView(page: page)
-                            .toolbar { searchButton }
                             .onAppear { if model.page != page { model.page = page } }
                     }
             }
@@ -338,8 +337,8 @@ private struct SplitRoot: View {
         }
     }
 
-    /// Oben links: Seitenleiste wieder einblenden (an der Stelle des System-Knopfs); oben rechts bei den übrigen
-    /// Leistenknöpfen: die globale Suche
+    /// Oben links: Seitenleiste wieder einblenden (an der Stelle des System-Knopfs). Die globale Suche steht in
+    /// „Mehr“ und in der Seitenleiste.
     @ToolbarContentBuilder
     private var sidebarButton: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
@@ -350,24 +349,11 @@ private struct SplitRoot: View {
                 Label("Seitenleiste einblenden", systemImage: "sidebar.left")
             }
         }
-        searchButton
-    }
-
-    /// Suche oben rechts in der Leiste, auch auf Seiten, die aus „Mehr“ geöffnet sind
-    @ToolbarContentBuilder
-    private var searchButton: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
-            Button {
-                model.searching = true
-            } label: {
-                Label("Suchen", systemImage: "magnifyingglass")
-            }
-        }
     }
 }
 
 /// Schmale Symbolleiste für das aufgeklappte iPhone Duo bei eingeklappter Seitenleiste, wie die Tab-Leiste im
-/// zugeklappten Zustand: Hauptseiten und „Mehr“ mit den übrigen Seiten (die Suche steht oben rechts in der Leiste).
+/// zugeklappten Zustand: Hauptseiten und „Mehr“ mit den übrigen Seiten und der globalen Suche.
 private struct PageRail: View {
     @Environment(AppModel.self) private var model
     /// „Mehr“ hervorheben: Liste offen oder eine Seite, die nicht in der Leiste steht
