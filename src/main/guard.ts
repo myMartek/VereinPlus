@@ -73,7 +73,8 @@ export const READ_ONLY_CHANNELS = new Set([
   'syncPushPrefs',
   'syncSavePushPrefs',
   'syncConflicts',
-  'syncResolveConflicts'
+  'syncResolveConflicts',
+  'manualPage'
 ])
 
 export function guardChannel(channel: string, args: unknown[], store: Store, sync: SyncClient): string | null {

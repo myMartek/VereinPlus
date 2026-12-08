@@ -7,6 +7,7 @@ import type { BackupSettings } from '../shared/backup'
 import { mergeFunktionen } from '../shared/fields'
 import { gamesContext } from '../shared/nuliga'
 import type { PushPrefs } from '../shared/push'
+import { loadManual } from '../main/manual'
 import { applyLineup, newResults, normalizeTeam } from '../shared/teamstats'
 import type {
   Api,
@@ -361,6 +362,7 @@ export function createMobileApi(platform: 'ios' | 'android'): Api {
     syncResolveConflicts: handle('syncResolveConflicts', (erledigt: string[], verworfen: string[]) =>
       sync.resolveConflicts(Array.isArray(erledigt) ? erledigt.map(String) : [], Array.isArray(verworfen) ? verworfen.map(String) : [])
     ),
+    manualPage: handle('manualPage', (name: string) => loadManual(String(name ?? ''), false)),
     // Antippen einer Mitteilung erledigt die App selbst
     onNavigate: () => () => {},
     onStateChanged: (cb) => {

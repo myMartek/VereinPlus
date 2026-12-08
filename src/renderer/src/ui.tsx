@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, type ReactNode } from 'react'
 import { partien, ratingRule, ratingState } from '../../shared/teamstats'
+import { PAGE_HELP } from '../../shared/manual'
 import { TAB_RIGHTS, type Right } from '../../shared/sync'
 import type { AppState, Member, Status, UpdateInfo } from '../../shared/types'
 
@@ -17,6 +18,7 @@ export type Page =
   | 'import'
   | 'partien'
   | 'einstellungen'
+  | 'anleitung'
 
 export interface AppContext {
   state: AppState
@@ -28,6 +30,10 @@ export interface AppContext {
   openMember: (m: Member, hint?: string) => void
   /** Öffnet die Statistik eines Spielers (Name wie in den Mannschaftskämpfen) */
   openPlayer: (name: string) => void
+  /** Anleitung öffnen, ohne Namen beim Inhaltsverzeichnis */
+  openManual: (name?: string) => void
+  /** Seite, mit der die Anleitung beim nächsten Öffnen beginnt */
+  manualTarget: string
   toast: (text: string, kind?: 'info' | 'error') => void
   update: UpdateInfo | null
   /** Fortschritt des Update-Downloads in Prozent, sonst null */
@@ -46,7 +52,7 @@ export function can(state: AppState, right: Right): boolean {
 
 /** Ist die Seite sichtbar? Die Einstellungen bleiben immer erreichbar, schon zum Abmelden. */
 export function pageAllowed(state: AppState, page: Page): boolean {
-  if (page === 'einstellungen') return true
+  if (page === 'einstellungen' || page === 'anleitung') return true
   const right = TAB_RIGHTS.find((t) => t.page === page)
   return !right || can(state, right.id)
 }
@@ -67,6 +73,8 @@ const ICONS: Record<string, string> = {
   import: 'M12 3v12M7 10l5 5 5-5M4 20h16',
   gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM19.4 13.5a7.5 7.5 0 0 0 0-3l2-1.5-2-3.5-2.4 1a7.5 7.5 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.5A7.5 7.5 0 0 0 7 6.5l-2.4-1-2 3.5 2 1.5a7.5 7.5 0 0 0 0 3l-2 1.5 2 3.5 2.4-1a7.5 7.5 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.5 7.5 0 0 0 2.6-1.5l2.4 1 2-3.5-2-1.5Z',
   plus: 'M12 5v14M5 12h14',
+  book: 'M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5ZM4 21a2 2 0 0 1 2-2h13',
+  help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM9.5 9.2a2.6 2.6 0 1 1 3.6 2.4c-.7.3-1.1.9-1.1 1.6v.4M12 16.8h.01',
   refresh: 'M20 11a8 8 0 0 0-14.9-3M4 5v3.5h3.5M4 13a8 8 0 0 0 14.9 3M20 19v-3.5h-3.5',
   close: 'M6 6l12 12M18 6 6 18',
   trend: 'M3 17l6-6 4 4 8-8M15 7h6v6',
@@ -152,10 +160,17 @@ export function StatusBadge({ status }: { status: Status }) {
 }
 
 export function Toolbar({ title, children }: { title: string; children?: ReactNode }) {
+  const { page, openManual } = useApp()
+  const help = PAGE_HELP[page]
   return (
     <div className="toolbar">
       <h1>{title}</h1>
       {children}
+      {help && (
+        <button className="btn ghost icon help-btn" onClick={() => openManual(help)} title="Anleitung zu dieser Seite" aria-label="Anleitung zu dieser Seite">
+          <Icon name="help" size={17} />
+        </button>
+      )}
     </div>
   )
 }

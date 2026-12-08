@@ -35,6 +35,7 @@ import { Store } from './store'
 import type { PairTarget, Right, SyncFunctionsPatch, SyncUserPatch } from '../shared/sync'
 import { READ_ONLY_CHANNELS, guardChannel } from './guard'
 import { SyncClient } from './sync'
+import { loadManual } from './manual'
 import { loadStockfish } from './stockfish'
 import type { PushMessage, PushPrefs } from '../shared/push'
 import { checkForUpdate, installUpdate, markCodeUpdateGood } from './updater'
@@ -479,6 +480,7 @@ function registerIpc(): void {
 
   // Stellungsanalyse: Stockfish liegt auf dem Gerät oder wird nach Rückfrage geladen
   handle('loadStockfish', (download: boolean) => loadStockfish(download === true))
+  handle('manualPage', (name: string) => loadManual(String(name ?? ''), true))
   handle('syncPushPrefs', () => sync.pushPrefs())
   handle('syncSavePushPrefs', (prefs: PushPrefs) => sync.savePushPrefs(prefs, 'desktop'))
   handle('syncConflicts', () => sync.conflicts())

@@ -12,6 +12,16 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.9.2',
+    datum: '2026-12-08',
+    titel: 'Anleitung in der App',
+    aenderungen: [
+      'Neu: Anleitung direkt in der App, mit Bildern und den Detailseiten, wie die App rechnet – in der Seitenleiste bzw. unter „Mehr“',
+      'Auf jeder Seite führt das Fragezeichen oben rechts direkt zur passenden Stelle der Anleitung',
+      'Die Seiten kommen aus dem Wiki und sind damit immer aktuell; einmal geöffnete Seiten gibt es auch ohne Netz'
+    ]
+  },
+  {
     version: '2.9.1',
     datum: '2026-12-08',
     titel: 'Jubiläen im Kalender wie bei den Ehrungen',

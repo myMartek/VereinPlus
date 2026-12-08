@@ -235,11 +235,36 @@ private struct SplitRoot: View {
     }
 }
 
-/// Inhalt einer Seite; die Navigation (Stapel, Titelleiste) liefert der Rahmen
+/// Inhalt einer Seite; die Navigation (Stapel, Titelleiste) liefert der Rahmen. Jede Seite bekommt oben ein „?“
+/// zur passenden Seite der Anleitung.
 struct PageView: View {
+    @Environment(AppModel.self) private var model
     let page: Page
 
     var body: some View {
+        content
+            .toolbar {
+                if let help = Self.help[page] {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            model.openManual(help)
+                        } label: {
+                            Label("Anleitung zu dieser Seite", systemImage: "questionmark.circle")
+                        }
+                    }
+                }
+            }
+    }
+
+    /// Wie PAGE_HELP in src/shared/manual.ts
+    static let help: [Page: String] = [
+        .uebersicht: "Uebersicht", .naechstes: "Naechstes-Spiel", .mitglieder: "Mitglieder", .dwz: "DWZ",
+        .mannschaft: "Mannschaftskaempfe", .statistik: "Statistiken", .spielplan: "Spielplaene", .partien: "FIDE-Partien",
+        .kalender: "Kalender", .ehrungen: "Ehrungen", .listen: "Listen-und-Druck", .import: "Import", .einstellungen: "Einstellungen"
+    ]
+
+    @ViewBuilder
+    private var content: some View {
         switch page {
         case .uebersicht: DashboardPage()
         case .naechstes: NextGamePage()
@@ -254,6 +279,7 @@ struct PageView: View {
         case .import: ImportPage()
         case .partien: GamesPlayersPage()
         case .einstellungen: SettingsPage()
+        case .anleitung: ManualPageView(start: model.manualTarget).id(model.manualTarget)
         }
     }
 }

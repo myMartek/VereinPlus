@@ -1,3 +1,4 @@
+import type { ManualPage } from './manual'
 import type { PushMessage, PushPrefs, ResultConflict } from './push'
 import type { PairApproveResult, PairPending, PairTarget, Profile, SyncAdmin, SyncFunctionsPatch, SyncInfo, SyncUserPatch } from './sync'
 import type { BackupPreview, BackupSettings, BackupStatus } from './backup'
@@ -652,6 +653,8 @@ export interface Api {
   /** `erledigt`: in der App übernommen; `verworfen`: derselbe Stand wird nicht noch einmal gemeldet */
   syncResolveConflicts(erledigt: string[], verworfen: string[]): Promise<ResultConflict[]>
   onStateChanged(cb: (s: AppState) => void): () => void
+  /** Seite der Anleitung aus dem Wiki (mit Ablage für offline) */
+  manualPage(name: string): Promise<ManualPage>
   /** Antippen einer Mitteilung: dorthin wechseln */
   onNavigate(cb: (ziel: PushMessage['ziel']) => void): () => void
 }

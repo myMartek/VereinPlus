@@ -15,6 +15,7 @@ import { ImportPage } from './pages/Import'
 import { Lists } from './pages/Lists'
 import { Members } from './pages/Members'
 import { NextGamePage } from './pages/NextGame'
+import { ManualPage } from './pages/Manual'
 import { SchedulePage, setTarget } from './pages/Schedule'
 import { SettingsPage } from './pages/SettingsPage'
 import { Statistics } from './pages/Statistics'
@@ -41,7 +42,8 @@ const NAV: { page: Page; label: string; icon: Parameters<typeof Icon>[0]['name']
   { page: 'ehrungen', label: 'Ehrungen', icon: 'award' },
   { page: 'listen', label: 'Listen & Druck', icon: 'list' },
   { page: 'import', label: 'Import', icon: 'import' },
-  { page: 'einstellungen', label: 'Einstellungen', icon: 'gear' }
+  { page: 'einstellungen', label: 'Einstellungen', icon: 'gear' },
+  { page: 'anleitung', label: 'Anleitung', icon: 'book' }
 ]
 
 export function App() {
@@ -53,6 +55,11 @@ export function App() {
   const [progress, setProgress] = useState<number | null>(null)
   const [searching, setSearching] = useState(false)
   const [toasts, setToasts] = useState<Toast[]>([])
+  const [manualTarget, setManualTarget] = useState('Home')
+  const openManual = useCallback((name?: string) => {
+    setManualTarget(name || 'Home')
+    setPage('anleitung')
+  }, [])
 
   const setState = useCallback((s: AppState) => setStateRaw(s), [])
 
@@ -157,6 +164,8 @@ export function App() {
     navigate: setPage,
     openMember,
     openPlayer,
+    openManual,
+    manualTarget,
     toast,
     update,
     updateProgress: progress,
@@ -184,7 +193,7 @@ export function App() {
             <button
               key={n.page}
               className={'nav-item' + (page === n.page ? ' active' : '')}
-              onClick={() => setPage(n.page)}
+              onClick={() => (n.page === 'anleitung' ? openManual() : setPage(n.page))}
             >
               <Icon name={n.icon} />
               {n.label}
@@ -248,6 +257,7 @@ export function App() {
           {page === 'partien' && <GamesPage />}
           {page === 'kalender' && <CalendarPage />}
           {page === 'ehrungen' && <Honors />}
+          {page === 'anleitung' && <ManualPage key={manualTarget} start={manualTarget} />}
           {page === 'listen' && <Lists />}
           {page === 'import' && <ImportPage />}
           {page === 'einstellungen' && <SettingsPage />}

@@ -32,6 +32,8 @@ export function rendererContext(ctx: ViewContext, page: Page = 'listen'): AppCon
     navigate: noop,
     openMember: noop,
     openPlayer: noop,
+    openManual: noop,
+    manualTarget: 'Home',
     toast: noop,
     update: null,
     updateProgress: null,

@@ -77,7 +77,8 @@ const channels = [
   'syncPushPrefs',
   'syncSavePushPrefs',
   'syncConflicts',
-  'syncResolveConflicts'
+  'syncResolveConflicts',
+  'manualPage'
 ] as const
 
 const api = Object.fromEntries(channels.map((c) => [c, call(c)])) as unknown as Api

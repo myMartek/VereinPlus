@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Seiten der App, wie in der Seitenleiste der Desktop-App
 enum Page: String, CaseIterable, Identifiable, Hashable, Sendable {
-    case uebersicht, naechstes, mitglieder, mannschaft, spielplan, dwz, statistik, kalender, ehrungen, listen, `import`, partien, einstellungen
+    case uebersicht, naechstes, mitglieder, mannschaft, spielplan, dwz, statistik, kalender, ehrungen, listen, `import`, partien, einstellungen, anleitung
 
     var id: String { rawValue }
 
@@ -23,6 +23,7 @@ enum Page: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .import: "Import"
         case .partien: "FIDE-Partien"
         case .einstellungen: "Einstellungen"
+        case .anleitung: "Anleitung"
         }
     }
 
@@ -49,13 +50,14 @@ enum Page: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .import: "square.and.arrow.down"
         case .partien: "person.text.rectangle"
         case .einstellungen: "gear"
+        case .anleitung: "book"
         }
     }
 
     /// Recht, das die Seite sichtbar macht (TAB_RIGHTS); Einstellungen, Nächstes Spiel und FIDE-Partien sind immer erreichbar
     var right: String? {
         switch self {
-        case .einstellungen, .naechstes, .partien: nil
+        case .einstellungen, .naechstes, .partien, .anleitung: nil
         default: "tab.\(rawValue)"
         }
     }
@@ -104,6 +106,14 @@ final class AppModel {
     var page: Page = .uebersicht
     /// Mannschaft aus einer angetippten Mitteilung; die Spielpläne zeigen sie und setzen das zurück
     var scheduleTarget: String?
+    /// Seite der Anleitung, mit der sie beim Öffnen beginnt
+    var manualTarget = "Home"
+
+    /// Anleitung öffnen, ohne Namen beim Inhaltsverzeichnis
+    func openManual(_ name: String = "Home") {
+        manualTarget = name
+        page = .anleitung
+    }
     /// Fortschritt langer Abrufe beim Verband (erledigt, gesamt)
     var progress: (done: Int, total: Int)?
     /// Fehlermeldung als Hinweis-Fenster
