@@ -404,3 +404,26 @@ extension View {
         }
     }
 }
+
+extension EnvironmentValues {
+    /// Wo Seiten ihre Suche zeigen. Das aufgeklappte Duo mit Randleiste setzt sie nach oben, weil unten rechts die
+    /// Leiste steht und die Suche sonst dahinter verschwindet.
+    @Entry var pageSearchPlacement: SearchFieldPlacement = .automatic
+}
+
+extension View {
+    /// Suche einer Seite (Mitglieder, DWZ, Mannschaftskämpfe …) an der Stelle, die das Layout vorgibt
+    func pageSearchable(text: Binding<String>, prompt: String) -> some View {
+        modifier(PageSearchable(text: text, prompt: prompt))
+    }
+}
+
+private struct PageSearchable: ViewModifier {
+    @Binding var text: String
+    let prompt: String
+    @Environment(\.pageSearchPlacement) private var placement
+
+    func body(content: Content) -> some View {
+        content.searchable(text: $text, placement: placement, prompt: Text(prompt))
+    }
+}

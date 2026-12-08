@@ -70,7 +70,7 @@ struct GamesPlayersPage: View {
                     (data: GamesPlayersData) in
                     content(data)
                 }
-                .searchable(text: $query, prompt: "Name")
+                .pageSearchable(text: $query, prompt: "Name")
             }
         }
         .navigationTitle("FIDE-Partien")

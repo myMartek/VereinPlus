@@ -316,7 +316,7 @@ private struct StatisticsSearch: ViewModifier {
 
     func body(content: Content) -> some View {
         if enabled {
-            content.searchable(text: $text, prompt: "Spieler suchen")
+            content.pageSearchable(text: $text, prompt: "Spieler suchen")
         } else {
             content
         }

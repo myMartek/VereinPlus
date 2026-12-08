@@ -26,7 +26,7 @@ struct MembersPage: View {
             )
         }
         .navigationTitle("Mitglieder")
-        .searchable(text: $query, prompt: "Suchen")
+        .pageSearchable(text: $query, prompt: "Suchen")
         .onChange(of: selection) { _, value in MembersKept.selection = value }
         .onChange(of: group) { _, value in MembersKept.group = value }
     }

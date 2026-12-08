@@ -497,7 +497,7 @@ private struct TeamsResultsList: View {
                 list(data)
             }
         }
-        .searchable(text: $args.query, prompt: "Spieler suchen")
+        .pageSearchable(text: $args.query, prompt: "Spieler suchen")
         .confirmationDialog(
             "Ergebnis löschen?",
             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),

@@ -182,7 +182,7 @@ struct DwzPage: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { listWidth = $0 }
-        .searchable(text: $query, prompt: "Spieler suchen")
+        .pageSearchable(text: $query, prompt: "Spieler suchen")
         .refreshable {
             if canFetch { await update() }
         }

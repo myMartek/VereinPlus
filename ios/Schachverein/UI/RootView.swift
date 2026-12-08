@@ -296,6 +296,7 @@ private struct SplitRoot: View {
             .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.trailing } action: { trailingInset = $0 }
             // Die Leiste reicht in die Randspalte (ignoresSafeArea), statt verschoben zu werden: so bleibt sie antippbar,
             // und keine Fläche liegt über dem Inhalt
+            .environment(\.pageSearchPlacement, railInMargin ? .navigationBarDrawer(displayMode: .always) : .automatic)
             .overlay {
                 if railInMargin {
                     // Unten in der Randspalte, unter den Leistenknöpfen (die stehen dort oben untereinander), auf einer
