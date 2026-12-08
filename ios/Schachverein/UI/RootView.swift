@@ -184,22 +184,53 @@ enum SystemSidebar {
 
 private struct SplitRoot: View {
     @Environment(AppModel.self) private var model
-    /// Seitenleiste ein- oder ausgeklappt (Knopf oben links); eingeklappt steht rechts die Symbolleiste (PageRail)
-    @State private var columns: NavigationSplitViewVisibility = .automatic
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Seitenleiste eingeklappt (pro Gerät gemerkt). Eingeklappt zeigt die App nur den Inhalt mit der Symbolleiste
+    /// rechts, ganz ohne NavigationSplitView: deren verborgene Seitenleiste fing auf dem iPhone links im Inhalt Taps ab.
+    @AppStorage("seitenleiste.eingeklappt") private var collapsed = false
+    @State private var columns: NavigationSplitViewVisibility = .all
     /// Rechter Rand außerhalb des Inhalts (Duo aufgeklappt: Spalte mit Uhrzeit und Leistenknöpfen)
     @State private var trailingInset: CGFloat = 0
 
     /// Passt die Leiste (44-pt-Knöpfe plus Rand) in den rechten Rand?
     private var railInMargin: Bool { trailingInset >= 56 }
 
+    /// „Mehr“ aus der Symbolleiste: übrige Seiten in Gruppen wie im zugeklappten Zustand, mit eigenem Stapel
+    @State private var showingMore = false
+    @State private var morePath = NavigationPath()
+
+    private var tabBar: [Page] { Page.tabBar(model.pages) }
+
     private var rail: some View {
-        PageRail { columns = .all }
-            .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
+        PageRail(moreSelected: showingMore || !tabBar.contains(model.page)) { page in
+            showingMore = false
+            if model.page != page { model.page = page }
+        } openMore: {
+            // Wie der Reiter „Mehr“: öffnet die Liste, ein zweiter Tipp führt zurück an ihren Anfang
+            morePath = NavigationPath()
+            showingMore = true
+        }
+        .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
     }
 
     var body: some View {
-        @Bindable var model = model
+        Group {
+            if collapsed {
+                collapsedLayout
+            } else {
+                splitLayout
+            }
+        }
+        .animation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy, value: collapsed)
+        // Sprung auf eine Hauptseite (Link, Benachrichtigung) beendet „Mehr“
+        .onChange(of: model.page) { _, page in
+            if showingMore, tabBar.contains(page) { showingMore = false }
+        }
+    }
+
+    // MARK: Seitenleiste offen
+
+    private var splitLayout: some View {
         NavigationSplitView(columnVisibility: $columns) {
             List(selection: Binding(get: { model.page }, set: { if let p = $0 { model.page = p } })) {
                 Section {
@@ -208,12 +239,12 @@ private struct SplitRoot: View {
                 }
                 // Hauptseiten wie in der Tab-Leiste, darunter die übrigen in Gruppen
                 Section {
-                    ForEach(Page.tabBar(model.pages)) { page in
+                    ForEach(tabBar) { page in
                         Label(page.title, systemImage: page.systemImage)
                             .tag(page)
                     }
                 }
-                ForEach(PageGroup.groups(model.pages.filter { !Page.tabBar(model.pages).contains($0) })) { group in
+                ForEach(PageGroup.groups(model.pages.filter { !tabBar.contains($0) })) { group in
                     Section(group.title) {
                         ForEach(group.pages) { page in
                             Label(page.title, systemImage: page.systemImage)
@@ -246,53 +277,112 @@ private struct SplitRoot: View {
             }
             .id(model.page)
             .pageFrame()
-            // Eingeklappte Seitenleiste: Hauptseiten als senkrechte Leiste am rechten Rand. Hat das Fenster dort eine
-            // eigene Spalte (aufgeklapptes Duo: Uhrzeit und Leistenknöpfe rechts), sitzt die Leiste mittig darin;
-            // sonst rückt der Inhalt für sie zur Seite.
+        }
+        // Der System-Knopf oben links klappt die Seitenleiste ein: dann ins eigene Layout ohne SplitView wechseln
+        .onChange(of: columns) { _, value in
+            if value == .detailOnly {
+                showingMore = false
+                collapsed = true
+                columns = .all
+            }
+        }
+    }
+
+    // MARK: Seitenleiste eingeklappt
+
+    private var collapsedLayout: some View {
+        collapsedStack
+            .pageFrame()
             .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.trailing } action: { trailingInset = $0 }
+            // Die Leiste reicht in die Randspalte (ignoresSafeArea), statt verschoben zu werden: so bleibt sie antippbar,
+            // und keine Fläche liegt über dem Inhalt
             .overlay {
-                if columns == .detailOnly, railInMargin {
-                    GeometryReader { geo in
-                        // Auf einer Linie mit den runden Leistenknöpfen darüber (Mitte 48 pt vor dem Fensterrand)
-                        rail.position(x: max(geo.size.width + 28, geo.size.width + trailingInset - 48), y: geo.size.height / 2)
-                    }
+                if railInMargin {
+                    // Unten in der Randspalte, unter den Leistenknöpfen (die stehen dort oben untereinander), auf einer
+                    // Linie mit ihnen (Mitte 48 pt vor dem Fensterrand, Leiste 56 pt breit). Der leere Rahmen fängt
+                    // keine Taps ab; die Tastatur der Suche schiebt die Leiste nicht über die Knöpfe oben.
+                    rail
+                        .padding(.trailing, 20)
+                        .padding(.bottom, 12)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                        .ignoresSafeArea(.container, edges: [.trailing, .bottom])
+                        .ignoresSafeArea(.keyboard)
                 }
             }
             .safeAreaInset(edge: .trailing, spacing: 0) {
-                if columns == .detailOnly, !railInMargin {
+                if !railInMargin {
                     rail.padding(.trailing, 8)
                 }
             }
-            .animation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy, value: columns)
+    }
+
+    @ViewBuilder
+    private var collapsedStack: some View {
+        if showingMore {
+            NavigationStack(path: $morePath) {
+                MoreList(pages: model.pages.filter { !tabBar.contains($0) }) { page in morePath.append(page) }
+                    .toolbar { sidebarButton }
+                    .navigationDestination(for: Page.self) { page in
+                        PageView(page: page)
+                            .toolbar { searchButton }
+                            .onAppear { if model.page != page { model.page = page } }
+                    }
+            }
+        } else {
+            NavigationStack {
+                PageView(page: model.page)
+                    .toolbar { sidebarButton }
+            }
+            .id(model.page)
+        }
+    }
+
+    /// Oben links: Seitenleiste wieder einblenden (an der Stelle des System-Knopfs); oben rechts bei den übrigen
+    /// Leistenknöpfen: die globale Suche
+    @ToolbarContentBuilder
+    private var sidebarButton: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            Button {
+                showingMore = false
+                collapsed = false
+            } label: {
+                Label("Seitenleiste einblenden", systemImage: "sidebar.left")
+            }
+        }
+        searchButton
+    }
+
+    /// Suche oben rechts in der Leiste, auch auf Seiten, die aus „Mehr“ geöffnet sind
+    @ToolbarContentBuilder
+    private var searchButton: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Button {
+                model.searching = true
+            } label: {
+                Label("Suchen", systemImage: "magnifyingglass")
+            }
         }
     }
 }
 
 /// Schmale Symbolleiste für das aufgeklappte iPhone Duo bei eingeklappter Seitenleiste, wie die Tab-Leiste im
-/// zugeklappten Zustand: Hauptseiten, die gerade offene Seite (falls nicht dabei), Suche und „Alle Seiten“.
+/// zugeklappten Zustand: Hauptseiten und „Mehr“ mit den übrigen Seiten (die Suche steht oben rechts in der Leiste).
 private struct PageRail: View {
     @Environment(AppModel.self) private var model
-    let showSidebar: () -> Void
-
-    private var pages: [Page] {
-        let main = Page.tabBar(model.pages)
-        return main.contains(model.page) ? main : main + [model.page]
-    }
+    /// „Mehr“ hervorheben: Liste offen oder eine Seite, die nicht in der Leiste steht
+    let moreSelected: Bool
+    let open: (Page) -> Void
+    let openMore: () -> Void
 
     var body: some View {
         VStack(spacing: 4) {
-            ForEach(pages) { page in
-                item(page.title, page.systemImage, selected: model.page == page) {
-                    if model.page != page { model.page = page }
-                }
+            ForEach(Page.tabBar(model.pages)) { page in
+                item(page.title, page.systemImage, selected: !moreSelected && model.page == page) { open(page) }
             }
-            Divider().frame(width: 28).padding(.vertical, 2)
-            item("Suchen", "magnifyingglass", selected: false) { model.searching = true }
-            item("Alle Seiten", "sidebar.left", selected: false, action: showSidebar)
+            item("Mehr", MoreList.systemImage, selected: moreSelected, action: openMore)
         }
         .padding(6)
         .railBackground()
-        .frame(maxHeight: .infinity, alignment: .center)
     }
 
     private func item(_ title: String, _ symbol: String, selected: Bool, action: @escaping () -> Void) -> some View {

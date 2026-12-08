@@ -158,6 +158,9 @@ struct AdaptiveRoot: View {
 struct MoreList: View {
     @Environment(AppModel.self) private var model
     let pages: [Page]
+    /// Öffnet eine Seite selbst (Stapel über den Pfad). Nötig im Detail einer NavigationSplitView, wo ein
+    /// NavigationLink(value:) die Auswahl der Seitenleiste erreicht statt den eigenen Stapel.
+    var open: ((Page) -> Void)? = nil
 
     /// Symbol des Reiters „Mehr“, bewusst anders als die „…“-Menüs der Seiten
     static let systemImage = "square.grid.2x2"
@@ -178,8 +181,27 @@ struct MoreList: View {
             ForEach(PageGroup.groups(pages)) { group in
                 Section(group.title) {
                     ForEach(group.pages) { page in
-                        NavigationLink(value: page) {
-                            Label(page.title, systemImage: page.systemImage)
+                        if let open {
+                            Button { open(page) } label: {
+                                HStack {
+                                    // Wie die NavigationLinks: Symbol in Akzentfarbe, Titel in Textfarbe
+                                    Label {
+                                        Text(page.title).foregroundStyle(Color.primary)
+                                    } icon: {
+                                        Image(systemName: page.systemImage).foregroundStyle(Color.accentColor)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.footnote.weight(.semibold))
+                                        .foregroundStyle(Color(.tertiaryLabel))
+                                        .accessibilityHidden(true)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                        } else {
+                            NavigationLink(value: page) {
+                                Label(page.title, systemImage: page.systemImage)
+                            }
                         }
                     }
                 }
