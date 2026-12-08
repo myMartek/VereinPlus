@@ -472,6 +472,40 @@ export interface PlayerFilter {
   /** Name der Mannschaft wie in der Liga */
   mannschaft?: string
   name?: string
+  /** Sortierung; ohne Angabe nach Zahl der Partien */
+  sortierung?: PlayerSortKey
+  /** true: aufsteigend; ohne Angabe die übliche Richtung der Spalte (Namen A–Z, Zahlen absteigend) */
+  aufsteigend?: boolean
+}
+
+export type PlayerSortKey = 'partien' | 'name' | 'verein' | 'dwz' | 'elo'
+
+export const PLAYER_SORTS: { key: PlayerSortKey; label: string }[] = [
+  { key: 'partien', label: 'Partien' },
+  { key: 'name', label: 'Name' },
+  { key: 'verein', label: 'Verein' },
+  { key: 'dwz', label: 'DWZ' },
+  { key: 'elo', label: 'Elo' }
+]
+
+/** Übliche Richtung einer Spalte: Texte aufsteigend, Zahlen absteigend */
+export const sortAscendingByDefault = (key: PlayerSortKey) => key === 'name' || key === 'verein'
+
+/** Spieler sortieren; fehlende Wertungen stehen immer hinten, bei Gleichstand nach Partien, dann Name */
+export function sortPlayers(list: GamesPlayer[], key: PlayerSortKey = 'partien', aufsteigend = sortAscendingByDefault(key)): GamesPlayer[] {
+  const dir = aufsteigend ? 1 : -1
+  const byName = (a: GamesPlayer, b: GamesPlayer) => a.name.localeCompare(b.name, 'de')
+  const tie = (a: GamesPlayer, b: GamesPlayer) => b.partien - a.partien || (b.elo ?? b.dwz ?? 0) - (a.elo ?? a.dwz ?? 0) || byName(a, b)
+  return [...list].sort((a, b) => {
+    if (key === 'name') return byName(a, b) * dir
+    if (key === 'verein') return a.verein.localeCompare(b.verein, 'de') * dir || tie(a, b)
+    const va = a[key]
+    const vb = b[key]
+    if (va === null && vb === null) return tie(a, b)
+    if (va === null) return 1
+    if (vb === null) return -1
+    return (va - vb) * dir || tie(a, b)
+  })
 }
 
 /** Filtert die Spielerliste nach Liga, Verein, Mannschaft und Name; Mannschaft nach Spielberichten, sonst nach Verein */
@@ -494,7 +528,7 @@ export function filterPlayers(
   }
   const q = normalize(filter.name ?? '')
   if (q) list = list.filter((p) => playerKey(p.name).includes(q))
-  return [...list].sort((a, b) => b.partien - a.partien || (b.elo ?? b.dwz ?? 0) - (a.elo ?? a.dwz ?? 0) || a.name.localeCompare(b.name, 'de'))
+  return sortPlayers(list, filter.sortierung ?? 'partien', filter.aufsteigend ?? undefined)
 }
 
 /** Auswahl für die Filter: Ligen, Vereine (nach ZPS) und Mannschaften, je nach gewählter Liga */

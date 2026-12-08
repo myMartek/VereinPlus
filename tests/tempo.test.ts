@@ -107,3 +107,18 @@ describe('Bedenkzeit im Profil und Explorer', () => {
     expect(rows.map((r) => r.tempoText)).toEqual(['', '', 'Schnellschach', 'Blitz', 'Blitz'])
   })
 })
+
+describe('Spielerliste sortieren', () => {
+  const p = (name: string, verein: string, dwz: number | null, elo: number | null, partien: number) => ({ name, zps: '1', verein, dwz, elo, titel: '', fideId: name, partien })
+  const list = [p('Bauer, Anna', 'SK Zett', 1800, null, 5), p('Adler, Ben', 'SC Alpha', null, 2000, 12), p('Christ, Cem', 'SC Alpha', 2100, 2050, 5)]
+  it('nach Partien, Name, Verein, DWZ und Elo, fehlende Werte hinten', async () => {
+    const { sortPlayers } = await import('../src/shared/nextgame')
+    expect(sortPlayers(list).map((x) => x.name)).toEqual(['Adler, Ben', 'Christ, Cem', 'Bauer, Anna'])
+    expect(sortPlayers(list, 'name').map((x) => x.name)).toEqual(['Adler, Ben', 'Bauer, Anna', 'Christ, Cem'])
+    expect(sortPlayers(list, 'name', false).map((x) => x.name)).toEqual(['Christ, Cem', 'Bauer, Anna', 'Adler, Ben'])
+    expect(sortPlayers(list, 'verein').map((x) => x.name)).toEqual(['Adler, Ben', 'Christ, Cem', 'Bauer, Anna'])
+    expect(sortPlayers(list, 'dwz').map((x) => x.name)).toEqual(['Christ, Cem', 'Bauer, Anna', 'Adler, Ben'])
+    expect(sortPlayers(list, 'dwz', true).map((x) => x.name)).toEqual(['Bauer, Anna', 'Christ, Cem', 'Adler, Ben'])
+    expect(sortPlayers(list, 'elo').map((x) => x.name)).toEqual(['Christ, Cem', 'Adler, Ben', 'Bauer, Anna'])
+  })
+})

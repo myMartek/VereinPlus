@@ -3,7 +3,7 @@ import { colorOf, gameRows, openingTree, playerProfile, replay, type Farbe } fro
 import { ecoName } from '../../shared/eco'
 import { explore, EXPLORER_PLIES } from '../../shared/explorer'
 import { fastGamesShort, fastGamesText, gameTempo, GAMES_CREDIT, sourceText, tempoLine } from '../../shared/games'
-import { filterPlayers, playerFilterOptions } from '../../shared/nextgame'
+import { filterPlayers, PLAYER_SORTS, playerFilterOptions, sortAscendingByDefault, type PlayerSortKey } from '../../shared/nextgame'
 import { games } from '../games'
 import type { View } from './context'
 
@@ -21,15 +21,23 @@ export const views: Record<string, View> = {
   /** Beliebige Zugfolge nachspielen (SAN durch Leerzeichen); ohne Netz */
   replay: (_ctx, args: { zuege: string }) => replay(String(args?.zuege ?? '')),
 
-  /** Spieler mit Partien aus den Vereinen der eigenen Ligen; Filter Liga, Verein (ZPS), Mannschaft, Name; `neu` holt frisch */
-  players: async (ctx, args: { liga?: string; verein?: string; mannschaft?: string; name?: string; neu?: boolean } | null) => {
+  /**
+   * Spieler mit Partien aus den Vereinen der eigenen Ligen; Filter Liga, Verein (ZPS), Mannschaft, Name; `neu` holt frisch.
+   * `sortierung` (partien, name, verein, dwz, elo) und `aufsteigend` ordnen die Liste; Vorgabe: meiste Partien zuerst.
+   */
+  players: async (
+    ctx,
+    args: { liga?: string; verein?: string; mannschaft?: string; name?: string; neu?: boolean; sortierung?: PlayerSortKey; aufsteigend?: boolean | null } | null
+  ) => {
     const base = { quelle: GAMES_CREDIT, filter: { ligen: [] as string[], vereine: [] as { zps: string; name: string }[], mannschaften: [] as string[] }, spieler: [], anzahl: 0 }
     if (!games.available()) return { ...base, verfuegbar: false, hinweis: ONLY_SYNC, fehler: '' }
     try {
       const data = await games.players(!!args?.neu)
       // Nur Spieler mit Partien; die Gegnerwahl in „Nächstes Spiel“ nimmt weiter alle (nextgame.detail)
       const mitPartien = data.spieler.filter((p) => p.partien > 0)
-      const list = filterPlayers(mitPartien, data.ligen, args ?? {}, ctx.state.leagueGames)
+      const sortierung: PlayerSortKey = PLAYER_SORTS.some((x) => x.key === args?.sortierung) ? args!.sortierung! : 'partien'
+      const aufsteigend = typeof args?.aufsteigend === 'boolean' ? args.aufsteigend : sortAscendingByDefault(sortierung)
+      const list = filterPlayers(mitPartien, data.ligen, { ...(args ?? {}), sortierung, aufsteigend }, ctx.state.leagueGames)
       return {
         ...base,
         verfuegbar: true,
@@ -42,7 +50,10 @@ export const views: Record<string, View> = {
         filter: playerFilterOptions(mitPartien, data.ligen, args?.liga ?? ''),
         geraet: games.offline?.info() ?? null,
         spieler: list.slice(0, 500),
-        anzahl: list.length
+        anzahl: list.length,
+        sortierungen: PLAYER_SORTS,
+        sortierung,
+        aufsteigend
       }
     } catch (e) {
       return { ...base, verfuegbar: true, hinweis: '', fehler: message(e) }

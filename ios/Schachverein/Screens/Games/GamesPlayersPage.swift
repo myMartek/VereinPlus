@@ -11,12 +11,34 @@ struct GamesPlayersPage: View {
     @State private var updating = false
     @State private var checking = false
     @State private var width: CGFloat = 0
+    /// Sortierung wie in der Engine (partien, name, verein, dwz, elo); `aufsteigend` nil: übliche Richtung
+    @State private var sortierung = "partien"
+    @State private var aufsteigend: Bool?
+
+    private static let sorts: [(key: String, label: String)] = [
+        ("partien", "Partien"), ("name", "Name"), ("verein", "Verein"), ("dwz", "DWZ"), ("elo", "Elo")
+    ]
+
+    /// Gilt gerade aufsteigend? Namen und Vereine üblicherweise A–Z, Zahlen absteigend
+    private var ascending: Bool { aufsteigend ?? (sortierung == "name" || sortierung == "verein") }
+
+    /// Wählt eine Spalte; dieselbe noch einmal dreht die Richtung
+    private func sort(by key: String) {
+        if key == sortierung {
+            aufsteigend = !ascending
+        } else {
+            sortierung = key
+            aufsteigend = nil
+        }
+    }
 
     private struct Args: Encodable, Hashable {
         var liga: String
         var verein: String
         var mannschaft: String
         var name: String
+        var sortierung: String
+        var aufsteigend: Bool?
         /// Nur damit nach einem neuen Stand neu gerechnet wird; die Engine ignoriert es
         var stand: String
         var partien: Int
@@ -38,6 +60,7 @@ struct GamesPlayersPage: View {
                 }
             } else {
                 EngineView("games.players", args: Args(liga: liga, verein: verein, mannschaft: mannschaft, name: query,
+                                                       sortierung: sortierung, aufsteigend: aufsteigend,
                                                        stand: cache?.stand ?? "", partien: cache?.partien ?? 0)) {
                     (data: GamesPlayersData) in
                     content(data)
@@ -49,6 +72,23 @@ struct GamesPlayersPage: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .toolbar {
             if model.state?.sync != nil {
+                ToolbarItem(placement: .primaryAction) {
+                    Menu {
+                        Picker("Sortieren nach", selection: Binding(get: { sortierung }, set: { sort(by: $0) })) {
+                            ForEach(Self.sorts, id: \.key) { s in
+                                Text(s.label).tag(s.key)
+                            }
+                        }
+                        Divider()
+                        Button {
+                            aufsteigend = !ascending
+                        } label: {
+                            Label(ascending ? "Absteigend" : "Aufsteigend", systemImage: ascending ? "arrow.down" : "arrow.up")
+                        }
+                    } label: {
+                        Label("Sortieren", systemImage: "arrow.up.arrow.down")
+                    }
+                }
                 ToolbarItem(placement: .primaryAction) {
                     if busy {
                         ProgressView()
@@ -73,6 +113,25 @@ struct GamesPlayersPage: View {
                 }
             }
         }
+    }
+
+    private var sortText: String {
+        guard sortierung != "partien" || ascending else { return "" }
+        let label = Self.sorts.first { $0.key == sortierung }?.label ?? sortierung
+        return " · nach \(label) \(ascending ? "↑" : "↓")"
+    }
+
+    /// Spaltenkopf im breiten Layout: antippen sortiert, noch einmal dreht die Richtung
+    private func headerButton(_ key: String, _ label: String) -> some View {
+        Button {
+            sort(by: key)
+        } label: {
+            Text(sortierung == key ? "\(label) \(ascending ? "↑" : "↓")" : label)
+                .fontWeight(sortierung == key ? .semibold : .regular)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Nach \(label) sortieren")
+        .accessibilityAddTraits(sortierung == key ? .isSelected : [])
     }
 
     @ViewBuilder
@@ -168,13 +227,14 @@ struct GamesPlayersPage: View {
             if width >= 700 {
                 HStack {
                     Text("Spieler mit Partien · \(data.anzahl)")
+                    headerButton("name", "Name")
                     Spacer()
-                    Text("DWZ").frame(width: 56, alignment: .trailing)
-                    Text("Elo").frame(width: 56, alignment: .trailing)
-                    Text("Partien").frame(width: 64, alignment: .trailing)
+                    headerButton("dwz", "DWZ").frame(width: 56, alignment: .trailing)
+                    headerButton("elo", "Elo").frame(width: 56, alignment: .trailing)
+                    headerButton("partien", "Partien").frame(width: 64, alignment: .trailing)
                 }
             } else {
-                Text(data.anzahl > data.spieler.count ? "Spieler mit Partien · \(data.spieler.count) von \(data.anzahl)" : "Spieler mit Partien · \(data.anzahl)")
+                Text((data.anzahl > data.spieler.count ? "Spieler mit Partien · \(data.spieler.count) von \(data.anzahl)" : "Spieler mit Partien · \(data.anzahl)") + sortText)
             }
         } footer: {
             if data.anzahl > data.spieler.count {

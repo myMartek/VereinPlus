@@ -4,7 +4,7 @@
  */
 import { useMemo, useState } from 'react'
 import { GAMES_CREDIT, type GamesPlayer } from '../../../shared/games'
-import { filterPlayers, playerFilterOptions } from '../../../shared/nextgame'
+import { filterPlayers, playerFilterOptions, sortAscendingByDefault, type PlayerSortKey } from '../../../shared/nextgame'
 import { gamesCacheText, useGamesPlayers, useGamesUpdate } from '../gamesCache'
 import { OpponentProfile } from '../OpponentProfile'
 import { message } from '../syncAccess'
@@ -69,14 +69,29 @@ export function GamesPage() {
   const [mannschaft, setMannschaft] = useState('')
   const [name, setName] = useState('')
   const [open, setOpen] = useState<GamesPlayer | null>(null)
+  const [sort, setSort] = useState<{ key: PlayerSortKey; asc: boolean }>({ key: 'partien', asc: false })
 
   const data = players.data
   // Nur Spieler mit Partien (die Gegnerwahl in „Nächstes Spiel“ hat ihre eigene, volle Liste)
   const withGames = useMemo(() => (data ? data.spieler.filter((p) => p.partien > 0) : []), [data])
   const options = useMemo(() => (data ? playerFilterOptions(withGames, data.ligen, liga) : null), [data, withGames, liga])
   const list = useMemo(
-    () => (data ? filterPlayers(withGames, data.ligen, { liga, verein, mannschaft, name }, state.leagueGames) : []),
-    [data, withGames, liga, verein, mannschaft, name, state.leagueGames]
+    () =>
+      data
+        ? filterPlayers(withGames, data.ligen, { liga, verein, mannschaft, name, sortierung: sort.key, aufsteigend: sort.asc }, state.leagueGames)
+        : [],
+    [data, withGames, liga, verein, mannschaft, name, sort, state.leagueGames]
+  )
+  /** Spaltenkopf zum Sortieren; erneuter Klick dreht die Richtung */
+  const th = (key: PlayerSortKey, label: string, num = false) => (
+    <th
+      className={'sortable' + (num ? ' num' : '')}
+      aria-sort={sort.key === key ? (sort.asc ? 'ascending' : 'descending') : undefined}
+      onClick={() => setSort((s) => ({ key, asc: s.key === key ? !s.asc : sortAscendingByDefault(key) }))}
+    >
+      {label}
+      {sort.key === key ? (sort.asc ? ' ↑' : ' ↓') : ''}
+    </th>
   )
 
   if (!synced)
@@ -198,11 +213,11 @@ export function GamesPage() {
                 <table className="table compact">
                   <thead>
                     <tr>
-                      <th>Name</th>
-                      <th>Verein</th>
-                      <th className="num">DWZ</th>
-                      <th className="num">Elo</th>
-                      <th className="num">Partien</th>
+                      {th('name', 'Name')}
+                      {th('verein', 'Verein')}
+                      {th('dwz', 'DWZ', true)}
+                      {th('elo', 'Elo', true)}
+                      {th('partien', 'Partien', true)}
                     </tr>
                   </thead>
                   <tbody>

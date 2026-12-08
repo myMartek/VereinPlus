@@ -12,6 +12,15 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.5.2',
+    datum: '2026-12-08',
+    titel: 'FIDE-Partien sortieren',
+    aenderungen: [
+      'FIDE-Partien: Die Spielerliste lässt sich nach Name, Verein, DWZ, Elo oder Zahl der Partien sortieren – am Desktop über die Spaltenköpfe, auf dem iPhone über das Sortiermenü; ein zweiter Klick dreht die Richtung',
+      'Vorgabe bleibt: die meisten Partien zuerst; Spieler ohne Wertung stehen beim Sortieren nach DWZ oder Elo am Ende'
+    ]
+  },
+  {
     version: '2.5.1',
     datum: '2026-12-08',
     titel: 'Ziehen auf dem Brett',
