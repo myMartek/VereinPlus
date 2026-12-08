@@ -193,7 +193,8 @@ struct StatTile: View {
                 .font(.title.weight(.bold))
                 .monospacedDigit()
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                // Lange Werte („1. Mannschaft“) schrumpfen etwas, statt abgeschnitten zu werden
+                .minimumScaleFactor(0.5)
             if !detail.isEmpty {
                 Text(detail)
                     .font(.footnote)

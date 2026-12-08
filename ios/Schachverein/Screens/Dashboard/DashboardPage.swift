@@ -346,8 +346,12 @@ private struct DashboardFlowChart: View {
         }
         .chartForegroundStyleScale(["Zugänge": Color.accentColor, "Abgänge": Color.gray])
         .chartXAxis {
-            AxisMarks(values: shown) { _ in
-                AxisValueLabel()
+            // Bei Kategorien (Jahr als Text) übergeht Swift Charts die values-Auswahl; darum die Beschriftung je Marke filtern
+            let visible = Set(shown)
+            AxisMarks { value in
+                if let jahr = value.as(String.self), visible.contains(jahr) {
+                    AxisValueLabel()
+                }
             }
         }
         // Ohne Zahlen über den Säulen zeigt die y-Achse die Größenordnung

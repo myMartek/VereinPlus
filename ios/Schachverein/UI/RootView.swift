@@ -184,10 +184,13 @@ enum SystemSidebar {
 
 private struct SplitRoot: View {
     @Environment(AppModel.self) private var model
+    /// Seitenleiste ein- oder ausgeklappt (Knopf oben links); eingeklappt steht rechts die Symbolleiste (PageRail)
+    @State private var columns: NavigationSplitViewVisibility = .automatic
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         @Bindable var model = model
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columns) {
             List(selection: Binding(get: { model.page }, set: { if let p = $0 { model.page = p } })) {
                 Section {
                     ClubHeader()
@@ -233,6 +236,71 @@ private struct SplitRoot: View {
             }
             .id(model.page)
             .pageFrame()
+            // Eingeklappte Seitenleiste: Hauptseiten als senkrechte Leiste am rechten Rand, der Inhalt rückt zur Seite
+            .safeAreaInset(edge: .trailing, spacing: 0) {
+                if columns == .detailOnly {
+                    PageRail { columns = .all }
+                        .padding(.trailing, 8)
+                        .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
+                }
+            }
+            .animation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy, value: columns)
+        }
+    }
+}
+
+/// Schmale Symbolleiste für das aufgeklappte iPhone Duo bei eingeklappter Seitenleiste, wie die Tab-Leiste im
+/// zugeklappten Zustand: Hauptseiten, die gerade offene Seite (falls nicht dabei), Suche und „Alle Seiten“.
+private struct PageRail: View {
+    @Environment(AppModel.self) private var model
+    let showSidebar: () -> Void
+
+    private var pages: [Page] {
+        let main = Page.tabBar(model.pages)
+        return main.contains(model.page) ? main : main + [model.page]
+    }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            ForEach(pages) { page in
+                item(page.title, page.systemImage, selected: model.page == page) {
+                    if model.page != page { model.page = page }
+                }
+            }
+            Divider().frame(width: 28).padding(.vertical, 2)
+            item("Suchen", "magnifyingglass", selected: false) { model.searching = true }
+            item("Alle Seiten", "sidebar.left", selected: false, action: showSidebar)
+        }
+        .padding(6)
+        .railBackground()
+        .frame(maxHeight: .infinity, alignment: .center)
+    }
+
+    private func item(_ title: String, _ symbol: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.title3)
+                .symbolVariant(selected ? .fill : .none)
+                .frame(width: 44, height: 44)
+                .foregroundStyle(selected ? Color.accentColor : Color.primary)
+                .background(selected ? Color.accentColor.opacity(0.14) : .clear, in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .help(title)
+    }
+}
+
+private extension View {
+    /// Ab iOS 26 Liquid Glass wie die Tab-Leiste, sonst Material
+    @ViewBuilder
+    func railBackground() -> some View {
+        if #available(iOS 26.0, *) {
+            glassEffect(.regular, in: Capsule())
+        } else {
+            background(.regularMaterial, in: Capsule())
         }
     }
 }
