@@ -1,4 +1,5 @@
 import { displayName } from './fields'
+import { isMember, membershipYears } from './stats'
 import type { ClubEvent, Member, Schedule } from './types'
 
 export type CalKind = 'spiel' | 'geburtstag' | 'jubilaeum' | 'termin'
@@ -81,9 +82,10 @@ export function calendarEntries(input: {
           })
         }
       }
+      // Wie bei den Ehrungen: nur aktive und passive Mitglieder, Unterbrechungen abgezogen, Tag des (Wieder-)Eintritts
       const start = m.wiedereintritt || m.eintritt
-      if (start && !m.austritt) {
-        const yearsIn = y - Number(m.eintritt.slice(0, 4))
+      const yearsIn = isMember(m) ? membershipYears(m, `${y}-01-01`, y) : null
+      if (start && yearsIn !== null) {
         const day = inYear(start, y)
         if (JUBILEE_YEARS.includes(yearsIn) && within(day)) {
           entries.push({

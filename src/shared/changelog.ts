@@ -12,6 +12,16 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.9.1',
+    datum: '2026-12-08',
+    titel: 'Jubiläen im Kalender wie bei den Ehrungen',
+    aenderungen: [
+      'Der Kalender zählt Vereinsjubiläen jetzt genauso wie die Ehrungen: nur aktive und passive Mitglieder, Unterbrechungen werden abgezogen, nach einem Wiedereintritt steht das Jubiläum am Tag des Wiedereintritts',
+      'Benachrichtigungen: Ist euer eigenes Spiel verlegt, heißt es „Euer Spiel ist verlegt“ statt „Spielfrei“; eine spätere Korrektur des Endstands kommt bis 7 Tage nach dem Spieltag',
+      'iPhone und iPad: abweichende Ergebnisse stehen in normaler Schrift'
+    ]
+  },
+  {
     version: '2.9.0',
     datum: '2026-12-08',
     titel: 'Ergebnisse von selbst, Benachrichtigungen zum Spieltag',

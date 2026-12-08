@@ -48,6 +48,26 @@ describe('Kalender', () => {
     ])
   })
 
+  it('zählt Jubiläen wie die Ehrungen: nur aktive und passive Mitglieder, Unterbrechungen abgezogen', () => {
+    const entries = calendarEntries({
+      members: [
+        // 1990 bis 2000 dabei, seit 2011 wieder: 10 + 15 = 25 Jahre, am Tag des Wiedereintritts
+        member({ nachname: 'Zurueck', vorname: 'Zoe', eintritt: '1990-03-01', austritt: '2000-12-31', wiedereintritt: '2011-12-05' }),
+        // Noch nicht aufgenommen: kein Jubiläum
+        member({ nachname: 'Neu', vorname: 'Nora', status: 'anmelden', eintritt: '2006-12-02' }),
+        // Ausgetreten ohne Wiedereintritt: kein Jubiläum
+        member({ nachname: 'Fort', vorname: 'Fritz', eintritt: '2001-12-03', austritt: '2020-06-30' })
+      ],
+      schedule: null,
+      events: [],
+      from: '2026-12-01',
+      to: '2026-12-31'
+    })
+    expect(entries.filter((e) => e.art === 'jubilaeum').map((e) => [e.datum, e.titel, e.detail])).toEqual([
+      ['2026-12-05', 'Jubiläum: Zurueck, Zoe', '25 Jahre Mitglied']
+    ])
+  })
+
   it('schreibt eine Kalenderdatei mit Zeiten und ganztägigen Einträgen', () => {
     const ics = toIcs(
       [
