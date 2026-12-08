@@ -129,7 +129,7 @@ fs.mkdirSync(target, { recursive: true })
 const write = (name, data) => fs.writeFileSync(path.join(target, name), JSON.stringify(data, null, 2))
 write('mitglieder.json', { version: 1, members })
 write('mannschaftskaempfe.json', { version: 1, results })
-write('einstellungen.json', { vereinsname: 'SC Musterstadt', zps: '99001', lv: '9', gruendung: '1978-05-25', dwzZeitplan: 'manuell', logo: '', autoUpdate: true, ignorierteVorschlaege: [] })
+write('einstellungen.json', { vereinsname: 'SC Musterstadt', zps: '99001', lv: '9', gruendung: '1951-03-10', dwzZeitplan: 'manuell', logo: '', autoUpdate: true, ignorierteVorschlaege: [] })
 write('dwz.json', { stand: now.slice(0, 10), abgerufen: now, lv: '9', zps: '99001', spieler: players })
 
 // Beispiel-CSV im Format des Verbandsexports, zum Ausprobieren des Imports

@@ -219,6 +219,9 @@ def wait_for_processing
   UI.user_error!("Build #{build_number} nach 45 Minuten noch nicht verarbeitet")
 end
 
+# Bilder für den App Store: je Sprache ein Ordner; die Gerätegröße erkennt deliver an der Auflösung
+SCREENSHOTS_PATH = File.expand_path("screenshots", __dir__)
+
 # Notiz für die Prüfer bei Apple
 REVIEW_NOTES = <<~TEXT.strip
   The app works fully offline without an account: on first launch choose "Excel oder CSV importieren" or add members by hand (Mitglieder > +).
@@ -242,14 +245,14 @@ def ensure_review_detail
   source_name = ENV["REVIEW_CONTACT_FROM_APP"].to_s.strip
   UI.user_error!("App-Review-Informationen fehlen; in App Store Connect eintragen oder REVIEW_CONTACT_FROM_APP setzen") if source_name.empty?
   source = Spaceship::ConnectAPI::App.all.find { |a| a.name.to_s.strip.casecmp?(source_name) }
-  UI.user_error!("App „#{source_name}“ nicht gefunden") unless source
+  UI.user_error!("App #{source_name} nicht gefunden") unless source
   candidates = [source.get_live_app_store_version, source.get_edit_app_store_version] + source.get_app_store_versions(limit: 5)
   src = candidates.compact.lazy.map do |v|
     v.fetch_app_store_review_detail
   rescue StandardError
     nil
   end.find { |d| d && !d.contact_email.to_s.strip.empty? }
-  UI.user_error!("Bei „#{source_name}“ stehen keine App-Review-Informationen") unless src
+  UI.user_error!("Bei #{source_name} stehen keine App-Review-Informationen") unless src
 
   attributes = {
     contact_first_name: src.contact_first_name,
@@ -264,7 +267,7 @@ def ensure_review_detail
   else
     version.create_app_store_review_detail(attributes: attributes)
   end
-  UI.success("App-Review-Informationen aus „#{source_name}“ übernommen")
+  UI.success("App-Review-Informationen aus #{source_name} übernommen")
 end
 
 # Version im App Store anlegen bzw. den Build daran hängen und zur Prüfung einreichen. Texte und Bilder pflegt der
@@ -280,7 +283,10 @@ def submit_review
     build_number: build_number,
     skip_binary_upload: true,
     skip_metadata: true,
-    skip_screenshots: true,
+    # Bilder aus fastlane/screenshots/<Sprache> (erfundene Beispieldaten), ersetzen die vorhandenen
+    skip_screenshots: !Dir.exist?(SCREENSHOTS_PATH),
+    screenshots_path: SCREENSHOTS_PATH,
+    overwrite_screenshots: true,
     skip_app_version_update: false,
     submit_for_review: true,
     automatic_release: false,
