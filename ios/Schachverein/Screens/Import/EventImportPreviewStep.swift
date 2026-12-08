@@ -30,7 +30,7 @@ struct EventImportPreviewStep: View {
                 }
             }
         }
-        .searchable(text: $flow.query, prompt: "Termine durchsuchen")
+        .pageSearchable(text: $flow.query, prompt: "Termine durchsuchen")
         .overlay {
             if flow.preview != nil, flow.visibleRows.isEmpty {
                 ContentUnavailableView("Keine Termine in dieser Ansicht.", systemImage: "line.3.horizontal.decrease.circle")

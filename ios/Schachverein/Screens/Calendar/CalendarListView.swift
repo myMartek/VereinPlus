@@ -47,7 +47,7 @@ struct CalendarListView: View {
                 }
             }
         }
-        .searchable(text: $query, prompt: "Termine durchsuchen")
+        .pageSearchable(text: $query, prompt: "Termine durchsuchen")
         .overlay {
             if data.termine.isEmpty {
                 ContentUnavailableView {

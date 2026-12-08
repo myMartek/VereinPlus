@@ -48,7 +48,8 @@ struct CalendarPage: View {
         .pickerStyle(.segmented)
         .padding(.horizontal)
         .padding(.vertical, 8)
-        .background(.bar)
+        // Auf dem Seitengrund wie die Leiste der Mannschaftskämpfe
+        .background(Color.page)
         .accessibilityIdentifier("calendar.mode")
     }
 
