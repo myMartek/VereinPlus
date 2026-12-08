@@ -22,6 +22,17 @@ export function archiveKind(name: string): ArchiveKind | null {
   return null
 }
 
+let zstdBin: boolean | undefined
+
+/** Ist das Programm zstd vorhanden? */
+function hasZstd(): boolean {
+  if (zstdBin === undefined) {
+    const r = spawnSync('zstd', ['--version'], { stdio: 'ignore' })
+    zstdBin = !r.error && r.status === 0
+  }
+  return zstdBin
+}
+
 let sevenZip: string | null | undefined
 
 /** Vorhandenes 7-Zip-Programm (7zz, 7z oder 7za); null, wenn keines da ist */
@@ -52,15 +63,14 @@ export function openArchive(file: string, kind: ArchiveKind): ArchiveStream {
     return { stream, done: new Promise((resolve, reject) => stream.on('close', resolve).on('error', reject)) }
   }
   if (kind === 'zst') {
-    // Node ab 22.15 entpackt Zstandard selbst; sonst das Programm zstd
+    // Das Programm zstd zuerst: zlib in Node (ab 22.15) kennt nicht alle Rahmen der Lichess-Dateien
+    if (hasZstd()) return spawnStream('zstd', ['-dc', '--', file])
     const z = (zlib as unknown as { createZstdDecompress?: () => NodeJS.ReadWriteStream }).createZstdDecompress
-    if (z) {
-      const file$ = fs.createReadStream(file)
-      const stream = file$.pipe(z()) as unknown as Readable
-      file$.on('error', (e) => stream.destroy(e))
-      return { stream, done: new Promise((resolve, reject) => stream.on('end', resolve).on('close', resolve).on('error', reject)) }
-    }
-    return spawnStream('zstd', ['-dc', '--', file])
+    if (!z) throw new Error('Zum Entpacken der Lichess-Dateien fehlt zstd.')
+    const input = fs.createReadStream(file)
+    const stream = input.pipe(z()) as unknown as Readable
+    input.on('error', (e) => stream.destroy(e))
+    return { stream, done: new Promise((resolve, reject) => stream.on('end', resolve).on('error', reject)) }
   }
   const seven = findSevenZip()
   let cmd: string

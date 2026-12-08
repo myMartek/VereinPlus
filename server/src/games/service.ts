@@ -88,7 +88,7 @@ interface LichessState {
 }
 
 /** Steigt, wenn sich ändert, was aus den Lichess-Partien übernommen wird */
-const LICHESS_LESART = 2
+const LICHESS_LESART = 3
 
 interface State {
   datei?: PcloudFile & { stand: string }
@@ -435,6 +435,8 @@ export function createGamesService(opts: GamesOptions, contexts: () => GamesCont
       if (opts.workerFile && !opts.openArchive) r = await scanInWorker(opts.workerFile, job, (w) => (worker = w))
       else r = await scanArchive(job, opts.openArchive ?? openArchive)
       if (closed) return
+      // Eine volle Datei ohne eine einzige Partie heißt: Entpacken ging schief
+      if (!r.gelesen && fs.statSync(job.file).size > 1000) throw new Error(`Lichess ${monat}: Datei ließ sich nicht lesen.`)
       gelesen += r.gelesen
       for (const g of r.partien) {
         if (seen.has(g.id)) continue
