@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react'
 import { calendarEntries, toIcs, type CalEntry, type CalKind } from '../../../shared/calendar'
 import { formatDate } from '../../../shared/dates'
 import type { ClubEvent } from '../../../shared/types'
-import { Icon, Modal, Toolbar, useApp, useCan } from '../ui'
+import { EventList } from '../EventList'
+import { Icon, Modal, Segmented, Toolbar, useApp, useCan } from '../ui'
 
 const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember']
 const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
@@ -107,6 +108,7 @@ export function CalendarPage() {
   const [month, setMonth] = useState(Number(today.slice(5, 7)) - 1)
   const [kinds, setKinds] = useState<Set<CalKind>>(new Set(['spiel', 'termin', 'geburtstag', 'jubilaeum']))
   const [editing, setEditing] = useState<ClubEvent | null>(null)
+  const [view, setView] = useState<'monat' | 'liste'>('monat')
 
   const days = new Date(year, month + 1, 0).getDate()
   // Montag als erster Wochentag
@@ -173,105 +175,123 @@ export function CalendarPage() {
   return (
     <>
       <Toolbar title="Kalender">
-        <button className="btn" onClick={() => step(-1)} aria-label="Voriger Monat">
-          ‹
-        </button>
-        <b style={{ minWidth: 130, textAlign: 'center', fontWeight: 650 }}>
-          {MONTHS[month]} {year}
-        </b>
-        <button className="btn" onClick={() => step(1)} aria-label="Nächster Monat">
-          ›
-        </button>
-        <button className="btn" onClick={goToday}>
-          Heute
-        </button>
+        <Segmented
+          value={view}
+          onChange={setView}
+          options={[
+            { value: 'monat', label: 'Monat' },
+            { value: 'liste', label: 'Liste', count: state.events.length }
+          ]}
+        />
+        {view === 'monat' && (
+          <>
+            <button className="btn" onClick={() => step(-1)} aria-label="Voriger Monat">
+              ‹
+            </button>
+            <b style={{ minWidth: 130, textAlign: 'center', fontWeight: 650 }}>
+              {MONTHS[month]} {year}
+            </b>
+            <button className="btn" onClick={() => step(1)} aria-label="Nächster Monat">
+              ›
+            </button>
+            <button className="btn" onClick={goToday}>
+              Heute
+            </button>
+          </>
+        )}
         <div className="spacer" />
         <button className="btn" onClick={exportIcs} title="Die gewählten Einträge für ein Jahr als Kalenderdatei speichern">
           Exportieren…
         </button>
         {may('kalender.bearbeiten') && (
-          <button className="btn primary" onClick={() => setEditing(emptyEvent(today >= from && today <= to ? today : from))}>
+          <button className="btn primary" onClick={() => setEditing(emptyEvent(view === 'liste' || (today >= from && today <= to) ? today : from))}>
             <Icon name="plus" size={14} />
             Termin
           </button>
         )}
       </Toolbar>
-      <div className="subbar">
-        {KINDS.map((k) => (
-          <label className="check" key={k.key}>
-            <input type="checkbox" checked={kinds.has(k.key)} onChange={() => toggle(k.key)} />
-            <i className={`cal-dot ${k.key}`} />
-            {k.label}
-          </label>
-        ))}
-        {!state.schedule && (
-          <button className="link" onClick={() => navigate('spielplan')}>
-            Spielplan laden, damit die Spieltage erscheinen
-          </button>
-        )}
-      </div>
-      <div className="content cal-layout">
-        <div className="cal-grid">
-          {WEEKDAYS.map((w) => (
-            <div className="cal-head" key={w}>
-              {w}
-            </div>
-          ))}
-          {cells.map((d, i) => {
-            if (d === null) return <div className="cal-cell blank" key={`b${i}`} />
-            const iso = isoOf(year, month, d)
-            const list = byDay.get(iso) ?? []
-            return (
-              <div
-                className={'cal-cell' + (iso === today ? ' today' : '')}
-                key={iso}
-                onDoubleClick={() => may('kalender.bearbeiten') && setEditing(emptyEvent(iso))}
-                title="Doppelklick: neuer Termin"
-              >
-                <div className="cal-day">{d}</div>
-                {list.slice(0, 4).map((e) => (
-                  <button key={e.id} className={`cal-entry ${e.art}`} onClick={() => open(e)} title={[e.titel, e.detail, e.ort].filter(Boolean).join(' · ')}>
-                    {e.zeit && <span className="cal-time">{e.zeit}</span>}
-                    {e.titel.replace(/^(Geburtstag|Jubiläum): /, '')}
-                  </button>
-                ))}
-                {list.length > 4 && <div className="faint">+{list.length - 4} weitere</div>}
-              </div>
-            )
-          })}
-        </div>
-        <div className="card cal-list">
-          <h2>
-            {MONTHS[month]} <span className="muted">· {entries.length}</span>
-          </h2>
-          {entries.length === 0 ? (
-            <div className="faint">Keine Einträge</div>
-          ) : (
-            <div className="rows">
-              {entries.map((e) => (
-                <div className="row" key={e.id} style={{ alignItems: 'flex-start' }}>
-                  <span className="nowrap muted" style={{ width: 62 }}>
-                    {formatDate(e.datum).slice(0, 6)}
-                  </span>
-                  <i className={`cal-dot ${e.art}`} style={{ marginTop: 5 }} />
-                  <span className="grow" style={{ whiteSpace: 'normal' }}>
-                    {e.art === 'termin' || e.art === 'spiel' ? (
-                      <button className="link" style={{ textAlign: 'left', color: 'var(--text)' }} onClick={() => open(e)}>
-                        {e.titel}
-                      </button>
-                    ) : (
-                      e.titel
-                    )}
-                    <span className="muted" style={{ display: 'block' }}>
-                      {[e.zeit && `${e.zeit} Uhr`, e.detail, e.ort].filter(Boolean).join(' · ')}
-                    </span>
-                  </span>
+      {view === 'liste' ? (
+        <EventList onEdit={setEditing} />
+      ) : (
+        <>
+          <div className="subbar">
+            {KINDS.map((k) => (
+              <label className="check" key={k.key}>
+                <input type="checkbox" checked={kinds.has(k.key)} onChange={() => toggle(k.key)} />
+                <i className={`cal-dot ${k.key}`} />
+                {k.label}
+              </label>
+            ))}
+            {!state.schedule && (
+              <button className="link" onClick={() => navigate('spielplan')}>
+                Spielplan laden, damit die Spieltage erscheinen
+              </button>
+            )}
+          </div>
+          <div className="content cal-layout">
+            <div className="cal-grid">
+              {WEEKDAYS.map((w) => (
+                <div className="cal-head" key={w}>
+                  {w}
                 </div>
               ))}
+              {cells.map((d, i) => {
+                if (d === null) return <div className="cal-cell blank" key={`b${i}`} />
+                const iso = isoOf(year, month, d)
+                const list = byDay.get(iso) ?? []
+                return (
+                  <div
+                    className={'cal-cell' + (iso === today ? ' today' : '')}
+                    key={iso}
+                    onDoubleClick={() => may('kalender.bearbeiten') && setEditing(emptyEvent(iso))}
+                    title="Doppelklick: neuer Termin"
+                  >
+                    <div className="cal-day">{d}</div>
+                    {list.slice(0, 4).map((e) => (
+                      <button key={e.id} className={`cal-entry ${e.art}`} onClick={() => open(e)} title={[e.titel, e.detail, e.ort].filter(Boolean).join(' · ')}>
+                        {e.zeit && <span className="cal-time">{e.zeit}</span>}
+                        {e.titel.replace(/^(Geburtstag|Jubiläum): /, '')}
+                      </button>
+                    ))}
+                    {list.length > 4 && <div className="faint">+{list.length - 4} weitere</div>}
+                  </div>
+                )
+              })}
             </div>
-          )}
-        </div>
-      </div>
+            <div className="card cal-list">
+              <h2>
+                {MONTHS[month]} <span className="muted">· {entries.length}</span>
+              </h2>
+              {entries.length === 0 ? (
+                <div className="faint">Keine Einträge</div>
+              ) : (
+                <div className="rows">
+                  {entries.map((e) => (
+                    <div className="row" key={e.id} style={{ alignItems: 'flex-start' }}>
+                      <span className="nowrap muted" style={{ width: 62 }}>
+                        {formatDate(e.datum).slice(0, 6)}
+                      </span>
+                      <i className={`cal-dot ${e.art}`} style={{ marginTop: 5 }} />
+                      <span className="grow" style={{ whiteSpace: 'normal' }}>
+                        {e.art === 'termin' || e.art === 'spiel' ? (
+                          <button className="link" style={{ textAlign: 'left', color: 'var(--text)' }} onClick={() => open(e)}>
+                            {e.titel}
+                          </button>
+                        ) : (
+                          e.titel
+                        )}
+                        <span className="muted" style={{ display: 'block' }}>
+                          {[e.zeit && `${e.zeit} Uhr`, e.detail, e.ort].filter(Boolean).join(' · ')}
+                        </span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </>
+      )}
       {editing && <EventDialog event={editing} onClose={() => setEditing(null)} />}
     </>
   )

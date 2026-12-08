@@ -506,6 +506,12 @@ export interface ClubEvent {
   bis: string
 }
 
+/** Gewählte PDF für den Terminimport */
+export interface EventsPdf {
+  name: string
+  data: Uint8Array
+}
+
 /** Einstellungen, die nur auf diesem Gerät gelten und nie abgeglichen werden */
 export interface DeviceSettings {
   /** Mitglieds-id „Ich bin“; gilt nur ohne verknüpftes Mitglied der Synchronisierung */
@@ -575,6 +581,12 @@ export interface Api {
   updateLeagueGames(): Promise<AppState>
   saveEvent(event: ClubEvent): Promise<AppState>
   deleteEvent(id: string): Promise<AppState>
+  /** PDF mit Terminen wählen; den Text liest die Oberfläche selbst (Import › Termine) */
+  openEventsPdf(): Promise<EventsPdf | null>
+  /** Mehrere neue Termine auf einmal, etwa aus dem PDF-Import; vorher entsteht eine Sicherung */
+  addEvents(events: ClubEvent[]): Promise<AppState>
+  /** Mehrere Termine auf einmal löschen (Terminliste); vorher entsteht eine Sicherung */
+  deleteEvents(ids: string[]): Promise<AppState>
   savePlan(key: string, plan: MatchPlan): Promise<AppState>
   /** Speichert Text in eine Datei, die der Nutzer wählt (Kalenderexport) */
   exportText(defaultName: string, text: string): Promise<boolean>

@@ -69,5 +69,31 @@ describe.skipIf(!existsSync(file))('Engine der iOS-App', () => {
     expect(JSON.parse(replies.get(3)!.payload).spiele).toEqual([])
     expect(JSON.parse(replies.get(4)!.payload).verfuegbar).toBe(false)
     expect(JSON.parse(replies.get(5)!.payload)).toMatchObject({ verfuegbar: false, farbe: 'schwarz', ansicht: 'weiss' })
+
+    // Terminliste und Terminimport: Die iOS-App liest die PDF mit PDFKit und schickt die Textstücke
+    const cell = (text: string, x: number, row: number) => ({ text, x, y: 500 - row * 13, width: text.length * 4.5, height: 10, page: 1 })
+    const items = [
+      cell('Datum', 100, 0),
+      cell('Veranstaltung', 300, 0),
+      cell('Donnerstag, 14. Januar 2027', 100, 1),
+      cell('Monatsblitz Beginn: 19.00 Uhr', 300, 1),
+      cell('Do 21.01.2027', 100, 2),
+      cell('Vereinsabend 19–22 Uhr', 300, 2)
+    ]
+    engine.view(6, 'calendar.list', 'null')
+    engine.view(7, 'eventimport.info', 'null')
+    engine.view(8, 'eventimport.table', JSON.stringify({ name: 'Plan.pdf', items }))
+    await settle()
+    expect(JSON.parse(replies.get(6)!.payload)).toMatchObject({ gesamt: 0, bereich: 'kommend', termine: [] })
+    expect(JSON.parse(replies.get(7)!.payload)).toEqual({ darf: true, engineLiest: false })
+    const table = JSON.parse(replies.get(8)!.payload)
+    expect(table).toMatchObject({ erkannt: 2, name: 'Plan.pdf' })
+    engine.view(9, 'eventimport.preview', JSON.stringify({ tableId: table.tableId }))
+    await settle()
+    const preview = JSON.parse(replies.get(9)!.payload)
+    expect(preview.rows.map((r: { datumText: string; zeitText: string; titel: string; notiz: string }) => [r.datumText, r.zeitText, r.titel, r.notiz])).toEqual([
+      ['14.01.2027', '19:00', 'Monatsblitz', ''],
+      ['21.01.2027', '19:00', 'Vereinsabend', 'bis 22:00 Uhr']
+    ])
   })
 })

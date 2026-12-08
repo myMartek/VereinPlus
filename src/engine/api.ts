@@ -25,7 +25,8 @@ import type {
 } from '../shared/types'
 import { Backups } from '../main/backup'
 import { findClubs, isDwzDue, updateDwz } from '../main/dwzService'
-import { importedLineup, importedTeamResults, openImportFile, readImportSheet, resultsFileInfo, writeTable } from '../main/files'
+import { importedLineup, importedTeamResults, openImportFile, readEventsPdf, readImportSheet, resultsFileInfo, writeTable } from '../main/files'
+import { cleanEvents } from '../shared/eventImport'
 import { READ_ONLY_CHANNELS, guardChannel } from '../main/guard'
 import { GamesOffline } from '../main/gamesOffline'
 import { geocode } from '../main/geocode'
@@ -227,6 +228,18 @@ export function createMobileApi(platform: 'ios' | 'android'): Api {
     }),
     deleteEvent: handle('deleteEvent', (id: string) => {
       store.deleteEvent(id)
+      return state()
+    }),
+    openEventsPdf: handle('openEventsPdf', async () => {
+      const file = await pickFile('.pdf,application/pdf')
+      return file ? readEventsPdf(tempFile(file.name, file.bytes)) : null
+    }),
+    addEvents: handle('addEvents', (events: ClubEvent[]) => {
+      store.addEvents(cleanEvents(events))
+      return state()
+    }),
+    deleteEvents: handle('deleteEvents', (ids: string[]) => {
+      store.deleteEvents((Array.isArray(ids) ? ids : []).map(String))
       return state()
     }),
     savePlan: handle('savePlan', (key: string, plan: MatchPlan) => {

@@ -12,6 +12,19 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.11.0',
+    datum: '2026-12-08',
+    titel: 'Termine aus PDF, Terminliste und „Für mich“',
+    aenderungen: [
+      'Neu: „Für mich“ als eigener Menüpunkt – persönliche Übersicht mit nächstem Spiel, Saison, Karriere, DWZ, letzten Partien, Spielerstatistik, Stufen und Achievements',
+      'Neu: Termine aus einer PDF übernehmen (Import › „PDF auswählen…“) – die App erkennt selbst, wo Datum, Uhrzeit, Ort und Titel stehen',
+      'Vor dem Import zeigt eine Vorschau, welche Termine schon im Kalender oder im Spielplan stehen, auch wenn sie dort etwas anders heißen; per Haken entscheidest du je Termin',
+      'Liest auch Pläne mit dem Monat als Zwischenüberschrift, zwei Tabellen nebeneinander, mehrere Termine an einem Tag und Uhrzeiten wie „19–22 Uhr“',
+      'Neu im Kalender: „Liste“ zeigt alle eigenen Termine zum Durchsuchen und Bearbeiten; mehrere lassen sich auf einmal löschen',
+      'Vor dem Import und vor dem Löschen mehrerer Termine legt die App eine Sicherung der Termine im Datenordner ab'
+    ]
+  },
+  {
     version: '2.10.0',
     datum: '2026-12-08',
     titel: 'Verein+ für Android',

@@ -33,6 +33,16 @@ function inYear(iso: string, year: number): string {
   return `${year}-${md === '02-29' && !leap ? '02-28' : md}`
 }
 
+/** Letzter Tag eines Termins: bei einer wöchentlichen Reihe ihr Ende (ohne Angabe ein Jahr nach dem ersten Termin) */
+export function eventLastDay(e: ClubEvent): string {
+  return e.wiederholung === 'woechentlich' ? e.bis || addDays(e.datum, 365) : e.datum
+}
+
+/** Termine nach Tag, Uhrzeit (ganztägige zuletzt) und Titel */
+export function sortEvents(events: ClubEvent[]): ClubEvent[] {
+  return [...events].sort((a, b) => a.datum.localeCompare(b.datum) || (a.zeit || '99').localeCompare(b.zeit || '99') || a.titel.localeCompare(b.titel, 'de'))
+}
+
 /** Alle Einträge des Kalenders zwischen zwei Tagen (einschließlich), nach Tag und Zeit sortiert. */
 export function calendarEntries(input: {
   members: Member[]
@@ -106,7 +116,7 @@ export function calendarEntries(input: {
     if (!e.datum) continue
     const occurrences: string[] = []
     if (e.wiederholung === 'woechentlich') {
-      const last = e.bis || addDays(e.datum, 365)
+      const last = eventLastDay(e)
       for (let d = e.datum; d <= last && d <= to; d = addDays(d, 7)) if (d >= from) occurrences.push(d)
     } else if (within(e.datum)) occurrences.push(e.datum)
     for (const d of occurrences) {

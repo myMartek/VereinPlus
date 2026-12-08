@@ -24,6 +24,9 @@ export const CHANNEL_RIGHTS: Record<string, Right[]> = {
   dwzUpdate: ['dwz.abrufen'],
   saveEvent: ['kalender.bearbeiten'],
   deleteEvent: ['kalender.bearbeiten'],
+  openEventsPdf: ['kalender.bearbeiten'],
+  addEvents: ['kalender.bearbeiten'],
+  deleteEvents: ['kalender.bearbeiten'],
   pickLogo: ['einstellungen.bearbeiten'],
   removeLogo: ['einstellungen.bearbeiten'],
   syncAdminFunctions: ['sync.verwalten'],
@@ -51,6 +54,7 @@ export const READ_ONLY_CHANNELS = new Set([
   'revealDataDir',
   'openImportFile',
   'readImportSheet',
+  'openEventsPdf',
   'openResultsFile',
   'fetchOnlineResults',
   // Backups liegen nur auf diesem Gerät; erst das Wiederherstellen ändert Vereinsdaten
