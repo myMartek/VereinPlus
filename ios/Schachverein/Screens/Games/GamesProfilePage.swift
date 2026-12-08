@@ -209,7 +209,7 @@ struct GamesProfilePage: View {
         } header: {
             Text("Eröffnungen erkunden · bis \(explorer?.tiefe ?? 30) Halbzüge")
         } footer: {
-            Text("Brett aus deiner Sicht. Zug in der Liste antippen oder selbst ziehen: eigene Figur antippen, dann das Zielfeld. Partien und Punkte aus seiner Sicht.")
+            Text("Brett aus deiner Sicht. Zug in der Liste oder die blasse Vorschau antippen, eine Figur ziehen oder antippen und dann das Zielfeld wählen. Ein Feld, auf das nur ein Zug führt, genügt. Partien und Punkte aus seiner Sicht.")
         }
     }
 

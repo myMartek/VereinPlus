@@ -86,7 +86,8 @@ struct ChessBoardGhost: Equatable {
 
 /// Das Brett; `flipped`: Schwarz unten. `lastMove`: Felder des letzten Zugs ("e2", "e4").
 /// Mit `onSquare` ist jedes Feld antippbar; `selected` hebt ein Feld hervor, `targets` markiert Zielfelder.
-/// `ghost` zeigt einen Zug blass als Vorschlag.
+/// `ghost` zeigt einen Zug blass als Vorschlag. Mit `onDrop` lassen sich die Figuren auf `draggable` ziehen;
+/// `onDragStart` kommt beim Anheben (etwa um die Zielfelder zu zeigen).
 struct ChessBoardView: View {
     let fen: String
     var flipped = false
@@ -95,6 +96,13 @@ struct ChessBoardView: View {
     var targets: Set<String> = []
     var ghost: ChessBoardGhost?
     var onSquare: ((String) -> Void)?
+    var draggable: Set<String> = []
+    var onDragStart: ((String) -> Void)?
+    var onDrop: ((String, String) -> Void)?
+
+    /// Gezogene Figur: Ausgangsfeld und Lage im Brett
+    @State private var dragFrom: String?
+    @State private var dragPoint: CGPoint = .zero
 
     private static let light = Color(red: 0.94, green: 0.85, blue: 0.71)
     private static let dark = Color(red: 0.71, green: 0.53, blue: 0.39)
@@ -116,8 +124,18 @@ struct ChessBoardView: View {
                 }
             }
             .frame(width: s * 8, height: s * 8)
+            .coordinateSpace(name: "board")
             .overlay(alignment: .topLeading) {
-                if let ghost {
+                if let dragFrom, let piece = position.piece(file: Int(dragFrom.first!.asciiValue! - 97), rank: dragFrom.last!.wholeNumberValue!) {
+                    ChessPieceImage(piece: piece, size: s * 1.1)
+                        .shadow(radius: 3)
+                        .position(dragPoint)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                if let ghost, dragFrom == nil {
                     ghostView(ghost, size: s)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
@@ -210,6 +228,7 @@ struct ChessBoardView: View {
             }
             if let piece {
                 ChessPieceImage(piece: piece, size: size * 0.9)
+                    .opacity(dragFrom == name ? 0.3 : 1)
             }
             if isTarget {
                 if piece == nil {
@@ -229,6 +248,7 @@ struct ChessBoardView: View {
             cell
                 .contentShape(Rectangle())
                 .onTapGesture { onSquare(name) }
+                .gesture(dragGesture(from: name, size: size), including: onDrop != nil && draggable.contains(name) ? .all : .subviews)
                 .accessibilityElement()
                 .accessibilityLabel(Self.accessibilityText(name: name, piece: piece))
                 .accessibilityAddTraits(selected == name ? [.isButton, .isSelected] : .isButton)
@@ -236,6 +256,28 @@ struct ChessBoardView: View {
         } else {
             cell
         }
+    }
+
+    /// Figur ziehen: beim ersten Bewegen anheben, beim Loslassen auf dem Feld darunter absetzen
+    private func dragGesture(from name: String, size s: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 6, coordinateSpace: .named("board"))
+            .onChanged { value in
+                if dragFrom == nil {
+                    dragFrom = name
+                    onDragStart?(name)
+                }
+                dragPoint = value.location
+            }
+            .onEnded { value in
+                let col = Int(floor(value.location.x / s))
+                let row = Int(floor(value.location.y / s))
+                dragFrom = nil
+                guard (0..<8).contains(col), (0..<8).contains(row) else { return }
+                let file = flipped ? 7 - col : col
+                let rank = flipped ? row + 1 : 8 - row
+                let target = Self.squareName(file: file, rank: rank)
+                if target != name { onDrop?(name, target) }
+            }
     }
 
     private static func accessibilityText(name: String, piece: Character?) -> String {

@@ -167,6 +167,8 @@ struct GamesPreview: Decodable, Sendable, Hashable {
     let nach: String
     /// Ziehende Figur als FEN-Buchstabe ("N", "p")
     let figur: String
+    /// SAN englisch, für den Pfad
+    let san: String
     let zug: String
     let anteil: Double
     let anzahl: Int

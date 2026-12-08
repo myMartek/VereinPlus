@@ -39,7 +39,7 @@ export interface ExplorerMove {
   blitz: number
 }
 
-/** Sein wahrscheinlichster Zug, blass auf dem Brett gezeigt */
+/** Wahrscheinlichster Zug, blass auf dem Brett gezeigt */
 export interface ExplorerPreview {
   von: string
   nach: string
@@ -108,7 +108,7 @@ export interface ExplorerResult {
   /** Davon Schnellschach- und Blitzpartien */
   schnell: number
   blitz: number
-  /** Ist er am Zug: sein häufigster Zug hier, für die Vorschau auf dem Brett; sonst null */
+  /** Häufigster Zug in dieser Stellung (seiner oder der seiner Gegner), für die Vorschau auf dem Brett; null ohne */
   vorschau: ExplorerPreview | null
   /** Gespielte Züge, häufigste zuerst; leer, wenn keine Partie hier weiterging */
   zuege: ExplorerMove[]
@@ -560,8 +560,8 @@ export function explore(games: readonly StoredGame[], fideId: string, farbe: Far
     ply: r.ply
   }))
 
-  // Seine häufigste Fortsetzung, wenn er am Zug ist
-  const top = amZug === farbe ? zuege[0] : undefined
+  // Häufigste Fortsetzung: seine, wenn er am Zug ist, sonst die seiner Gegner
+  const top = zuege[0]
   const piece = top ? chess.get(top.von as Parameters<typeof chess.get>[0]) : undefined
   const vorschau: ExplorerPreview | null =
     top && piece

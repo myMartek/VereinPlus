@@ -89,10 +89,12 @@ describe('Bedenkzeit im Profil und Explorer', () => {
     expect(c5).toMatchObject({ partien: 3, blitz: 2, schnell: 0 })
   })
 
-  it('zeigt seinen häufigsten Zug als Vorschau, nur wenn er am Zug ist', () => {
+  it('zeigt den häufigsten Zug als Vorschau', () => {
     const r = explore(games, ME, 'weiss', [])
     expect(r.vorschau).toEqual({ von: 'e2', nach: 'e4', figur: 'P', san: 'e4', zug: '1.e4', anteil: 80, anzahl: 4, text: '80 %' })
-    expect(explore(games, ME, 'weiss', ['e4']).vorschau).toBeNull()
+    // Seine Gegner am Zug: deren häufigster Zug
+    expect(explore(games, ME, 'weiss', ['e4']).vorschau).toMatchObject({ von: 'c7', nach: 'c5', figur: 'p' })
+    expect(explore(games, ME, 'weiss', ['e4', 'c5', 'Nf3']).vorschau).toBeNull()
     expect(explore(games, ME, 'weiss', ['e4', 'c5']).vorschau).toMatchObject({ von: 'g1', nach: 'f3', figur: 'N', text: '67 %' })
     // mit Schwarz: Figur klein geschrieben
     const black = [game('e4 c5', { weissFide: '', schwarzFide: ME, weiss: 'X', schwarz: 'Muster, Max' })]

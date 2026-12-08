@@ -12,6 +12,18 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.5.1',
+    datum: '2026-12-08',
+    titel: 'Ziehen auf dem Brett',
+    aenderungen: [
+      'Eröffnungen erkunden: Die blasse Vorschau zeigt jetzt auch, was seine Gegner hier am häufigsten gespielt haben, wenn du am Zug bist',
+      'Vorschau antippen oder anklicken übernimmt den Zug',
+      'Ein leeres Feld anklicken genügt, wenn nur ein erlaubter Zug dorthin führt',
+      'Figuren lassen sich mit der Maus oder dem Finger ziehen; beim Anheben sind die erlaubten Zielfelder markiert',
+      'Partiendienst: Die Partien aus den Übertragungen auf Lichess kommen jetzt wirklich an (rund 700 zusätzliche)'
+    ]
+  },
+  {
     version: '2.5.0',
     datum: '2026-12-08',
     titel: 'Mehr Partien, Bedenkzeit und Vorschau auf dem Brett',

@@ -66,6 +66,8 @@ export function PieceIcon({ farbe, piece = 'k', size = 44 }: { farbe: Farbe; pie
  * Mit `onSquare` lassen sich Felder anklicken: `selected` ist das gewählte Feld, `targets` die Zielfelder,
  * `marks` weitere hervorgehobene Felder (etwa der Zug unter der Maus).
  * `ghost` zeigt einen Zug blass als Vorschlag: Figur auf dem Zielfeld, Pfeil vom Ausgangsfeld und daneben `text`.
+ * Mit `onDrop` lassen sich Figuren ziehen: `canDrag` sagt, welche; `onDragStart` kommt beim Anheben (etwa um die
+ * Zielfelder zu zeigen), `onDrop` beim Loslassen auf einem anderen Feld. Kurzes Klicken bleibt `onSquare`.
  */
 export function Board({
   fen,
@@ -75,7 +77,10 @@ export function Board({
   targets,
   marks,
   ghost,
-  onSquare
+  onSquare,
+  canDrag,
+  onDragStart,
+  onDrop
 }: {
   fen: string
   flipped: boolean
@@ -85,8 +90,69 @@ export function Board({
   marks?: string[]
   ghost?: { von: string; nach: string; figur: string; text: string } | null
   onSquare?: (square: string) => void
+  canDrag?: (square: string) => boolean
+  onDragStart?: (square: string) => void
+  onDrop?: (from: string, to: string) => void
 }) {
   const rows = useMemo(() => parseFen(fen), [fen])
+  const svgRef = useRef<SVGSVGElement>(null)
+  /** Gedrückt: Feld und Startpunkt; `x`/`y` in Feldeinheiten, sobald gezogen wird */
+  const press = useRef<{ sq: string; cx: number; cy: number; dragging: boolean } | null>(null)
+  const [drag, setDrag] = useState<{ sq: string; piece: string; x: number; y: number } | null>(null)
+  useEffect(() => {
+    press.current = null
+    setDrag(null)
+  }, [fen])
+
+  /** Zeigerposition → Feld und Lage in Feldeinheiten */
+  const locate = (e: { clientX: number; clientY: number }) => {
+    const box = svgRef.current!.getBoundingClientRect()
+    const x = ((e.clientX - box.left) / box.width) * 8
+    const y = ((e.clientY - box.top) / box.height) * 8
+    const col = Math.floor(x)
+    const row = Math.floor(y)
+    const inside = col >= 0 && col < 8 && row >= 0 && row < 8
+    const file = flipped ? 7 - col : col
+    const rank = flipped ? row + 1 : 8 - row
+    return { x, y, sq: inside ? FILES[file] + rank : null }
+  }
+  const pieceAt = (sq: string) => rows[8 - Number(sq[1])][FILES.indexOf(sq[0])]
+
+  const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!onSquare || e.button !== 0) return
+    const { sq } = locate(e)
+    if (!sq) return
+    press.current = { sq, cx: e.clientX, cy: e.clientY, dragging: false }
+    svgRef.current?.setPointerCapture(e.pointerId)
+  }
+  const onPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    const p = press.current
+    if (!p) return
+    if (!p.dragging) {
+      // Erst nach ein paar Pixeln ist es Ziehen, sonst ein Klick
+      if (Math.hypot(e.clientX - p.cx, e.clientY - p.cy) < 5) return
+      const piece = pieceAt(p.sq)
+      if (!onDrop || !piece || !(canDrag?.(p.sq) ?? true)) return
+      p.dragging = true
+      onDragStart?.(p.sq)
+    }
+    const { x, y } = locate(e)
+    setDrag({ sq: p.sq, piece: pieceAt(p.sq)!, x, y })
+  }
+  const onPointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    const p = press.current
+    press.current = null
+    if (!p) return
+    const { sq } = locate(e)
+    if (p.dragging) {
+      setDrag(null)
+      if (sq && sq !== p.sq) onDrop?.(p.sq, sq)
+    } else if (sq === p.sq) onSquare?.(sq)
+  }
+  const onPointerCancel = () => {
+    press.current = null
+    setDrag(null)
+  }
   const arrowId = useId().replace(/:/g, '')
   /** Feld → linke obere Ecke im Brett */
   const at = (sq: string) => {
@@ -105,7 +171,7 @@ export function Board({
       const hot = !!last && (last.von === name || last.nach === name)
       const target = !!targets?.includes(name)
       squares.push(
-        <g key={name} onClick={onSquare ? () => onSquare(name) : undefined}>
+        <g key={name}>
           <rect x={f} y={r} width={1} height={1} className={light ? 'sq-light' : 'sq-dark'} />
           {hot && <rect x={f} y={r} width={1} height={1} className="sq-last" />}
           {marks?.includes(name) && <rect x={f} y={r} width={1} height={1} className="sq-mark" />}
@@ -120,7 +186,7 @@ export function Board({
               {FILES[file]}
             </text>
           )}
-          {piece && <PieceImage piece={piece} x={f} y={r} />}
+          {piece && (drag?.sq === name ? <g opacity={0.3}><PieceImage piece={piece} x={f} y={r} /></g> : <PieceImage piece={piece} x={f} y={r} />)}
           {target &&
             (piece ? (
               <circle cx={f + 0.5} cy={r + 0.5} r={0.44} className="sq-ring" />
@@ -167,9 +233,20 @@ export function Board({
     )
   }
   return (
-    <svg className={'board' + (onSquare ? ' interactive' : '')} viewBox="0 0 8 8" role="img" aria-label="Schachbrett">
+    <svg
+      ref={svgRef}
+      className={'board' + (onSquare ? ' interactive' : '') + (drag ? ' dragging' : '')}
+      viewBox="0 0 8 8"
+      role="img"
+      aria-label="Schachbrett"
+      onPointerDown={onSquare ? onPointerDown : undefined}
+      onPointerMove={onSquare ? onPointerMove : undefined}
+      onPointerUp={onSquare ? onPointerUp : undefined}
+      onPointerCancel={onSquare ? onPointerCancel : undefined}
+    >
       {squares}
       {ghostSvg}
+      {drag && <PieceImage piece={drag.piece} x={drag.x - 0.5} y={drag.y - 0.5} />}
     </svg>
   )
 }

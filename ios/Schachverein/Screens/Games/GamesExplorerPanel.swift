@@ -63,21 +63,56 @@ struct GamesExplorerPanel: View {
             ghost: selected == nil ? data.vorschau.flatMap { v in
                 v.figur.first.map { ChessBoardGhost(from: v.von, to: v.nach, piece: $0, text: v.text) }
             } : nil,
-            onSquare: tap
+            onSquare: tap,
+            draggable: movable,
+            onDragStart: { selected = $0 },
+            onDrop: drop
         )
     }
 
+    /// Erlaubter Zug von → nach; Umwandlung: Dame
+    private func move(_ von: String, _ nach: String) -> GamesLegalMove? {
+        let moves = legal.filter { $0.von == von && $0.nach == nach }
+        return moves.first(where: { $0.promotion == "q" }) ?? moves.first
+    }
+
+    private func play(_ san: String) {
+        selected = nil
+        onPfad(pfad + [san])
+    }
+
+    private var movable: Set<String> { Set(legal.map(\.von)) }
+
     private func tap(_ square: String) {
-        if let from = selected {
-            let moves = legal.filter { $0.von == from && $0.nach == square }
-            // Umwandlung: Dame
-            if let move = moves.first(where: { $0.promotion == "q" }) ?? moves.first {
-                selected = nil
-                onPfad(pfad + [move.san])
-                return
-            }
+        if let from = selected, let m = move(from, square) {
+            play(m.san)
+            return
         }
-        selected = square != selected && legal.contains { $0.von == square } ? square : nil
+        if movable.contains(square) {
+            selected = square != selected ? square : nil
+            return
+        }
+        if selected != nil {
+            selected = nil
+            return
+        }
+        // Ohne gewählte Figur: Vorschau übernehmen, sonst den einzigen erlaubten Zug auf dieses Feld
+        if let v = data.vorschau, v.nach == square {
+            play(v.san)
+            return
+        }
+        let onto = legal.filter { $0.nach == square }
+        if let first = onto.first, Set(onto.map(\.von)).count == 1, let m = move(first.von, square) {
+            play(m.san)
+        }
+    }
+
+    private func drop(_ von: String, _ nach: String) {
+        if let m = move(von, nach) {
+            play(m.san)
+        } else {
+            selected = nil
+        }
     }
 
     private var controls: some View {

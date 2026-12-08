@@ -3427,8 +3427,22 @@ tr.off td {
   pointer-events: none;
 }
 
+.board.interactive {
+  touch-action: none;
+  user-select: none;
+}
+
 .board.interactive g {
   cursor: pointer;
+}
+
+.board.dragging,
+.board.dragging g {
+  cursor: grabbing;
+}
+
+.board image.piece {
+  -webkit-user-drag: none;
 }
 
 .profile-grid.explorer-grid {

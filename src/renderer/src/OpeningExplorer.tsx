@@ -76,13 +76,28 @@ export function OpeningExplorer({
 
 
   const play = (san: string) => go([...pfad, san])
+  /** Zug von → nach, wenn erlaubt; Umwandlung: Dame */
+  const moveOf = (von: string, nach: string) => {
+    const moves = r.legal.filter((l) => l.von === von && l.nach === nach)
+    return moves.find((m) => m.promotion === 'q') ?? moves[0]
+  }
+  const movable = (sq: string) => r.legal.some((l) => l.von === sq)
   const onSquare = (sq: string) => {
     if (sel) {
-      const moves = r.legal.filter((l) => l.von === sel && l.nach === sq)
-      // Umwandlung: Dame, wenn nichts anderes gewählt ist
-      if (moves.length) return play((moves.find((m) => m.promotion === 'q') ?? moves[0]).san)
+      const m = moveOf(sel, sq)
+      if (m) return play(m.san)
     }
-    setSel(sq !== sel && r.legal.some((l) => l.von === sq) ? sq : null)
+    if (movable(sq)) return setSel(sq !== sel ? sq : null)
+    if (sel) return setSel(null)
+    // Ohne gewählte Figur: Vorschau-Zug übernehmen, sonst den einzigen erlaubten Zug auf dieses Feld
+    if (r.vorschau?.nach === sq) return play(r.vorschau.san)
+    const onto = r.legal.filter((l) => l.nach === sq)
+    if (onto.length && new Set(onto.map((l) => l.von)).size === 1) play(moveOf(onto[0].von, sq)!.san)
+  }
+  const onDrop = (von: string, nach: string) => {
+    const m = moveOf(von, nach)
+    if (m) play(m.san)
+    else setSel(null)
   }
   const targets = sel ? [...new Set(r.legal.filter((l) => l.von === sel).map((l) => l.nach))] : []
   const last = r.pfad[r.pfad.length - 1] ?? null
@@ -119,6 +134,9 @@ export function OpeningExplorer({
             marks={hover ? [hover.von, hover.nach] : undefined}
             ghost={sel || !r.vorschau ? null : r.vorschau}
             onSquare={onSquare}
+            canDrag={movable}
+            onDragStart={setSel}
+            onDrop={onDrop}
           />
           <div className="game-controls">
             <button className="btn small" onClick={() => go([])} disabled={!pfad.length} title="Anfang">
