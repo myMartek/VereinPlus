@@ -44,7 +44,8 @@ import java.util.Locale
 
 /**
  * Abgleich der Kalender-Einträge mit dem Kalender des Geräts (nur in eine Richtung: App → Kalender), wie
- * CalendarSync in der iOS-App. Die App legt einen eigenen lokalen Kalender an (ACCOUNT_TYPE_LOCAL) und erkennt
+ * CalendarSync in der iOS-App. Die App legt unter einem eigenen Konto „Verein+“ (calendar/CalendarAccount.kt) einen
+ * Kalender an – ein rein lokaler Kalender (ACCOUNT_TYPE_LOCAL) erscheint in Google Kalender nicht – und erkennt
  * ihre Einträge an der festen Kennung der Engine in SYNC_DATA1; andere Kalender und Termine fasst sie nie an.
  * Einstellungen gelten je Gerät. Abgeglichen wird bei jeder Änderung des Stands und beim Wechsel in den
  * Vordergrund (CalendarSyncEffect), nicht im Hintergrund – wie in iOS.
@@ -54,7 +55,7 @@ object CalendarSync {
     val allKinds = listOf("spiel", "termin", "geburtstag", "jubilaeum")
 
     private const val PREFS = "kalenderAbgleich"
-    private const val ACCOUNT = "Verein+"
+    private const val ACCOUNT = CalendarAccount.NAME
     /** Interner Name des Kalenders; der sichtbare Name steht in CALENDAR_DISPLAY_NAME */
     private const val CALENDAR_NAME = "vereinplus"
     private const val COLOR = 0xFF2F6FDE.toInt()
@@ -175,7 +176,7 @@ object CalendarSync {
                 h.activity.contentResolver.delete(
                     ContentUris.withAppendedId(asSyncAdapter(Calendars.CONTENT_URI), id),
                     "${Calendars.ACCOUNT_NAME}=? AND ${Calendars.ACCOUNT_TYPE}=?",
-                    arrayOf(ACCOUNT, CalendarContract.ACCOUNT_TYPE_LOCAL),
+                    arrayOf(ACCOUNT, CalendarAccount.TYPE),
                 )
             }
         }
@@ -188,6 +189,13 @@ object CalendarSync {
         val h = host ?: return
         if (!hasAccess()) {
             accessLost()
+            return
+        }
+        // Kalender aus früheren Versionen (lokales Konto) zählt nicht als gelöscht: der nächste Abgleich legt ihn neu an
+        val moved = withContext(Dispatchers.IO) { dropLocalCalendar(h.activity.contentResolver) }
+        if (moved) {
+            forgetCalendar()
+            syncNow()
         } else if (calendarId != null && withContext(Dispatchers.IO) { ownCalendar(h.activity.contentResolver) } == null) {
             calendarDeleted()
         }
@@ -261,6 +269,9 @@ object CalendarSync {
         val resolver = h.activity.contentResolver
 
         val calendar: Long? = withContext(Dispatchers.IO) {
+            CalendarAccount.ensure(h.activity)
+            // Bis 2.10 lag der Kalender unter einem lokalen Konto, das Google Kalender nicht zeigt: dort entfernen
+            if (dropLocalCalendar(resolver)) forgetCalendar()
             if (calendarId == null) createCalendar(resolver, title) else ownCalendar(resolver)
         }
         if (calendar == null) {
@@ -429,11 +440,25 @@ object CalendarSync {
     private fun asSyncAdapter(uri: Uri): Uri = uri.buildUpon()
         .appendQueryParameter(CalendarContract.CALLER_IS_SYNCADAPTER, "true")
         .appendQueryParameter(Calendars.ACCOUNT_NAME, ACCOUNT)
-        .appendQueryParameter(Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL)
+        .appendQueryParameter(Calendars.ACCOUNT_TYPE, CalendarAccount.TYPE)
         .build()
 
     private const val OWN = "${Calendars.ACCOUNT_NAME}=? AND ${Calendars.ACCOUNT_TYPE}=? AND ${Calendars.NAME}=?"
-    private val ownArgs get() = arrayOf(ACCOUNT, CalendarContract.ACCOUNT_TYPE_LOCAL, CALENDAR_NAME)
+    private val ownArgs get() = arrayOf(ACCOUNT, CalendarAccount.TYPE, CALENDAR_NAME)
+
+    /** Entfernt einen Kalender der App unter dem lokalen Konto (frühere Versionen); true, wenn es einen gab */
+    private fun dropLocalCalendar(resolver: ContentResolver): Boolean {
+        val local = Calendars.CONTENT_URI.buildUpon()
+            .appendQueryParameter(CalendarContract.CALLER_IS_SYNCADAPTER, "true")
+            .appendQueryParameter(Calendars.ACCOUNT_NAME, ACCOUNT)
+            .appendQueryParameter(Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL)
+            .build()
+        return resolver.delete(
+            local,
+            "${Calendars.ACCOUNT_NAME}=? AND ${Calendars.ACCOUNT_TYPE}=? AND ${Calendars.NAME}=?",
+            arrayOf(ACCOUNT, CalendarContract.ACCOUNT_TYPE_LOCAL, CALENDAR_NAME),
+        ) > 0
+    }
 
     /** Sichtbarer Name eines Kalenders; null, wenn es ihn nicht mehr gibt */
     private fun calendarName(resolver: ContentResolver, id: Long): String? =
@@ -461,14 +486,14 @@ object CalendarSync {
     }
 
     /**
-     * Legt den Kalender an: als lokalen Kalender auf dem Gerät. Ein Konto wie Google nimmt fremde Kalender
-     * nicht auf. Ein Kalender der App von früher wird weiterverwendet.
+     * Legt den Kalender unter dem Konto der App an (nur auf diesem Gerät; ein Konto wie Google nimmt fremde
+     * Kalender nicht auf). Ein Kalender der App von früher wird weiterverwendet.
      */
     private fun createCalendar(resolver: ContentResolver, title: String): Long {
         anyOwnCalendar(resolver)?.let { return it }
         val values = ContentValues().apply {
             put(Calendars.ACCOUNT_NAME, ACCOUNT)
-            put(Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL)
+            put(Calendars.ACCOUNT_TYPE, CalendarAccount.TYPE)
             put(Calendars.NAME, CALENDAR_NAME)
             put(Calendars.CALENDAR_DISPLAY_NAME, title)
             put(Calendars.CALENDAR_COLOR, COLOR)

@@ -55,6 +55,28 @@
             android:name="com.google.firebase.messaging.default_notification_icon"
             android:resource="@android:drawable/ic_popup_reminder" />
 
+        <!-- Konto „Verein+“ für den Kalender der App, damit Google Kalender ihn zeigt (ui/calendar/CalendarAccount.kt) -->
+        <service
+            android:name=".ui.CalendarAuthenticatorService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.accounts.AccountAuthenticator" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accounts.AccountAuthenticator"
+                android:resource="@xml/calendar_authenticator" />
+        </service>
+        <service
+            android:name=".ui.CalendarSyncAdapterService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.content.SyncAdapter" />
+            </intent-filter>
+            <meta-data
+                android:name="android.content.SyncAdapter"
+                android:resource="@xml/calendar_syncadapter" />
+        </service>
+
         <!-- Dateien zum Teilen (Listen, Kalender, Backups) aus dem Cache der App -->
         <provider
             android:name=".ShareProvider"
