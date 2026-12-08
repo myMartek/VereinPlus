@@ -103,7 +103,7 @@ fun CalendarSyncScreen() {
             Footnote(
                 "Die App legt einen eigenen Kalender an und trägt dort die gewählten Einträge ein, vom letzten Monat bis zwölf Monate voraus. " +
                     "Änderungen in der App kommen von selbst hinzu, Änderungen im Kalender überschreibt der nächste Abgleich. " +
-                    "Andere Kalender und Termine bleiben unberührt. Der Kalender liegt nur auf diesem Gerät."
+                    "Andere Kalender und Termine bleiben unberührt. Der Kalender liegt nur auf diesem Gerät, unter dem Konto „Verein+“. In Google Kalender einmal einschalten: oben rechts auf dein Profilbild tippen und „Verein+“ aktivieren."
             )
 
             sync.notice?.let { notice ->
