@@ -72,7 +72,8 @@ import androidx.compose.ui.unit.sp
 import de.martek.vereinplus.Rating
 
 // „Für mich“ (eigene Seite nach „Nächstes Spiel“, forme.page): Kopf mit Stufe, nächstes Spiel, Serie, Saison und
-// Karriere, DWZ, letzte Partien, Achievements. Neues kündigt ein Hinweis unten an; Feiern siehe Celebration.kt.
+// Karriere, DWZ, letzte Partien, Statistik wie beim Öffnen des Spielers (PlayerStatsScreen.kt), Achievements. Neues
+// kündigt ein Hinweis unten an; Feiern siehe Celebration.kt.
 
 // Farben mit Kontrast ≥ 4.5:1 auf der Fläche (hell und dunkel)
 @Composable
@@ -271,6 +272,11 @@ private fun ForMeContent(page: ForMePage, onShowGame: (String) -> Unit, onOpen: 
                     LastGameRow(g)
                     HorizontalDivider(Modifier.padding(start = 16.dp))
                 }
+            }
+
+            // Statistik wie beim Öffnen des Spielers, ohne die Kacheln (Saison und Karriere stehen oben)
+            page.spieler?.takeIf { !it.empty }?.let { stats ->
+                playerStatsSections(stats, regular = maxWidth - side * 2 >= StatisticsRegular, prefix = "spieler-")
             }
 
             if (page.achievements.isNotEmpty()) {

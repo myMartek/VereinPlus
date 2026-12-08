@@ -18,7 +18,7 @@ private struct TeamsPlayerArgs: Encodable, Hashable {
     let name: String
 }
 
-private struct TeamsPlayerStats: Decodable, Sendable {
+struct TeamsPlayerStats: Decodable, Sendable {
     struct MemberInfo: Decodable, Sendable {
         var id: String
         var status: MemberStatus
@@ -168,10 +168,23 @@ private struct TeamsPlayerContent: View {
         }
     }
 
-    /// Leistung und Ø Gegner-DWZ je Saison
     private var ratingChart: some View {
+        PlayerRatingChart(points: stats.verlauf, height: sizeClass == .regular ? 240 : 200)
+    }
+
+    private var quoteChart: some View {
+        PlayerQuoteChart(points: stats.verlauf)
+    }
+}
+
+/// Leistung und Ø Gegner-DWZ je Saison (Spieleransicht und „Für mich“)
+struct PlayerRatingChart: View {
+    let points: [TeamsPlayerStats.Point]
+    var height: CGFloat = 200
+
+    var body: some View {
         Chart {
-            ForEach(stats.verlauf) { p in
+            ForEach(points) { p in
                 if let leistung = p.leistung {
                     LineMark(x: .value("Saison", p.label), y: .value("DWZ", leistung), series: .value("Reihe", "Leistung"))
                         .foregroundStyle(by: .value("Reihe", "Leistung"))
@@ -188,14 +201,19 @@ private struct TeamsPlayerContent: View {
         .chartForegroundStyleScale(["Leistung": Color.accentColor, "Ø Gegner-DWZ": Color.secondary])
         .chartYScale(domain: .automatic(includesZero: false))
         .chartLegend(position: .bottom)
-        .frame(height: sizeClass == .regular ? 240 : 200)
+        .frame(height: height)
         .padding(.vertical, 6)
-        .accessibilityChartDescriptor(TeamsPlayerChartDescriptor(points: stats.verlauf))
+        .accessibilityChartDescriptor(TeamsPlayerChartDescriptor(points: points))
     }
+}
 
-    private var quoteChart: some View {
+/// Erfolgsquote je Saison in Prozent
+struct PlayerQuoteChart: View {
+    let points: [TeamsPlayerStats.Point]
+
+    var body: some View {
         Chart {
-            ForEach(stats.verlauf) { p in
+            ForEach(points) { p in
                 if let quote = p.quote {
                     LineMark(x: .value("Saison", p.label), y: .value("Quote", quote))
                         .foregroundStyle(.green)
@@ -236,7 +254,7 @@ private struct TeamsPlayerTile: View {
 }
 
 /// Zeile der Tabellen nach Saison, Brett und Mannschaft
-private struct TeamsPlayerLineView: View {
+struct TeamsPlayerLineView: View {
     let title: String
     let subtitle: String
     let line: TeamsPlayerStats.Line

@@ -83,7 +83,7 @@ export interface Achievement {
   wert: number
   /** Ziel der nächsten Stufe; gleich dem letzten Ziel, wenn alles erreicht ist */
   ziel: number
-  /** Wert, ab dem der Fortschritt zur nächsten Stufe zählt (zuletzt erreichtes Ziel; DWZ ab 1000) */
+  /** Wert, ab dem der Fortschritt zur nächsten Stufe zählt (zuletzt erreichtes Ziel) */
   basis: number
   /** 0…1 zur nächsten Stufe; 1, wenn alles erreicht ist */
   fortschritt: number
@@ -115,9 +115,9 @@ const DEFS: Def[] = [
   { id: 'comeback', kategorie: 'comeback', titel: ['Zurückgeschlagen', 'Stehaufmännchen', 'Unbeirrbar'], symbol: 'arrow.uturn.up.circle.fill', ziele: [1, 5, 15], offen: '{n}× direkt nach einer Niederlage gewinnen', erreicht: 'Siege direkt nach einer Niederlage' },
   { id: 'saisons', kategorie: 'saison', titel: ['Drei Spielzeiten', 'Fünf Spielzeiten', 'Zehn Spielzeiten', 'Zwanzig Spielzeiten'], symbol: 'calendar', ziele: [3, 5, 10, 20], offen: 'In {n} Spielzeiten spielen', erreicht: 'Spielzeiten gespielt' },
   { id: 'punkte', kategorie: 'punkte', titel: ['Punktesammler', 'Fünfzig Punkte', 'Hundert Punkte'], symbol: 'plus.circle.fill', ziele: [10, 50, 100], offen: '{n} Brettpunkte holen', erreicht: 'Brettpunkte geholt' },
-  { id: 'mannschaften', kategorie: 'mannschaft', titel: ['Teamplayer', 'Allrounder'], symbol: 'person.3.fill', ziele: [2, 4], offen: 'Für {n} verschiedene Mannschaften spielen', erreicht: 'Mannschaften, für die du gespielt hast' },
+  { id: 'einsatz', kategorie: 'mannschaft', titel: ['Feste Größe', 'Dauerbrenner', 'Unverzichtbar'], symbol: 'person.3.fill', ziele: [3, 5, 7], offen: 'In einer Saison {n} Partien spielen', erreicht: 'Meiste Partien in einer Saison' },
   { id: 'treue', kategorie: 'treue', titel: ['Zehn Jahre dabei', 'Silberne Treue', 'Vierzig Jahre', 'Goldene Treue'], symbol: 'heart.fill', ziele: [10, 25, 40, 50], offen: '{n} Jahre im Verein', erreicht: 'Jahre im Verein' },
-  { id: 'dwz', kategorie: 'dwz', titel: ['DWZ 1400', 'DWZ 1600', 'DWZ 1800', 'DWZ 2000', 'DWZ 2200'], symbol: 'chart.line.uptrend.xyaxis', ziele: [1400, 1600, 1800, 2000, 2200], offen: 'DWZ {n} erreichen', erreicht: 'Höchste DWZ' }
+  { id: 'dwz', kategorie: 'dwz', titel: ['Aufwärts', 'Formkurve', 'Durchstarter', 'Höhenflug'], symbol: 'chart.line.uptrend.xyaxis', ziele: [25, 50, 100, 200], offen: 'DWZ um {n} Punkte steigern', erreicht: 'Größter DWZ-Anstieg' }
 ]
 
 function achievement(d: Def, wert: number): Achievement {
@@ -125,8 +125,8 @@ function achievement(d: Def, wert: number): Achievement {
   while (stufe < d.ziele.length && wert >= d.ziele[stufe]) stufe++
   const alles = stufe === d.ziele.length
   const ziel = d.ziele[alles ? d.ziele.length - 1 : stufe]
-  // Fortschritt ab der zuletzt erreichten Stufe; die DWZ zählt ab 1000
-  const basis = stufe === 0 ? (d.id === 'dwz' ? 1000 : 0) : d.ziele[stufe - 1]
+  // Fortschritt ab der zuletzt erreichten Stufe
+  const basis = stufe === 0 ? 0 : d.ziele[stufe - 1]
   const fortschritt = alles ? 1 : Math.max(0, Math.min(1, (wert - basis) / (ziel - basis)))
   const rangIndex = stufe === 0 ? 0 : Math.min(4, Math.max(1, d.ziele.length === 1 ? 3 : Math.round((stufe / d.ziele.length) * 4)))
   return {
@@ -173,6 +173,8 @@ export interface Kennzahlen {
   comebacks: number
   saisons: number
   mannschaften: number
+  /** Meiste gewertete Partien in einer Saison */
+  saisonPartien: number
   ungeschlageneSaison: boolean
   perfekteSaison: boolean
 }
@@ -233,6 +235,7 @@ export function kennzahlen(results: TeamResult[], eigeneDwz: number | null): Ken
     comebacks,
     saisons: proSaison.size,
     mannschaften: new Set(gewertet.map((r) => r.mannschaft).filter(Boolean)).size,
+    saisonPartien: Math.max(0, ...[...proSaison.values()].map((l) => l.length)),
     ungeschlageneSaison: ungeschlagen,
     perfekteSaison: perfekt
   }
@@ -242,6 +245,22 @@ export function kennzahlen(results: TeamResult[], eigeneDwz: number | null): Ken
 export function hoechsteDwz(m: Member | null): number {
   if (!m) return 0
   return Math.max(m.dwz ?? 0, ...m.dwzVerlauf.map((p) => p.dwz ?? 0))
+}
+
+/**
+ * Größter DWZ-Anstieg: höchster Wert minus der tiefste Wert davor (Verlauf in zeitlicher Reihenfolge, dann die
+ * aktuelle DWZ). So kann jeder ihn erreichen, egal wie stark er ist.
+ */
+export function dwzAnstieg(m: Member | null): number {
+  if (!m) return 0
+  const werte = [...m.dwzVerlauf.map((p) => p.dwz), m.dwz].filter((v): v is number => v !== null && v > 0)
+  let tief = Infinity
+  let best = 0
+  for (const v of werte) {
+    tief = Math.min(tief, v)
+    best = Math.max(best, v - tief)
+  }
+  return best
 }
 
 export function achievements(k: Kennzahlen, member: Member | null, vereinsjahre: number | null): Achievement[] {
@@ -256,9 +275,9 @@ export function achievements(k: Kennzahlen, member: Member | null, vereinsjahre:
     comeback: k.comebacks,
     saisons: k.saisons,
     punkte: Math.floor(k.punkte),
-    mannschaften: k.mannschaften,
+    einsatz: k.saisonPartien,
     treue: vereinsjahre ?? 0,
-    dwz: hoechsteDwz(member)
+    dwz: dwzAnstieg(member)
   }
   return DEFS.map((d) => achievement(d, werte[d.id] ?? 0))
 }

@@ -42,6 +42,8 @@ data class ForMePage(
     val serie: String = "",
     val dwz: ForMeDwz? = null,
     val letzte: List<ForMeGame> = emptyList(),
+    /** Ergebnis von player.stats für „Ich bin“, wie beim Öffnen des Spielers (PlayerStatsScreen.kt) */
+    val spieler: PlayerStatsData? = null,
     val achievements: List<ForMeAchievement> = emptyList(),
     val erreicht: Int = 0,
     val gesamt: Int = 0,

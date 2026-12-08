@@ -35,9 +35,10 @@ import kotlinx.serialization.json.buildJsonObject
 
 // Statistik eines Spielers (wie PlayerStatsDialog am Desktop und ios/Schachverein/Screens/Teams/PlayerSheet.swift):
 // Kennzahlen, Verlauf je Saison, nach Saison, Brett und Mannschaft. Gerechnet in src/engine/views/player.ts.
+// Diagramme und Listen teilt sich der Bildschirm mit „Für mich“ (playerStatsSections, forme.page liefert "spieler").
 
 @Serializable
-private data class PlayerStatsData(
+data class PlayerStatsData(
     val name: String = "",
     val member: MemberInfo? = null,
     val empty: Boolean = true,
@@ -122,22 +123,30 @@ private fun PlayerStatsContent(stats: PlayerStatsData) {
                 }
             } else {
                 item(key = "tiles") { Tiles(stats) }
-                if (stats.verlauf.isNotEmpty()) {
-                    item(key = "h-rating") { SectionHeader("Leistung je Saison") }
-                    item(key = "rating") { RatingChart(stats.verlauf, regular) }
-                    item(key = "h-quote") { SectionHeader("Quote je Saison in Prozent") }
-                    item(key = "quote") { QuoteChart(stats.verlauf) }
-                }
-                lines("jahre", "Nach Saison", stats.jahre) { line ->
-                    LineRow(line.saison ?: "", line.mannschaften?.let { if (it.isEmpty()) "" else "Mannschaft $it" } ?: "", line, full = true)
-                }
-                lines("bretter", "Nach Brett", stats.bretter) { line -> LineRow("Brett ${line.brett ?: "–"}", "", line, full = false) }
-                lines("mannschaften", "Nach Mannschaft", stats.mannschaften) { line -> LineRow("Mannschaft ${line.mannschaft ?: "–"}", "", line, full = false) }
-                item(key = "hinweis") { Footnote(stats.hinweis) }
+                playerStatsSections(stats, regular)
             }
             item(key = "ende") { Spacer(Modifier.size(24.dp)) }
         }
     }
+}
+
+/**
+ * Diagramme „Leistung je Saison“ und „Quote je Saison“ (erst ab zwei Spielzeiten), Listen nach Saison, Brett und
+ * Mannschaft und der Hinweis zur Leistung; ohne die Kacheln. Auch auf „Für mich“ (prefix trennt die Schlüssel).
+ */
+internal fun LazyListScope.playerStatsSections(stats: PlayerStatsData, regular: Boolean, prefix: String = "") {
+    if (stats.verlauf.isNotEmpty()) {
+        item(key = "${prefix}h-rating") { SectionHeader("Leistung je Saison") }
+        item(key = "${prefix}rating") { RatingChart(stats.verlauf, regular) }
+        item(key = "${prefix}h-quote") { SectionHeader("Quote je Saison in Prozent") }
+        item(key = "${prefix}quote") { QuoteChart(stats.verlauf) }
+    }
+    lines("${prefix}jahre", "Nach Saison", stats.jahre) { line ->
+        LineRow(line.saison ?: "", line.mannschaften?.let { if (it.isEmpty()) "" else "Mannschaft $it" } ?: "", line, full = true)
+    }
+    lines("${prefix}bretter", "Nach Brett", stats.bretter) { line -> LineRow("Brett ${line.brett ?: "–"}", "", line, full = false) }
+    lines("${prefix}mannschaften", "Nach Mannschaft", stats.mannschaften) { line -> LineRow("Mannschaft ${line.mannschaft ?: "–"}", "", line, full = false) }
+    if (stats.hinweis.isNotEmpty()) item(key = "${prefix}hinweis") { Footnote(stats.hinweis) }
 }
 
 private fun LazyListScope.lines(key: String, title: String, list: List<PlayerStatsData.Line>, row: @Composable (PlayerStatsData.Line) -> Unit) {

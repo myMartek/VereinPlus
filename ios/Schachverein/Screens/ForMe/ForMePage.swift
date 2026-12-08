@@ -64,6 +64,7 @@ private struct ForMeContent: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 330), spacing: 16, alignment: .top)], spacing: 16) {
                     if let d = data.dwz, d.verlauf.count >= 2 { ForMeDwz(dwz: d) }
                     if let l = data.letzte, !l.isEmpty { ForMeLast(partien: l) }
+                    if let sp = data.spieler, !sp.empty { ForMePlayerStats(stats: sp) }
                 }
                 if let a = data.achievements, !a.isEmpty {
                     ForMeAchievements(list: a, erreicht: data.erreicht ?? 0, gesamt: data.gesamt ?? a.count) { detail = $0 }

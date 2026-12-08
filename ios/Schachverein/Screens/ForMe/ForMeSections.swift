@@ -223,3 +223,34 @@ struct AchievementDetail: View {
         }
     }
 }
+
+/// Wie die Spieleransicht: Verlauf je Saison und Bilanz nach Saison, Brett und Mannschaft
+struct ForMePlayerStats: View {
+    let stats: TeamsPlayerStats
+
+    var body: some View {
+        if !stats.verlauf.isEmpty {
+            StatisticsCard(title: "Leistung je Saison") { PlayerRatingChart(points: stats.verlauf) }
+            StatisticsCard(title: "Quote je Saison", detail: "in Prozent") { PlayerQuoteChart(points: stats.verlauf) }
+        }
+        StatisticsCard(title: "Nach Saison") {
+            lines(stats.jahre) { TeamsPlayerLineView(title: $0.saison ?? "", subtitle: ($0.mannschaften ?? "").isEmpty ? "" : "Mannschaft \($0.mannschaften ?? "")", line: $0, full: true) }
+        }
+        StatisticsCard(title: "Nach Brett") {
+            lines(stats.bretter) { TeamsPlayerLineView(title: "Brett \($0.brett ?? "–")", subtitle: "", line: $0, full: false) }
+        }
+        StatisticsCard(title: "Nach Mannschaft") {
+            lines(stats.mannschaften) { TeamsPlayerLineView(title: "Mannschaft \($0.mannschaft ?? "–")", subtitle: "", line: $0, full: false) }
+            Text(stats.hinweis).font(.footnote).foregroundStyle(.secondary).padding(.top, 4)
+        }
+    }
+
+    private func lines<V: View>(_ list: [TeamsPlayerStats.Line], @ViewBuilder row: @escaping (TeamsPlayerStats.Line) -> V) -> some View {
+        VStack(spacing: 0) {
+            ForEach(list) { line in
+                row(line).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
+                if line.id != list.last?.id { Divider() }
+            }
+        }
+    }
+}

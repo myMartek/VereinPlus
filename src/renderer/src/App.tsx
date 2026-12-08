@@ -4,7 +4,7 @@ import { emptyMember, type AppState, type Member, type UpdateInfo } from '../../
 import appIcon from './assets/app-icon.png'
 import { compareWithFederation } from './federation'
 import { MemberDialog } from './MemberDialog'
-import { PlayerStatsDialog } from './PlayerStats'
+import { PlayerStatsDialog } from './PlayerStatsDialog'
 import { SearchPalette } from './Search'
 import { Dashboard } from './pages/Dashboard'
 import { CalendarPage } from './pages/Calendar'
