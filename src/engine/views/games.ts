@@ -2,7 +2,7 @@
 import { colorOf, gameRows, openingTree, playerProfile, replay, type Farbe } from '../../shared/chess'
 import { ecoName } from '../../shared/eco'
 import { explore, EXPLORER_PLIES } from '../../shared/explorer'
-import { GAMES_CREDIT } from '../../shared/games'
+import { fastGamesShort, fastGamesText, gameTempo, GAMES_CREDIT, sourceText, tempoLine } from '../../shared/games'
 import { filterPlayers, playerFilterOptions } from '../../shared/nextgame'
 import { games } from '../games'
 import type { View } from './context'
@@ -69,6 +69,7 @@ export const views: Record<string, View> = {
         kopf: {
           ...p,
           titel: `${p.partien} ${p.partien === 1 ? 'Partie' : 'Partien'} bekannt${p.zeitraum ? ` (${p.zeitraum})` : ''}`,
+          tempoText: fastGamesText(p.schnell, p.blitz),
           weissText: `Mit Weiß ${p.weiss.partien} · ${quote(p.weiss.quote)}`,
           schwarzText: `Mit Schwarz ${p.schwarz.partien} · ${quote(p.schwarz.quote)}`,
           quoteText: `Quote ${quote(p.gesamt.quote)}`
@@ -114,8 +115,11 @@ export const views: Record<string, View> = {
         listeTitel: r.pfad.length ? 'Partien in dieser Stellung' : farbe === 'weiss' ? 'Seine Partien mit Weiß' : 'Seine Partien mit Schwarz',
         kopf: r.erAmZug ? 'Er ist am Zug – so hat er hier gespielt' : 'Du bist am Zug – das spielten seine Gegner hier; oder zieh selbst',
         partienText: r.partien
-          ? `${r.partien} ${partienText(r.partien)} ${r.partien === 1 ? 'erreichte' : 'erreichten'} diese Stellung`
+          ? `${r.partien} ${partienText(r.partien)} ${r.partien === 1 ? 'erreichte' : 'erreichten'} diese Stellung${
+              fastGamesText(r.schnell, r.blitz) ? `, ${fastGamesText(r.schnell, r.blitz)}` : ''
+            }`
           : 'Keine seiner Partien erreichte diese Stellung.',
+        zuege: r.zuege.map((z) => ({ ...z, tempoText: fastGamesShort(z.schnell, z.blitz) })),
         ende:
           r.partien && !r.zuege.length
             ? r.pfad.length >= EXPLORER_PLIES
@@ -140,6 +144,7 @@ export const views: Record<string, View> = {
       if (!g) return { verfuegbar: true, hinweis: 'Diese Partie ist nicht mehr da.', fehler: '' }
       const seine = colorOf(g, spieler.fideId || String(args.fideId)) ?? 'weiss'
       const r = replay(g.zuege)
+      const t = gameTempo(g)
       return {
         verfuegbar: true,
         hinweis: '',
@@ -154,7 +159,10 @@ export const views: Record<string, View> = {
           runde: g.runde === '?' ? '' : g.runde,
           datum: g.datum,
           eco: g.eco,
-          eroeffnung: g.eco ? ecoName(g.eco) : ''
+          eroeffnung: g.eco ? ecoName(g.eco) : '',
+          tempo: t.tempo,
+          tempoText: tempoLine(g),
+          quelleText: sourceText(g)
         },
         ansicht: args.meineFarbe ?? other(seine),
         start: r.start,

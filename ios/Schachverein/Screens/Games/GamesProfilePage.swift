@@ -136,7 +136,12 @@ struct GamesProfilePage: View {
                 .padding(.vertical, 2)
             }
             if let k = data.kopf {
-                Text(k.titel).fontWeight(.medium)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(k.titel).fontWeight(.medium)
+                    if let tempo = k.tempoText, !tempo.isEmpty {
+                        Text(tempo).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
                 if width >= 600 {
                     HStack(spacing: 12) {
                         stat(piece: "K", text: k.weissText)
@@ -259,14 +264,20 @@ struct GamesRowView: View {
                 }
             }
             Spacer(minLength: 4)
-            Text(row.ergebnis)
-                .font(.title3.weight(.semibold))
-                .monospacedDigit()
-                .foregroundStyle(row.ergebnis == "1" ? .green : row.ergebnis == "0" ? .red : .primary)
-                .accessibilityLabel(resultLabel)
+            VStack(alignment: .trailing, spacing: 4) {
+                Text(row.ergebnis)
+                    .font(.title3.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(row.ergebnis == "1" ? .green : row.ergebnis == "0" ? .red : .primary)
+                    .accessibilityLabel(resultLabel)
+                if let tempo = row.tempoText, !tempo.isEmpty {
+                    Badge(text: tempo == "Schnellschach" ? "Schnell" : tempo, color: row.tempo == "blitz" ? .orange : .blue)
+                        .fixedSize()
+                }
+            }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Mit \(row.farbe.farbeName) gegen \(row.gegner), \(row.datumText), \(resultLabel)")
+        .accessibilityLabel("Mit \(row.farbe.farbeName) gegen \(row.gegner), \(row.datumText)\(row.tempoText.map { $0.isEmpty ? "" : ", \($0)" } ?? ""), \(resultLabel)")
     }
 
     private var resultLabel: String {

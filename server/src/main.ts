@@ -16,7 +16,7 @@ if (!isMainThread && workerData?.gamesScan) {
   const sync = createSyncServer({
     dataDir,
     allowNewClubs,
-    games: { pcloudLink: process.env.GAMES_PCLOUD_LINK || undefined, workerFile: fileURLToPath(import.meta.url) }
+    games: { pcloudLink: process.env.GAMES_PCLOUD_LINK || undefined, lichess: process.env.GAMES_LICHESS !== '0', workerFile: fileURLToPath(import.meta.url) }
   })
   sync.server.listen(port, host, () => {
     console.log(`Sync-Dienst läuft auf http://${host}:${port}, Daten in ${dataDir}`)

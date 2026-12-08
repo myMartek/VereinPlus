@@ -3,13 +3,16 @@ import fs from 'node:fs'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
+import { Readable } from 'node:stream'
 import { gunzipSync } from 'node:zlib'
 import { zipSync, strToU8 } from 'fflate'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createSyncServer } from '../server/src/app'
 import { findSevenZip, scanArchive } from '../server/src/games/archive'
-import { PgnScanner, cleanMoves, createMatcher, normName, pgnDate, type Partie } from '../server/src/games/pgn'
+import { PgnScanner, cleanMoves, clockControl, createMatcher, normName, pgnDate, type Partie } from '../server/src/games/pgn'
 import { newestArchive, parseLink } from '../server/src/games/pcloud'
+import { mergeSources, parseMonthList } from '../server/src/games/lichess'
+import { createGamesService, LIZENZ, QUELLE } from '../server/src/games/service'
 
 // Ausgedachte Spieler und FIDE-IDs
 const SPIELER_CSV = [
@@ -239,7 +242,7 @@ describe('Partiendienst im Sync-Dienst', () => {
     expect(calls.filter((c) => c.includes('dl.example.test'))).toHaveLength(1)
     expect(fs.existsSync(path.join(dir, 'games', 'lumbras-test.pgn'))).toBe(true)
     const status = (await call('GET', '/api/games/status', undefined, mitglied)).data
-    expect(status).toMatchObject({ quelle: 'LumbrasGigabase (lumbrasgigabase.com)', lizenz: 'CC BY-NC 4.0', stand: '2026-11-01T10:00:00.000Z', partien: 3, spieler: 3, laeuft: false })
+    expect(status).toMatchObject({ quelle: QUELLE, lizenz: LIZENZ, lichess: null, stand: '2026-11-01T10:00:00.000Z', partien: 3, spieler: 3, laeuft: false })
     expect(status.fehler).toBeUndefined()
     expect(status.letzterImport).toBeTruthy()
 
@@ -290,7 +293,7 @@ describe('Partiendienst im Sync-Dienst', () => {
     expect(etag).toMatch(/^"[0-9a-f]{40}"$/)
     const doc = JSON.parse(first.body.toString('utf8'))
     expect(Object.keys(doc)).toEqual(['stand', 'quelle', 'lizenz', 'ligen', 'spieler', 'partien'])
-    expect(doc).toMatchObject({ quelle: 'LumbrasGigabase (lumbrasgigabase.com)', lizenz: 'CC BY-NC 4.0', ligen: context.ligen })
+    expect(doc).toMatchObject({ quelle: QUELLE, lizenz: LIZENZ, ligen: context.ligen })
     expect(Date.parse(doc.stand)).toBeGreaterThan(0)
     expect(doc.spieler.map((p: { name: string }) => p.name)).toContain('Neu, Nina')
     expect(doc.partien.map((g: Partie) => g.event).sort()).toEqual(['Liga', 'Open A', 'Pokal', 'Schnell'])
@@ -350,5 +353,135 @@ describe('Partiendienst im Sync-Dienst', () => {
     expect(status.fehler).toMatch(/GAMES_PCLOUD_LINK/)
     // vorhandene Partien bleiben
     expect(status.partien).toBe(4)
+  })
+})
+
+describe('Übertragungen auf Lichess', () => {
+  const LI_PGN = [
+    // Gleiche Partie wie D1 in der LumbrasGigabase: zählt nur einmal
+    game(
+      { Event: 'Open A', Site: 'Musterstadt', Date: '2026.11.06', White: 'Testmann, Theo', Black: 'Fremd, Fritz', Result: '0-1', WhiteFideId: '99000001', BlackFideId: '11111111', GameURL: 'https://lichess.org/broadcast/open-a/round-1/AAAAAAAA/Dup00001', Variant: 'Standard' },
+      '1. e4 c6 2. Nf3 d5 3. Nc3 dxe4 4. Nxe4 Bg4 5. h3 Bxf3 6. gxf3 e5 0-1'
+    ),
+    game(
+      { Event: 'Staufer-Open | Blitz', Date: '2026.11.07', White: 'Fremd, Fritz', Black: 'Testmann, Theo', Result: '1/2-1/2', WhiteFideId: '11111111', BlackFideId: '99000001', TimeControl: '3+2', GameURL: 'https://lichess.org/broadcast/x/y/BBBBBBBB/Blitz001', Variant: 'Standard' },
+      '1. d4 d5 2. c4 e6 1/2-1/2'
+    ),
+    // ohne Angabe der Bedenkzeit: aus den Uhrzeiten; Turniername aus BroadcastName
+    game(
+      { Event: 'Round 2: Fremd, Fritz - Testmann, Theo', BroadcastName: 'Hessen-Open 2026', Date: '2026.11.08', White: 'Fremd, Fritz', Black: 'Testmann, Theo', Result: '0-1', WhiteFideId: '11111111', BlackFideId: '99000001', GameURL: 'https://lichess.org/broadcast/x/y/BBBBBBBB/Clock001' },
+      '1. e4 { [%clk 1:30:42] } 1... c5 { [%clk 1:30:55] } 2. Nf3 { [%clk 1:29:10] } 0-1'
+    ),
+    // Schach960 und gestellte Stellung: nicht
+    game({ Event: 'Fischer', Date: '2026.11.08', White: 'Testmann, Theo', Black: 'X, Y', Result: '1-0', WhiteFideId: '99000001', Variant: 'Chess960', GameURL: 'https://lichess.org/broadcast/a/b/CCCCCCCC/C9600001' }, '1. e4 e5 1-0'),
+    game({ Event: 'Studie', Date: '2026.11.08', White: 'Testmann, Theo', Black: 'X, Y', Result: '1-0', WhiteFideId: '99000001', FEN: '8/8/8/8/8/8/8/K6k w - - 0 1', SetUp: '1', GameURL: 'https://lichess.org/broadcast/a/b/CCCCCCCC/Fen00001' }, '1. Kb2 1-0'),
+    // ohne Züge (nicht angetreten): nicht
+    game({ Event: 'Liga', Date: '2026.11.09', White: 'Testmann, Theo', Black: 'X, Y', Result: '*', WhiteFideId: '99000001', GameURL: 'https://lichess.org/broadcast/a/b/CCCCCCCC/Leer0001' }, '*')
+  ].join('')
+
+  it('liest die Monatsliste', () => {
+    const list = parseMonthList(
+      ['https://database.lichess.org/broadcast/lichess_db_broadcast_2026-11.pgn.zst', 'https://example.org/lichess_db_broadcast_2026-10.pgn.zst', 'https://database.lichess.org/broadcast/lichess_db_broadcast_2020-12.pgn.zst', ''].join('\n')
+    )
+    expect(list.map((m) => m.monat)).toEqual(['2020-12', '2026-11'])
+    expect(list[1].name).toBe('lichess_db_broadcast_2026-11.pgn.zst')
+  })
+
+  it('lädt fehlende Monate, durchsucht sie und lässt Dubletten weg', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'games-lichess-'))
+    const calls: string[] = []
+    const lumbras = PGN
+    const fetchFn = async (url: string, init?: RequestInit): Promise<Response> => {
+      calls.push(`${init?.method ?? 'GET'} ${url}`)
+      const u = new URL(url)
+      if (u.hostname === 'www.schachbund.de') return new Response(zipSync({ 'spieler.csv': strToU8(SPIELER_CSV) }))
+      if (u.pathname === '/broadcast/list.txt')
+        return new Response(['2026-10', '2026-11'].map((m) => `https://database.lichess.org/broadcast/lichess_db_broadcast_${m}.pgn.zst`).join('\n'))
+      if (u.hostname === 'database.lichess.org') return new Response(init?.method === 'HEAD' ? null : `Inhalt ${u.pathname}`, { headers: { etag: '"e1"', 'content-length': String(`Inhalt ${u.pathname}`.length) } })
+      if (u.hostname === 'eapi.pcloud.com' && u.pathname === '/showpublink')
+        return new Response(JSON.stringify({ result: 0, metadata: { isfolder: true, contents: [{ name: 'l.pgn', fileid: 1, modified: 'Sun, 01 Nov 2026 10:00:00 +0000', size: Buffer.byteLength(lumbras) }] } }))
+      if (u.hostname === 'eapi.pcloud.com') return new Response(JSON.stringify({ result: 0, hosts: ['dl.example.test'], path: '/l.pgn' }))
+      if (u.hostname === 'dl.example.test') return new Response(lumbras)
+      return new Response('', { status: 404 })
+    }
+    const opened: string[] = []
+    const ctx = { lv: '9', vereine: [{ zps: '90001', name: 'SC Muster' }], ligen: [] }
+    const svc = createGamesService(
+      {
+        dir,
+        auto: false,
+        fetch: fetchFn,
+        lichess: true,
+        pcloudLink: 'https://e.pcloud.link/publink/show?code=X',
+        log: () => {},
+        // Monatsdateien: hier steht die Lichess-PGN statt Zstandard; Lumbras wie gehabt
+        openArchive: (file, kind) => {
+          opened.push(`${kind} ${path.basename(file)}`)
+          const text = kind === 'zst' ? (file.includes('2026-11') ? LI_PGN : '') : fs.readFileSync(file, 'utf8')
+          return { stream: Readable.from([text]), done: Promise.resolve() }
+        }
+      },
+      () => [ctx]
+    )
+    try {
+      svc.refresh()
+      await svc.idle()
+      expect(svc.status()).toMatchObject({ partien: 4, lichess: { monate: 2, partien: 3 } })
+      expect(svc.status().fehler).toBeUndefined()
+      expect(fs.existsSync(path.join(dir, 'lichess', 'lichess_db_broadcast_2026-11.pgn.zst'))).toBe(true)
+      expect(opened.filter((o) => o.startsWith('zst'))).toEqual(['zst lichess_db_broadcast_2026-10.pgn.zst', 'zst lichess_db_broadcast_2026-11.pgn.zst'])
+      const theo = svc.player(ctx, '99000001')!
+      // D1 aus Lumbras, die Blitzpartie aus Lichess; die Dublette nur einmal
+      expect(theo.partien.map((g) => g.id)).toEqual(['li-Clock001', 'li-Blitz001', 'D1'])
+      expect(theo.partien[0]).toMatchObject({ event: 'Hessen-Open 2026', bedenkzeit: 'ca. 91 min', zuege: 'e4 c5 Nf3' })
+      expect(theo.partien[1]).toMatchObject({ quelle: 'lichess', bedenkzeit: '3+2', schwarzFide: '99000001', event: 'Staufer-Open | Blitz' })
+      expect(theo.partien[2].quelle).toBeUndefined()
+
+      // Nächster Lauf: nichts Neues → kein Download, nur die jüngsten zwei Monate per HEAD geprüft, kein neues Durchsuchen
+      const gets = calls.filter((c) => c.startsWith('GET https://database.lichess.org/broadcast/lichess_db')).length
+      expect(gets).toBe(2)
+      opened.length = 0
+      svc.refresh()
+      await svc.idle()
+      expect(calls.filter((c) => c.startsWith('GET https://database.lichess.org/broadcast/lichess_db')).length).toBe(2)
+      expect(calls.filter((c) => c.startsWith('HEAD')).length).toBe(2)
+      expect(opened).toEqual([])
+    } finally {
+      svc.close()
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('schätzt die Bedenkzeit aus den Uhrzeiten', () => {
+    expect(clockControl('1. e4 { [%clk 0:03:01] } 1... e5 { [%clk 0:03:02] }')).toBe('ca. 3 min')
+    expect(clockControl('1. e4 { [%clk 0:10:04] } 1... e5 { [%clk 0:09:58] }')).toBe('ca. 10 min')
+    expect(clockControl('1. e4 { [%clk 0:02:31.5] } 1... e5 { [%clk 0:02:20] }')).toBe('ca. 2,5 min')
+    expect(clockControl('1. e4 e5')).toBe('')
+  })
+
+  it('führt beide Quellen zusammen', () => {
+    const g = (id: string, datum: string, zuege: string, extra: Partial<Partie> = {}): Partie => ({
+      id, datum, event: '', site: '', runde: '', weiss: 'A, B', schwarz: 'C, D', weissElo: null, schwarzElo: null, weissFide: '1', schwarzFide: '', ergebnis: '1-0', eco: '', zuege, ...extra
+    })
+    const merged = mergeSources([g('L1', '2026-01-01', 'e4 e5')], [g('li-1', '2026-01-01', 'e4 e5'), g('li-2', '2026-01-02', 'e4 e5'), g('L1', '2025-01-01', 'd4')])
+    expect(merged.map((x) => x.id)).toEqual(['L1', 'li-2'])
+  })
+})
+
+describe('zstd', () => {
+  const zstd = spawnSync('zstd', ['--version'], { stdio: 'ignore' }).status === 0
+  it.skipIf(!zstd)('liest .pgn.zst', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'games-zst-'))
+    try {
+      fs.writeFileSync(path.join(tmp, 'm.pgn'), PGN)
+      expect(spawnSync('zstd', ['-q', path.join(tmp, 'm.pgn'), '-o', path.join(tmp, 'm.pgn.zst')]).status).toBe(0)
+      const r = await scanArchive({ file: path.join(tmp, 'm.pgn.zst'), kind: 'zst', spieler: [{ fideId: '99000001', name: 'Testmann, Theo', elo: 2000 }], quelle: 'lichess' })
+      expect(r.gelesen).toBe(9)
+      // ohne Partie-URL zählen beide Fassungen von D1 (andere Züge, andere id)
+      expect(r.partien.map((p) => p.zuege.split(' ').length)).toEqual([12, 2])
+      expect(r.partien.every((p) => p.quelle === 'lichess')).toBe(true)
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true })
+    }
   })
 })

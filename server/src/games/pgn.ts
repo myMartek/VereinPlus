@@ -20,6 +20,16 @@ export interface Partie {
   ergebnis: string
   eco: string
   zuege: string
+  /** Angabe der Bedenkzeit (TimeControl), wenn die Quelle sie hat */
+  bedenkzeit?: string
+  /** "lichess" für die Übertragungen auf Lichess; fehlt bei der LumbrasGigabase */
+  quelle?: string
+}
+
+/** Lesart einer Quelle */
+export interface ScanOptions {
+  /** Übertragungen auf Lichess: nur normales Schach ab Grundstellung, nur Partien mit Zügen, id aus der Partie-URL */
+  quelle?: 'lichess'
 }
 
 /** Spieler, nach denen gesucht wird; nur solche mit FIDE-ID */
@@ -107,6 +117,21 @@ export function cleanMoves(text: string): string {
   return moves.join(' ')
 }
 
+/**
+ * Bedenkzeit aus den Uhrzeiten der ersten Züge ({[%clk 1:30:59]}), wenn die Angabe fehlt: die größere der ersten
+ * beiden ist etwa die Grundzeit plus Zuschlag. "ca. 90 min"; leer ohne Uhrzeiten.
+ */
+export function clockControl(text: string): string {
+  const re = /\[%clk (\d+):(\d{2}):(\d{2})(?:\.\d+)?\]/g
+  let max = -1
+  for (let i = 0; i < 2; i++) {
+    const m = re.exec(text)
+    if (!m) break
+    max = Math.max(max, +m[1] * 60 + +m[2] + +m[3] / 60)
+  }
+  return max > 0 ? `ca. ${max < 10 ? Math.round(max * 2) / 2 : Math.round(max)} min`.replace('.5 min', ',5 min') : ''
+}
+
 /** „2026.11.06“ → „2026-11-06“; unbekannte Teile fallen weg */
 export function pgnDate(v: string | undefined): string {
   const parts = (v ?? '').trim().split('.')
@@ -131,7 +156,8 @@ export class PgnScanner {
 
   constructor(
     private match: Matcher,
-    private onGame: (p: Partie) => void
+    private onGame: (p: Partie) => void,
+    private opts: ScanOptions = {}
   ) {}
 
   line(raw: string) {
@@ -168,6 +194,10 @@ export class PgnScanner {
 
   private decide() {
     const h = this.headers
+    if (this.opts.quelle === 'lichess') {
+      // Schach960, Partien ab gestellter Stellung u. ä. passen nicht in den Explorer
+      if (h.FEN || h.SetUp === '1' || (h.Variant && h.Variant.toLowerCase() !== 'standard')) return null
+    }
     const w = this.match(h.WhiteFideId, h.White, elo(h.WhiteElo))
     const b = this.match(h.BlackFideId, h.Black, elo(h.BlackElo))
     return w || b ? { w, b } : null
@@ -176,7 +206,10 @@ export class PgnScanner {
   private finish() {
     this.gelesen++
     const side = this.side === undefined ? this.decide() : this.side
-    if (side) this.onGame(this.build(side))
+    if (side) {
+      const p = this.build(side)
+      if (p.zuege || this.opts.quelle !== 'lichess') this.onGame(p)
+    }
     this.headers = {}
     this.hasHeaders = false
     this.inMoves = false
@@ -187,16 +220,23 @@ export class PgnScanner {
 
   private build(side: { w: string | null; b: string | null }): Partie {
     const h = this.headers
-    const zuege = cleanMoves(this.moves.join('\n'))
+    const text = this.moves.join('\n')
+    const zuege = cleanMoves(text)
     const datum = pgnDate(h.Date)
     const weiss = (h.White ?? '').trim()
     const schwarz = (h.Black ?? '').trim()
-    const dedup = (h.DeduplicatorId ?? '').trim()
+    const lichess = this.opts.quelle === 'lichess'
+    // Lichess: letzter Teil der Partie-URL (…/broadcast/-/-/RUNDE/PARTIE)
+    const url = lichess ? (h.GameURL ?? '').trim().split('/').filter(Boolean).pop() ?? '' : ''
+    const dedup = lichess ? (/^\w{8}$/.test(url) ? `li-${url}` : '') : (h.DeduplicatorId ?? '').trim()
     const id = dedup || createHash('sha1').update(`${datum}|${weiss}|${schwarz}|${zuege}`).digest('hex').slice(0, 20)
+    const given = (h.TimeControl ?? '').trim()
+    const tc = given && given !== '-' && given !== '?' ? given : clockControl(text)
     return {
       id,
       datum,
-      event: (h.Event ?? '').trim(),
+      // Lichess: Event ist oft nur das Kapitel ("Round 3: A - B"), der Turniername steht in BroadcastName
+      event: ((lichess && h.BroadcastName) || h.Event || '').trim(),
       site: (h.Site ?? '').trim(),
       runde: (h.Round ?? '').trim(),
       weiss,
@@ -207,7 +247,9 @@ export class PgnScanner {
       schwarzFide: side.b ?? fideTag(h.BlackFideId),
       ergebnis: (h.Result ?? '').trim(),
       eco: (h.ECO ?? '').trim(),
-      zuege
+      zuege,
+      ...(tc ? { bedenkzeit: tc.slice(0, 120) } : {}),
+      ...(lichess ? { quelle: 'lichess' } : {})
     }
   }
 }

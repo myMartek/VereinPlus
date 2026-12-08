@@ -1,7 +1,8 @@
 /**
- * Partiendienst: hält die Partien der Spieler aller verbundenen Vereine (aus der LumbrasGigabase) bereit.
- * Ablauf: Spielerlisten der Landesverbände beim Schachbund holen, neueste Partiendatei aus dem pCloud-Ordner
- * laden, Datei nach den Partien dieser Spieler durchsuchen. Wöchentlich, beim Start und auf Knopfdruck.
+ * Partiendienst: hält die Partien der Spieler aller verbundenen Vereine bereit, aus der LumbrasGigabase und aus
+ * den Übertragungen auf Lichess. Ablauf: Spielerlisten der Landesverbände beim Schachbund holen, neueste
+ * Partiendatei aus dem pCloud-Ordner und fehlende Monatsdateien von Lichess laden, die Dateien nach den Partien
+ * dieser Spieler durchsuchen. Wöchentlich, beim Start und auf Knopfdruck.
  */
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
@@ -14,13 +15,15 @@ import { gzip } from 'node:zlib'
 import { unzipSync } from 'fflate'
 import { decodeText } from '../../../src/shared/csv'
 import { dwzDownloadUrl, parsePlayers } from '../../../src/shared/dwz'
-import { archiveKind, openArchive, scanArchive, type OpenArchive, type ScanResult } from './archive'
+import { archiveKind, openArchive, scanArchive, type OpenArchive, type ScanJob, type ScanResult } from './archive'
+import { LICHESS_LIST, mergeSources, parseMonthList, type LichessMonth } from './lichess'
 import type { Partie, ScanPlayer } from './pgn'
 import { downloadUrl, listLink, newestArchive, type FetchFn, type PcloudFile } from './pcloud'
 import { scanInWorker } from './worker'
 
-export const QUELLE = 'LumbrasGigabase (lumbrasgigabase.com)'
-export const LIZENZ = 'CC BY-NC 4.0'
+export const QUELLE = 'LumbrasGigabase (lumbrasgigabase.com), Übertragungen auf Lichess (database.lichess.org)'
+export const LIZENZ = 'CC BY-NC 4.0 (LumbrasGigabase), CC BY-SA 4.0 (Lichess)'
+const UA = { 'User-Agent': 'Mitgliederverwaltung-Sync' }
 
 const DAY = 24 * 60 * 60 * 1000
 const WEEK = 7 * DAY
@@ -67,7 +70,25 @@ export interface GamesStatus {
   naechstePruefung: string | null
   laeuft: boolean
   fehler?: string
+  /** Übertragungen auf Lichess; null, wenn die Quelle aus ist */
+  lichess: { monate: number; partien: number; letzterImport: string | null } | null
 }
+
+/** Stand der Lichess-Quelle */
+interface LichessState {
+  /** Monat → heruntergeladene Datei */
+  monate: Record<string, { name: string; groesse: number; etag: string }>
+  /** FIDE-IDs beim letzten Durchsuchen */
+  scanIds: string[]
+  /** "monat:etag" der zuletzt durchsuchten Dateien */
+  scanStand: string[]
+  /** Lesart beim letzten Durchsuchen; eine neue Lesart durchsucht alles neu */
+  lesart?: number
+  letzterImport?: string
+}
+
+/** Steigt, wenn sich ändert, was aus den Lichess-Partien übernommen wird */
+const LICHESS_LESART = 2
 
 interface State {
   datei?: PcloudFile & { stand: string }
@@ -78,6 +99,7 @@ interface State {
   lvStand: Record<string, string>
   /** Welche Partiendatei zuletzt durchsucht wurde (fileid:modified) */
   scanDatei?: string
+  lichess?: LichessState
   fehler?: string
 }
 
@@ -95,6 +117,8 @@ export interface GamesOptions {
   dir: string
   /** Öffentlicher pCloud-Link (GAMES_PCLOUD_LINK) */
   pcloudLink?: string
+  /** Übertragungen auf Lichess dazunehmen (Vorgabe: nein; der Dienst schaltet sie ein, GAMES_LICHESS=0 aus) */
+  lichess?: boolean
   fetch?: FetchFn
   /** Liefert den entpackten Inhalt der Partiendatei; für Tests */
   openArchive?: OpenArchive
@@ -161,6 +185,9 @@ export function createGamesService(opts: GamesOptions, contexts: () => GamesCont
   const log = opts.log ?? ((m: string) => console.log(`Partiendienst: ${m}`))
   const stateFile = path.join(dir, 'state.json')
   const gamesFile = path.join(dir, 'partien.jsonl')
+  const lichessDir = path.join(dir, 'lichess')
+  const lichessFile = path.join(dir, 'lichess.jsonl')
+  const lichessOn = opts.lichess === true
 
   const readJson = <T>(file: string, fallback: T): T => {
     try {
@@ -200,11 +227,14 @@ export function createGamesService(opts: GamesOptions, contexts: () => GamesCont
   }
   indexPlayers()
 
-  // Partien und Index FIDE-ID → Partien
+  // Partien beider Quellen und Index FIDE-ID → Partien
+  let lumbras: Partie[] = []
+  let lichessGames: Partie[] = []
   let partien: Partie[] = []
   const byFide = new Map<string, Partie[]>()
-  function indexGames(list: Partie[]) {
+  function indexGames() {
     gen++
+    const list = mergeSources(lumbras, lichessOn ? lichessGames : [])
     partien = list
     byFide.clear()
     for (const g of list) {
@@ -216,12 +246,24 @@ export function createGamesService(opts: GamesOptions, contexts: () => GamesCont
       }
     }
   }
-  try {
-    const lines = fs.readFileSync(gamesFile, 'utf8').split('\n')
-    indexGames(lines.filter(Boolean).map((l) => JSON.parse(l) as Partie))
-  } catch {
-    // noch keine Partien
+  const readGames = (file: string): Partie[] => {
+    try {
+      return fs
+        .readFileSync(file, 'utf8')
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => JSON.parse(l) as Partie)
+    } catch {
+      return [] // noch keine Partien
+    }
   }
+  const writeGames = (file: string, list: Partie[]) => {
+    fs.writeFileSync(`${file}.tmp`, list.map((g) => JSON.stringify(g)).join('\n') + (list.length ? '\n' : ''))
+    fs.renameSync(`${file}.tmp`, file)
+  }
+  lumbras = readGames(gamesFile)
+  lichessGames = readGames(lichessFile)
+  indexGames()
 
   // ---------- Abrufe ----------
 
@@ -316,13 +358,98 @@ export function createGamesService(opts: GamesOptions, contexts: () => GamesCont
     if (opts.workerFile && !opts.openArchive) result = await scanInWorker(opts.workerFile, job, (w) => (worker = w), progress)
     else result = await scanArchive(job, opts.openArchive ?? openArchive, progress)
     if (closed) return
-    fs.writeFileSync(`${gamesFile}.tmp`, result.partien.map((g) => JSON.stringify(g)).join('\n') + (result.partien.length ? '\n' : ''))
-    fs.renameSync(`${gamesFile}.tmp`, gamesFile)
-    indexGames(result.partien)
+    writeGames(gamesFile, result.partien)
+    lumbras = result.partien
+    indexGames()
     state.scanIds = players.map((p) => p.fideId).sort()
     state.scanDatei = state.datei ? `${state.datei.fileid}:${state.datei.modified}` : undefined
     state.letzterImport = new Date().toISOString()
     log(`${result.partien.length} Partien aus ${result.gelesen} übernommen`)
+  }
+
+  // ---------- Lichess ----------
+
+  const lichessState = (): LichessState => (state.lichess ??= { monate: {}, scanIds: [], scanStand: [] })
+  const monthFile = (name: string) => path.join(lichessDir, safeName(name))
+
+  async function downloadMonth(m: LichessMonth) {
+    const res = await fetchFn(m.url, { headers: UA })
+    if (!res.ok || !res.body) throw new Error(`Lichess ${m.monat}: Status ${res.status}`)
+    const size = Number(res.headers.get('content-length') ?? 0)
+    log(`lade Lichess ${m.monat}${size ? ` (${Math.round(size / 1e6)} MB)` : ''}`)
+    const target = monthFile(m.name)
+    const part = `${target}.part`
+    await pipeline(Readable.fromWeb(res.body as unknown as WebStream), fs.createWriteStream(part))
+    const got = fs.statSync(part).size
+    if (size && got !== size) {
+      fs.rmSync(part, { force: true })
+      throw new Error(`Lichess ${m.monat}: Datei unvollständig (${got} von ${size} Bytes)`)
+    }
+    fs.renameSync(part, target)
+    lichessState().monate[m.monat] = { name: m.name, groesse: got, etag: res.headers.get('etag') ?? '' }
+    saveState()
+  }
+
+  /** Lädt fehlende Monate; die zwei jüngsten werden auf Änderungen geprüft */
+  async function checkLichess() {
+    const res = await fetchFn(LICHESS_LIST, { headers: UA })
+    if (!res.ok) throw new Error(`Lichess antwortet mit Status ${res.status}`)
+    const months = parseMonthList(await res.text())
+    if (!months.length) throw new Error('Lichess listet keine Monatsdateien der Übertragungen.')
+    fs.mkdirSync(lichessDir, { recursive: true })
+    const ls = lichessState()
+    const recent = new Set(months.slice(-2).map((m) => m.monat))
+    for (const m of months) {
+      if (closed) return
+      const have = ls.monate[m.monat]
+      if (have && fs.existsSync(monthFile(have.name))) {
+        if (!recent.has(m.monat)) continue
+        const head = await fetchFn(m.url, { method: 'HEAD', headers: UA })
+        const size = Number(head.headers.get('content-length') ?? 0)
+        if (head.ok && (head.headers.get('etag') ?? '') === have.etag && (!size || size === have.groesse)) continue
+      }
+      await downloadMonth(m)
+    }
+  }
+
+  /** Vorhandene Monatsdateien als "monat:etag", älteste zuerst */
+  function lichessStand(): string[] {
+    const ls = lichessState()
+    return Object.keys(ls.monate)
+      .sort()
+      .filter((m) => fs.existsSync(monthFile(ls.monate[m].name)))
+      .map((m) => `${m}:${ls.monate[m].etag}`)
+  }
+
+  async function scanLichess(players: ScanPlayer[]) {
+    const ls = lichessState()
+    const stand = lichessStand()
+    log(`durchsuche ${stand.length} Monate der Lichess-Übertragungen nach ${players.length} Spielern`)
+    const seen = new Set<string>()
+    const out: Partie[] = []
+    let gelesen = 0
+    for (const s of stand) {
+      const monat = s.slice(0, 7)
+      const job: ScanJob = { file: monthFile(ls.monate[monat].name), kind: 'zst', spieler: players, quelle: 'lichess' }
+      let r: ScanResult
+      if (opts.workerFile && !opts.openArchive) r = await scanInWorker(opts.workerFile, job, (w) => (worker = w))
+      else r = await scanArchive(job, opts.openArchive ?? openArchive)
+      if (closed) return
+      gelesen += r.gelesen
+      for (const g of r.partien) {
+        if (seen.has(g.id)) continue
+        seen.add(g.id)
+        out.push(g)
+      }
+    }
+    writeGames(lichessFile, out)
+    lichessGames = out
+    indexGames()
+    ls.scanIds = players.map((p) => p.fideId).sort()
+    ls.scanStand = stand
+    ls.lesart = LICHESS_LESART
+    ls.letzterImport = new Date().toISOString()
+    log(`Lichess: ${out.length} Partien aus ${gelesen} übernommen`)
   }
 
   // ---------- Ablauf ----------
@@ -358,6 +485,24 @@ export function createGamesService(opts: GamesOptions, contexts: () => GamesCont
         } catch (e) {
           fehler.push(e instanceof Error ? e.message : String(e))
         }
+      }
+      if (lichessOn && !closed) {
+        if (pcloud)
+          try {
+            await checkLichess()
+          } catch (e) {
+            fehler.push(e instanceof Error ? e.message : String(e))
+          }
+        const ls = lichessState()
+        const knownL = new Set(ls.scanIds)
+        const stand = lichessStand()
+        const grownL = players.some((p) => !knownL.has(p.fideId))
+        if (players.length && stand.length && (grownL || stand.join() !== ls.scanStand.join() || ls.lesart !== LICHESS_LESART))
+          try {
+            await scanLichess(players)
+          } catch (e) {
+            fehler.push(e instanceof Error ? e.message : String(e))
+          }
       }
     } finally {
       state.fehler = fehler.length ? fehler.join(' ') : undefined
@@ -459,7 +604,10 @@ export function createGamesService(opts: GamesOptions, contexts: () => GamesCont
         letzterImport: state.letzterImport ?? null,
         naechstePruefung: nextCheck ? new Date(nextCheck).toISOString() : null,
         laeuft: running !== null,
-        ...(state.fehler ? { fehler: state.fehler } : {})
+        ...(state.fehler ? { fehler: state.fehler } : {}),
+        lichess: lichessOn
+          ? { monate: lichessStand().length, partien: lichessGames.length, letzterImport: state.lichess?.letzterImport ?? null }
+          : null
       }
     },
     players(ctx: GamesContext | undefined) {

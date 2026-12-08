@@ -45,7 +45,7 @@ const doc: GamesExport = {
   lizenz: 'L',
   ligen: [],
   spieler: [{ name: 'Weiß, Willi', zps: '90001', verein: 'SC Muster', dwz: 1800, elo: 1850, titel: '', fideId: '99000001', partien: 2 }],
-  partien: [game('a', '2024-01-01', '99000001', '99000009'), game('b', '2025-02-01', '99000009', '99000001')]
+  partien: [game('a', '2024-01-01', '99000001', '99000009'), { ...game('b', '2025-02-01', '99000009', '99000001'), bedenkzeit: '3+2', quelle: 'lichess' }]
 }
 
 /** Nachgebauter Sync-Client: zählt Abrufe und antwortet mit ETag */
@@ -78,6 +78,9 @@ describe('Partien offline', () => {
     // Erster Zugriff ohne Stand: übers Netz
     const p = await offline.player('99000001')
     expect(p.partien.map((g) => g.id)).toEqual(['b', 'a'])
+    // Bedenkzeit und Quelle bleiben erhalten, fehlen aber, wo es sie nicht gibt
+    expect(p.partien[0]).toMatchObject({ bedenkzeit: '3+2', quelle: 'lichess' })
+    expect('bedenkzeit' in p.partien[1]).toBe(false)
     expect(state.calls).toEqual([''])
     expect(offline.info()).toMatchObject({ stand: doc.stand, partien: 2, spieler: 1, laedt: false, fehler: '' })
     expect(fs.existsSync(path.join(paths.root, 'userData', 'partien.json'))).toBe(true)

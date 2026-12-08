@@ -60,6 +60,9 @@ struct GamesExplorerPanel: View {
             lastMove: data.lastMove.map { ($0.von, $0.nach) },
             selected: selected,
             targets: targets,
+            ghost: selected == nil ? data.vorschau.flatMap { v in
+                v.figur.first.map { ChessBoardGhost(from: v.von, to: v.nach, piece: $0, text: v.text) }
+            } : nil,
             onSquare: tap
         )
     }
@@ -215,10 +218,18 @@ struct GamesExplorerPanel: View {
 
     private func moveRow(_ move: GamesExplorerMove) -> some View {
         HStack(spacing: 8) {
-            Text(move.zug)
-                .fontWeight(.medium)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(move.zug)
+                    .fontWeight(.medium)
+                    .lineLimit(1)
+                if let tempo = move.tempoText, !tempo.isEmpty {
+                    Text(tempo)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             Text(verbatim: "\(move.anzahl)")
                 .frame(width: 52, alignment: .trailing)
             HStack(spacing: 4) {
@@ -257,7 +268,8 @@ struct GamesExplorerPanel: View {
         let wins = m.siege == 1 ? "1 Sieg" : "\(m.siege) Siege"
         let losses = m.niederlagen == 1 ? "1 Niederlage" : "\(m.niederlagen) Niederlagen"
         let score = m.punkte.map { ", \(Int($0.rounded())) Prozent" } ?? ""
-        return "\(m.zug), \(games), Anteil \(Int(m.anteil.rounded())) Prozent. Für ihn \(wins), \(m.remis) Remis, \(losses)\(score)"
+        let tempo = m.tempoText.map { $0.isEmpty ? "" : ", \($0)" } ?? ""
+        return "\(m.zug), \(games)\(tempo), Anteil \(Int(m.anteil.rounded())) Prozent. Für ihn \(wins), \(m.remis) Remis, \(losses)\(score)"
     }
 
     /// "2024-05-12" → "12.05.2024", "2024-05" → "05/2024"

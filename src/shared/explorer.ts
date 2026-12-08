@@ -9,7 +9,7 @@
 import { Chess } from 'chess.js'
 import { byNewest, colorOf, gameDate, gameRow, germanSan, moveList, scoreFor, START_FEN, type Farbe, type GameRow } from './chess'
 import { ecoName } from './eco'
-import type { StoredGame } from './games'
+import { gameTempo, type StoredGame, type Tempo } from './games'
 
 /** Ausgewertete Halbzüge je Partie */
 export const EXPLORER_PLIES = 30
@@ -34,6 +34,23 @@ export interface ExplorerMove {
   niederlagen: number
   /** Jüngstes Datum (ISO, ggf. nur "JJJJ-MM" oder "JJJJ"), leer wenn unbekannt */
   zuletzt: string
+  /** Davon Schnellschach- und Blitzpartien */
+  schnell: number
+  blitz: number
+}
+
+/** Sein wahrscheinlichster Zug, blass auf dem Brett gezeigt */
+export interface ExplorerPreview {
+  von: string
+  nach: string
+  /** Ziehende Figur als FEN-Buchstabe ("N", "p" …) */
+  figur: string
+  san: string
+  zug: string
+  anteil: number
+  anzahl: number
+  /** Kurz für das Brett: "62 %" */
+  text: string
 }
 
 export interface ExplorerLegal {
@@ -88,6 +105,11 @@ export interface ExplorerResult {
   niederlagen: number
   /** Punkte in Prozent aus seiner Sicht in diesen Partien; null ohne gewertete */
   punkte: number | null
+  /** Davon Schnellschach- und Blitzpartien */
+  schnell: number
+  blitz: number
+  /** Ist er am Zug: sein häufigster Zug hier, für die Vorschau auf dem Brett; sonst null */
+  vorschau: ExplorerPreview | null
   /** Gespielte Züge, häufigste zuerst; leer, wenn keine Partie hier weiterging */
   zuege: ExplorerMove[]
   /** Alle erlaubten Züge, damit ein Zug auf dem Brett angenommen werden kann */
@@ -360,6 +382,7 @@ interface ExplorerIndex {
   games: StoredGame[]
   score: (number | null)[]
   dates: string[]
+  tempo: Tempo[]
   nodes: Map<string, Node>
   /** Zeilen der Partienliste, erst bei Bedarf gebaut */
   rows: (GameRow | undefined)[]
@@ -377,7 +400,7 @@ function explorerIndex(all: readonly StoredGame[], fideId: string, farbe: Farbe)
   const k = `${fideId}|${farbe}`
   const hit = perList.get(k)
   if (hit) return hit
-  const ix: ExplorerIndex = { games: [], score: [], dates: [], nodes: new Map(), rows: [] }
+  const ix: ExplorerIndex = { games: [], score: [], dates: [], tempo: [], nodes: new Map(), rows: [] }
   const node = (key: string) => {
     let n = ix.nodes.get(key)
     if (!n) ix.nodes.set(key, (n = { g: [], ply: [], m: new Map() }))
@@ -389,6 +412,7 @@ function explorerIndex(all: readonly StoredGame[], fideId: string, farbe: Farbe)
     ix.games.push(g)
     ix.score.push(scoreFor(g.ergebnis, farbe))
     ix.dates.push(gameDate(g.datum))
+    ix.tempo.push(gameTempo(g).tempo)
     const { keys, moves } = positionKeys(g.zuege)
     for (let i = 0; i < keys.length; i++) {
       const n = node(keys[i])
@@ -412,7 +436,11 @@ function tally(ix: ExplorerIndex, list: number[]) {
   let remis = 0
   let niederlagen = 0
   let zuletzt = ''
+  let schnell = 0
+  let blitz = 0
   for (const gi of list) {
+    if (ix.tempo[gi] === 'schnell') schnell++
+    else if (ix.tempo[gi] === 'blitz') blitz++
     const s = ix.score[gi]
     if (s === 1) siege++
     else if (s === 0.5) remis++
@@ -420,7 +448,7 @@ function tally(ix: ExplorerIndex, list: number[]) {
     if (ix.dates[gi] > zuletzt) zuletzt = ix.dates[gi]
   }
   const n = siege + remis + niederlagen
-  return { siege, remis, niederlagen, punkte: n ? Math.round(((siege + remis / 2) / n) * 100) : null, zuletzt }
+  return { siege, remis, niederlagen, punkte: n ? Math.round(((siege + remis / 2) / n) * 100) : null, zuletzt, schnell, blitz }
 }
 
 /**
@@ -532,6 +560,23 @@ export function explore(games: readonly StoredGame[], fideId: string, farbe: Far
     ply: r.ply
   }))
 
+  // Seine häufigste Fortsetzung, wenn er am Zug ist
+  const top = amZug === farbe ? zuege[0] : undefined
+  const piece = top ? chess.get(top.von as Parameters<typeof chess.get>[0]) : undefined
+  const vorschau: ExplorerPreview | null =
+    top && piece
+      ? {
+          von: top.von,
+          nach: top.nach,
+          figur: piece.color === 'w' ? piece.type.toUpperCase() : piece.type,
+          san: top.san,
+          zug: top.zug,
+          anteil: top.anteil,
+          anzahl: top.anzahl,
+          text: `${top.anteil} %`
+        }
+      : null
+
   return {
     fen,
     amZug,
@@ -541,6 +586,9 @@ export function explore(games: readonly StoredGame[], fideId: string, farbe: Far
     remis: total.remis,
     niederlagen: total.niederlagen,
     punkte: total.punkte,
+    schnell: total.schnell,
+    blitz: total.blitz,
+    vorschau,
     zuege,
     legal,
     pfad: steps,

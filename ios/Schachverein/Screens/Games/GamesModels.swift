@@ -3,7 +3,7 @@ import Foundation
 // Daten der Ansichten games.players, games.profile und games.game (src/engine/views/games.ts, src/shared/chess.ts)
 
 /// Quelle und Lizenz der Partien, immer sichtbar zu nennen
-let gamesCredit = "Partien: LumbrasGigabase (lumbrasgigabase.com), CC BY-NC 4.0"
+let gamesCredit = "Partien: LumbrasGigabase (lumbrasgigabase.com), CC BY-NC 4.0 · Übertragungen auf Lichess (database.lichess.org), CC BY-SA 4.0"
 
 struct GamesPlayer: Decodable, Sendable, Hashable, Identifiable {
     let name: String
@@ -74,6 +74,8 @@ struct GamesProfileHead: Decodable, Sendable {
     let weissText: String
     let schwarzText: String
     let quoteText: String
+    /// "davon 3 Schnellschach und 12 Blitz"; leer ohne schnelle Partien
+    let tempoText: String?
 }
 
 struct GamesRow: Decodable, Sendable, Hashable, Identifiable {
@@ -92,6 +94,10 @@ struct GamesRow: Decodable, Sendable, Hashable, Identifiable {
     let eco: String
     let eroeffnung: String
     let zuege: Int
+    /// klassisch, schnell oder blitz
+    let tempo: String?
+    /// "Blitz" oder "Schnellschach"; leer bei klassischer Bedenkzeit
+    let tempoText: String?
     /// Nur in der Liste des Explorers: Halbzug, an dem die Partie die Stellung erreichte (Startindex in games.game)
     var ply: Int?
 }
@@ -149,8 +155,23 @@ struct GamesExplorerMove: Decodable, Sendable, Hashable, Identifiable {
     let niederlagen: Int
     /// Jüngstes Datum (ISO, ggf. nur Jahr und Monat)
     let zuletzt: String
+    /// "davon 4 Blitz"; leer ohne schnelle Partien
+    let tempoText: String?
 
     var id: String { san }
+}
+
+/// Sein wahrscheinlichster Zug, blass auf dem Brett
+struct GamesPreview: Decodable, Sendable, Hashable {
+    let von: String
+    let nach: String
+    /// Ziehende Figur als FEN-Buchstabe ("N", "p")
+    let figur: String
+    let zug: String
+    let anteil: Double
+    let anzahl: Int
+    /// "62 %"
+    let text: String
 }
 
 /// Ein erlaubter Zug in der Stellung (Umwandlung: je Figur ein Eintrag)
@@ -204,6 +225,7 @@ struct GamesExplorerData: Decodable, Sendable {
     let remis: Int?
     let niederlagen: Int?
     let punkte: Double?
+    let vorschau: GamesPreview?
     let zuege: [GamesExplorerMove]?
     let legal: [GamesLegalMove]?
     let pfad: [GamesPathStep]?
@@ -233,6 +255,12 @@ struct GamesGameHead: Decodable, Sendable {
     let datum: String
     let eco: String
     let eroeffnung: String
+    /// klassisch, schnell oder blitz
+    let tempo: String?
+    /// "Blitz (3+2)", "Bedenkzeit unbekannt, vermutlich klassisch"
+    let tempoText: String?
+    /// "Quelle: Übertragung auf Lichess, CC BY-SA 4.0"
+    let quelleText: String?
 }
 
 /// Ein Halbzug mit Stellung danach

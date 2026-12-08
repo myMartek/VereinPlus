@@ -3348,6 +3348,65 @@ tr.off td {
 
 /* ───────── Eröffnungs-Explorer ───────── */
 
+/* Sein wahrscheinlichster Zug: blass auf dem Brett, mit Anteil daneben */
+.board .ghost {
+  pointer-events: none;
+}
+
+.board .ghost-piece {
+  opacity: 0.5;
+  filter: grayscale(1);
+}
+
+.board .ghost-arrow {
+  stroke: rgba(70, 70, 70, 0.45);
+  stroke-width: 0.13;
+  stroke-linecap: round;
+}
+
+.board .ghost-head {
+  fill: rgba(70, 70, 70, 0.45);
+}
+
+.board .ghost-label {
+  fill: rgba(40, 40, 40, 0.78);
+}
+
+.board .ghost-text {
+  fill: #fff;
+  font-family: var(--font);
+  font-size: 0.21px;
+  font-weight: 650;
+}
+
+.xp-tempo {
+  display: block;
+  color: var(--text-3);
+  font-size: calc(var(--fs) - 2px);
+  font-weight: 400;
+}
+
+.badge.tempo {
+  margin-left: 6px;
+  vertical-align: 1px;
+}
+
+.badge.tempo.t-blitz {
+  background: var(--orange-bg);
+  color: var(--orange);
+}
+
+.badge.tempo.t-schnell {
+  background: var(--blue-bg);
+  color: var(--blue);
+}
+
+.tempo-line.t-blitz,
+.tempo-line.t-schnell {
+  color: var(--text);
+  font-weight: 600;
+}
+
 .board .sq-mark {
   fill: rgba(37, 99, 235, 0.28);
 }

@@ -75,23 +75,25 @@ Die App arbeitet auch ohne den Dienst vollständig. Er wird erst gebraucht, wenn
 | `HOST` | `127.0.0.1` | Nur lokal lauschen; nach außen geht es über den HTTPS-Proxy |
 | `DATA_DIR` | `./sync-data` | Ordner für die Vereinsdaten |
 | `ALLOW_NEW_CLUBS` | `1` | `0` verbietet das Anlegen weiterer Vereine, sobald eurer steht |
-| `GAMES_PCLOUD_LINK` | leer | Öffentlicher pCloud-Ordner mit der Partiendatei für den Partiendienst, etwa `https://e.pcloud.link/publink/show?code=…`; leer: kein Partiendienst |
+| `GAMES_PCLOUD_LINK` | leer | Öffentlicher pCloud-Ordner mit der Partiendatei für den Partiendienst, etwa `https://e.pcloud.link/publink/show?code=…`; leer: keine LumbrasGigabase |
+| `GAMES_LICHESS` | `1` | `0` schaltet die Übertragungen auf Lichess als zweite Partienquelle aus |
 
 ## Partiendienst (ab 2.3)
 
 Der Dienst hält die Turnierpartien der Spieler aller Vereine in euren Ligen bereit („FIDE-Partien“ und Gegnerprofil in der App).
-Quelle ist die LumbrasGigabase (lumbrasgigabase.com, Lizenz CC BY-NC 4.0).
+Quellen sind die LumbrasGigabase (lumbrasgigabase.com, Lizenz CC BY-NC 4.0) und die Übertragungen auf Lichess (database.lichess.org/broadcast, Lizenz CC BY-SA 4.0). Lichess veröffentlicht jeden Monat alle übertragenen Brettpartien mit FIDE-ID und Bedenkzeit; die LumbrasGigabase nimmt diese Dateien nicht auf.
 
 - Die aktuelle Datei (`.7z`, `.zip` oder `.pgn`) kommt von Hand in den öffentlichen pCloud-Ordner aus `GAMES_PCLOUD_LINK`. Der Dienst nimmt die neueste nach Änderungszeit.
 - Beim Start (nach zwei Minuten), danach wöchentlich und über `POST /api/games/refresh` (Recht „Nutzer verwalten“) prüft er, ob es eine neue Datei gibt, lädt sie nach `DATA_DIR/games/` (die alte fliegt raus) und durchsucht sie in einem eigenen Thread. Die Datei bleibt liegen; kommen Vereine dazu, durchsucht er sie erneut.
+- Lichess: Beim selben wöchentlichen Lauf lädt er fehlende Monatsdateien (`.pgn.zst`, je etwa 5 bis 25 MB) nach `DATA_DIR/games/lichess/`, beim ersten Mal alle seit Ende 2020, einzeln nacheinander. Die beiden jüngsten Monate prüft er auf Änderungen. Behalten wird nur normales Schach ab der Grundstellung mit Zügen, in `DATA_DIR/games/lichess.jsonl`. Steht eine Partie schon in der LumbrasGigabase, zählt sie nur einmal.
 - Welche Spieler zählen, schickt die App nach jedem Spielplan-Abruf (`POST /api/games/context`). Die Spielerlisten holt der Dienst wöchentlich beim Schachbund (DWZ-Export je Landesverband).
 - Behalten werden nur Partien dieser Spieler (über die FIDE-ID, ohne sie nur bei gleichem Namen und Elo höchstens 200 daneben), in `DATA_DIR/games/partien.jsonl`.
 - Die App holt alles für ihren Verein (Spieler, Ligen, Partien) in einem Stück über `GET /api/games/export` (mit ETag, gepackt mit gzip) und hat es damit auch offline.
-- Zum Entpacken von `.7z` braucht der Server **7-Zip** (`7zz` oder `7z`, Debian: `apt-get install 7zip`). Die Partiendatei braucht Platz (gepackt etwa 3 GB); entpackt wird nur als Strom.
+- Zum Entpacken von `.7z` braucht der Server **7-Zip** (`7zz` oder `7z`, Debian: `apt-get install 7zip`), für Lichess **zstd** (`apt-get install zstd`; ab Node 22.15 nicht nötig). Die Partiendatei braucht Platz (gepackt etwa 3 GB); entpackt wird nur als Strom.
 
 ### Als Container
 
-`server/Dockerfile` baut ein Bild mit Node 22 und 7-Zip, das als Nutzer 1000 mit `DATA_DIR=/data` läuft:
+`server/Dockerfile` baut ein Bild mit Node 22, 7-Zip und zstd, das als Nutzer 1000 mit `DATA_DIR=/data` läuft:
 
 ```bash
 npm run build:server && docker build -f server/Dockerfile -t mitglieder-sync server/dist

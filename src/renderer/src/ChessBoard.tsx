@@ -2,10 +2,10 @@
  * Schachbrett und Partie zum Durchspielen. Figuren: klassischer Satz von Colin M. L. Burnett (BSD, siehe
  * assets/pieces/LIZENZ.md) als SVG; Vite bündelt sie (kleine Dateien als data:-URL, sonst als Datei).
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { replay, type Farbe } from '../../shared/chess'
 import { ecoName } from '../../shared/eco'
-import type { StoredGame } from '../../shared/games'
+import { gameTempo, sourceText, tempoLine, type StoredGame } from '../../shared/games'
 import { Icon, Modal } from './ui'
 
 import bB from './assets/pieces/bB.svg'
@@ -65,6 +65,7 @@ export function PieceIcon({ farbe, piece = 'k', size = 44 }: { farbe: Farbe; pie
  * Brett in einer Stellung; `flipped`: Schwarz unten; `last` hebt den letzten Zug hervor.
  * Mit `onSquare` lassen sich Felder anklicken: `selected` ist das gewählte Feld, `targets` die Zielfelder,
  * `marks` weitere hervorgehobene Felder (etwa der Zug unter der Maus).
+ * `ghost` zeigt einen Zug blass als Vorschlag: Figur auf dem Zielfeld, Pfeil vom Ausgangsfeld und daneben `text`.
  */
 export function Board({
   fen,
@@ -73,6 +74,7 @@ export function Board({
   selected,
   targets,
   marks,
+  ghost,
   onSquare
 }: {
   fen: string
@@ -81,9 +83,17 @@ export function Board({
   selected?: string | null
   targets?: string[]
   marks?: string[]
+  ghost?: { von: string; nach: string; figur: string; text: string } | null
   onSquare?: (square: string) => void
 }) {
   const rows = useMemo(() => parseFen(fen), [fen])
+  const arrowId = useId().replace(/:/g, '')
+  /** Feld → linke obere Ecke im Brett */
+  const at = (sq: string) => {
+    const file = FILES.indexOf(sq[0])
+    const rank = Number(sq[1])
+    return { x: flipped ? 7 - file : file, y: flipped ? rank - 1 : 8 - rank }
+  }
   const squares = []
   for (let r = 0; r < 8; r++) {
     for (let f = 0; f < 8; f++) {
@@ -121,9 +131,45 @@ export function Board({
       )
     }
   }
+  let ghostSvg = null
+  if (ghost && PIECES[ghost.figur]) {
+    const a = at(ghost.von)
+    const b = at(ghost.nach)
+    const dx = b.x - a.x
+    const dy = b.y - a.y
+    const len = Math.hypot(dx, dy) || 1
+    // Pfeil endet vor der Figur, damit er sie nicht verdeckt
+    const end = Math.max(0, len - 0.42) / len
+    const w = 0.14 + 0.115 * ghost.text.length
+    ghostSvg = (
+      <g className="ghost" aria-hidden>
+        <defs>
+          <marker id={arrowId} viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3" markerHeight="3" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" className="ghost-head" />
+          </marker>
+        </defs>
+        <line
+          x1={a.x + 0.5}
+          y1={a.y + 0.5}
+          x2={a.x + 0.5 + dx * end}
+          y2={a.y + 0.5 + dy * end}
+          className="ghost-arrow"
+          markerEnd={`url(#${arrowId})`}
+        />
+        <image href={PIECES[ghost.figur]} x={b.x} y={b.y} width={1} height={1} className="ghost-piece" />
+        <g transform={`translate(${b.x + (b.x === 7 ? 1 - w - 0.03 : 0.97)}, ${b.y + 0.03})`}>
+          <rect width={w} height={0.31} rx={0.08} className="ghost-label" />
+          <text x={w / 2} y={0.225} textAnchor="middle" className="ghost-text">
+            {ghost.text}
+          </text>
+        </g>
+      </g>
+    )
+  }
   return (
     <svg className={'board' + (onSquare ? ' interactive' : '')} viewBox="0 0 8 8" role="img" aria-label="Schachbrett">
       {squares}
+      {ghostSvg}
     </svg>
   )
 }
@@ -196,6 +242,7 @@ export function GameViewer({ game, ansicht, startPly = 0, onClose }: { game: Sto
             {game.eco} {ecoName(game.eco)}
           </span>
         )}
+        <span className={'tempo-line t-' + gameTempo(game).tempo}>{tempoLine(game)}</span>
       </div>
       {r.fehler && (
         <div className="note warn" style={{ marginBottom: 10 }}>
@@ -243,6 +290,7 @@ export function GameViewer({ game, ansicht, startPly = 0, onClose }: { game: Sto
           {n > 0 && <div className="move-result">{result}</div>}
         </div>
       </div>
+      <div className="faint credit">{sourceText(game)}</div>
     </Modal>
   )
 }

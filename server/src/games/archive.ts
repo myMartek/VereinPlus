@@ -1,14 +1,16 @@
 /**
- * Partiendatei lesen: .7z über 7-Zip als Kindprozess, .zip über 7-Zip oder unzip, .pgn direkt.
+ * Partiendatei lesen: .7z über 7-Zip als Kindprozess, .zip über 7-Zip oder unzip, .zst (Lichess) mit zlib
+ * oder zstd, .pgn direkt.
  * Gelesen wird als Strom, die entpackte Datei landet nie auf der Platte.
  */
 import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import readline from 'node:readline'
 import type { Readable } from 'node:stream'
-import { PgnScanner, createMatcher, type Partie, type ScanPlayer } from './pgn'
+import zlib from 'node:zlib'
+import { PgnScanner, createMatcher, type Partie, type ScanOptions, type ScanPlayer } from './pgn'
 
-export type ArchiveKind = '7z' | 'zip' | 'pgn'
+export type ArchiveKind = '7z' | 'zip' | 'pgn' | 'zst'
 
 /** Art der Datei nach der Endung; auch „.pgn.7z“; null: keine Partiendatei */
 export function archiveKind(name: string): ArchiveKind | null {
@@ -16,6 +18,7 @@ export function archiveKind(name: string): ArchiveKind | null {
   if (n.endsWith('.7z')) return '7z'
   if (n.endsWith('.zip')) return 'zip'
   if (n.endsWith('.pgn')) return 'pgn'
+  if (n.endsWith('.zst')) return 'zst'
   return null
 }
 
@@ -48,12 +51,27 @@ export function openArchive(file: string, kind: ArchiveKind): ArchiveStream {
     const stream = fs.createReadStream(file)
     return { stream, done: new Promise((resolve, reject) => stream.on('close', resolve).on('error', reject)) }
   }
+  if (kind === 'zst') {
+    // Node ab 22.15 entpackt Zstandard selbst; sonst das Programm zstd
+    const z = (zlib as unknown as { createZstdDecompress?: () => NodeJS.ReadWriteStream }).createZstdDecompress
+    if (z) {
+      const file$ = fs.createReadStream(file)
+      const stream = file$.pipe(z()) as unknown as Readable
+      file$.on('error', (e) => stream.destroy(e))
+      return { stream, done: new Promise((resolve, reject) => stream.on('end', resolve).on('close', resolve).on('error', reject)) }
+    }
+    return spawnStream('zstd', ['-dc', '--', file])
+  }
   const seven = findSevenZip()
   let cmd: string
   let args: string[]
   if (seven) [cmd, args] = [seven, ['e', '-so', '-bd', file]]
   else if (kind === 'zip') [cmd, args] = ['unzip', ['-p', file]]
   else throw new Error('Zum Entpacken fehlt 7-Zip (7z oder 7zz).')
+  return spawnStream(cmd, args)
+}
+
+function spawnStream(cmd: string, args: string[]): ArchiveStream {
   const child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] })
   let err = ''
   child.stderr.on('data', (d: Buffer) => {
@@ -70,6 +88,8 @@ export interface ScanJob {
   file: string
   kind: ArchiveKind
   spieler: ScanPlayer[]
+  /** Lesart der Quelle */
+  quelle?: ScanOptions['quelle']
 }
 
 export interface ScanResult {
@@ -87,7 +107,7 @@ export async function scanArchive(job: ScanJob, open: OpenArchive = openArchive,
     if (seen.has(p.id)) return
     seen.add(p.id)
     partien.push(p)
-  })
+  }, { quelle: job.quelle })
   let next = 1_000_000
   const rl = readline.createInterface({ input: stream, crlfDelay: Infinity })
   // Bricht der Kindprozess ab, endet auch sein Strom; der Fehler kommt dann über `done`

@@ -4,7 +4,7 @@
  */
 import { Chess } from 'chess.js'
 import { ecoName } from './eco'
-import type { StoredGame } from './games'
+import { gameTempo, TEMPO_TEXT, type StoredGame, type Tempo } from './games'
 
 export type Farbe = 'weiss' | 'schwarz'
 
@@ -167,6 +167,9 @@ export interface PlayerProfile {
   weiss: ColorStats
   schwarz: ColorStats
   gesamt: ColorStats
+  /** Davon Schnellschach- und Blitzpartien (nach Bedenkzeit oder Turniername) */
+  schnell: number
+  blitz: number
 }
 
 /** Kopf des Gegnerprofils: Zahl der Partien, Zeitraum, mit Weiß und Schwarz, Quote */
@@ -175,9 +178,11 @@ export function playerProfile(games: StoredGame[], fideId: string): PlayerProfil
   const by = { weiss: stats(), schwarz: stats(), gesamt: stats() }
   const scored = { weiss: 0, schwarz: 0, gesamt: 0 }
   const dates: string[] = []
+  const tempo = { klassisch: 0, schnell: 0, blitz: 0 }
   for (const g of games) {
     const farbe = colorOf(g, fideId)
     if (!farbe) continue
+    tempo[gameTempo(g).tempo]++
     const d = gameDate(g.datum)
     if (d) dates.push(d)
     const s = scoreFor(g.ergebnis, farbe)
@@ -195,7 +200,7 @@ export function playerProfile(games: StoredGame[], fideId: string): PlayerProfil
   const bis = dates[dates.length - 1] ?? ''
   const y1 = von.slice(0, 4)
   const y2 = bis.slice(0, 4)
-  return { partien: by.gesamt.partien, von, bis, zeitraum: y1 && y2 && y1 !== y2 ? `${y1} – ${y2}` : y1, weiss: by.weiss, schwarz: by.schwarz, gesamt: by.gesamt }
+  return { partien: by.gesamt.partien, von, bis, zeitraum: y1 && y2 && y1 !== y2 ? `${y1} – ${y2}` : y1, weiss: by.weiss, schwarz: by.schwarz, gesamt: by.gesamt, schnell: tempo.schnell, blitz: tempo.blitz }
 }
 
 export interface GameRow {
@@ -214,6 +219,14 @@ export interface GameRow {
   eco: string
   eroeffnung: string
   zuege: number
+  tempo: Tempo
+  /** "Blitz" oder "Schnellschach"; leer bei klassischer Bedenkzeit */
+  tempoText: string
+}
+
+function tempoFields(g: StoredGame): { tempo: Tempo; tempoText: string } {
+  const { tempo } = gameTempo(g)
+  return { tempo, tempoText: tempo === 'klassisch' ? '' : TEMPO_TEXT[tempo] }
 }
 
 /** Zeile der Partienliste aus Sicht des Spielers mit Farbe `f` */
@@ -232,7 +245,8 @@ export function gameRow(g: StoredGame, f: Farbe): GameRow {
     ergebnis: s === null ? '*' : s === 0.5 ? '½' : String(s),
     eco: g.eco,
     eroeffnung: g.eco ? ecoName(g.eco) : '',
-    zuege: Math.ceil(moveList(g.zuege).length / 2)
+    zuege: Math.ceil(moveList(g.zuege).length / 2),
+    ...tempoFields(g)
   }
 }
 

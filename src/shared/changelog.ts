@@ -12,6 +12,18 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.5.0',
+    datum: '2026-12-08',
+    titel: 'Mehr Partien, Bedenkzeit und Vorschau auf dem Brett',
+    aenderungen: [
+      'FIDE-Partien: zweite Quelle – alle Brettpartien, die auf Lichess übertragen wurden (seit Ende 2020, monatlich neu); die LumbrasGigabase hat sie nicht, Doppelte zählen nur einmal',
+      'Bei jeder Partie steht die Bedenkzeit: Blitz, Schnellschach oder klassisch – aus der Angabe der Übertragung, sonst aus dem Turniernamen',
+      'Eröffnungen erkunden: zu jeder Stellung und jedem Zug, wie viele der Partien Blitz oder Schnellschach waren, etwa „5 Partien, davon 4 Blitz“',
+      'Partienliste und Gegnerprofil: Blitz- und Schnellschachpartien sind markiert',
+      'Ist er am Zug, zeigt das Brett seinen wahrscheinlichsten Zug schon blass an, mit Pfeil und Anteil daneben'
+    ]
+  },
+  {
     version: '2.4.0',
     datum: '2026-12-08',
     titel: 'Eröffnungen eines Gegners erkunden',

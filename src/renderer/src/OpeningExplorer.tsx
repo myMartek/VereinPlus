@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { gameDateText, type Farbe } from '../../shared/chess'
 import { EXPLORER_PLIES, type ExplorerMove, type ExplorerResult } from '../../shared/explorer'
+import { fastGamesShort, fastGamesText } from '../../shared/games'
 import { Board, PieceIcon } from './ChessBoard'
 import { Icon, Segmented } from './ui'
 
@@ -116,6 +117,7 @@ export function OpeningExplorer({
             selected={sel}
             targets={targets}
             marks={hover ? [hover.von, hover.nach] : undefined}
+            ghost={sel || !r.vorschau ? null : r.vorschau}
             onSquare={onSquare}
           />
           <div className="game-controls">
@@ -159,6 +161,7 @@ export function OpeningExplorer({
               {r.partien
                 ? `${plural(r.partien, 'Partie', 'Partien')} ${r.partien === 1 ? 'erreichte' : 'erreichten'} diese Stellung`
                 : 'Keine seiner Partien erreichte diese Stellung'}
+              {fastGamesText(r.schnell, r.blitz) && `, ${fastGamesText(r.schnell, r.blitz)}`}
               {r.punkte !== null && ` · ${r.punkte} % für ihn`}
             </span>
           </div>
@@ -191,7 +194,14 @@ export function OpeningExplorer({
                   onMouseLeave={() => setHover(null)}
                   title={m.zuletzt ? `Zuletzt ${gameDateText(m.zuletzt)}` : undefined}
                 >
-                  <span className="xp-move">{m.zug}</span>
+                  <span className="xp-move">
+                    {m.zug}
+                    {(m.blitz > 0 || m.schnell > 0) && (
+                      <span className="xp-tempo" title={fastGamesText(m.schnell, m.blitz)}>
+                        {fastGamesShort(m.schnell, m.blitz)}
+                      </span>
+                    )}
+                  </span>
                   <span className="num">{m.anzahl}</span>
                   <span className="xp-share">
                     <span className="xp-bar">

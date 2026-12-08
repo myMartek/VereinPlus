@@ -75,14 +75,25 @@ struct ChessPosition: Equatable {
     }
 }
 
+/// Ein Zug als blasser Vorschlag auf dem Brett: Figur auf dem Zielfeld, Pfeil und Text daneben ("62 %")
+struct ChessBoardGhost: Equatable {
+    let from: String
+    let to: String
+    /// Figur in FEN-Schreibweise
+    let piece: Character
+    let text: String
+}
+
 /// Das Brett; `flipped`: Schwarz unten. `lastMove`: Felder des letzten Zugs ("e2", "e4").
 /// Mit `onSquare` ist jedes Feld antippbar; `selected` hebt ein Feld hervor, `targets` markiert Zielfelder.
+/// `ghost` zeigt einen Zug blass als Vorschlag.
 struct ChessBoardView: View {
     let fen: String
     var flipped = false
     var lastMove: (from: String, to: String)?
     var selected: String?
     var targets: Set<String> = []
+    var ghost: ChessBoardGhost?
     var onSquare: ((String) -> Void)?
 
     private static let light = Color(red: 0.94, green: 0.85, blue: 0.71)
@@ -105,10 +116,60 @@ struct ChessBoardView: View {
                 }
             }
             .frame(width: s * 8, height: s * 8)
+            .overlay(alignment: .topLeading) {
+                if let ghost {
+                    ghostView(ghost, size: s)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
             .overlay(Rectangle().strokeBorder(Color.black.opacity(0.35), lineWidth: 1))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .aspectRatio(1, contentMode: .fit)
+    }
+
+    /// Linke obere Ecke eines Felds wie "e4" im Brett
+    private func corner(_ square: String, size s: CGFloat) -> CGPoint? {
+        guard square.count == 2, let f = square.first?.asciiValue, let rank = square.last?.wholeNumberValue,
+              f >= 97, f <= 104, (1...8).contains(rank) else { return nil }
+        let file = Int(f) - 97
+        let col = flipped ? 7 - file : file
+        let row = flipped ? rank - 1 : 8 - rank
+        return CGPoint(x: CGFloat(col) * s, y: CGFloat(row) * s)
+    }
+
+    @ViewBuilder
+    private func ghostView(_ ghost: ChessBoardGhost, size s: CGFloat) -> some View {
+        if let a = corner(ghost.from, size: s), let b = corner(ghost.to, size: s) {
+            let start = CGPoint(x: a.x + s / 2, y: a.y + s / 2)
+            let dx = b.x - a.x
+            let dy = b.y - a.y
+            let len = max(1, (dx * dx + dy * dy).squareRoot())
+            // Pfeil endet vor der Figur
+            let k = max(0, len - s * 0.42) / len
+            let end = CGPoint(x: start.x + dx * k, y: start.y + dy * k)
+            let lastColumn = b.x >= s * 7 - 1
+            ZStack(alignment: .topLeading) {
+                GhostArrow(from: start, to: end, width: s * 0.13)
+                    .fill(Color.black.opacity(0.38))
+                ChessPieceImage(piece: ghost.piece, size: s * 0.9)
+                    .saturation(0)
+                    .opacity(0.5)
+                    .frame(width: s, height: s)
+                    .offset(x: b.x, y: b.y)
+                Text(verbatim: ghost.text)
+                    .font(.system(size: max(9, s * 0.21), weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 1)
+                    .background(Capsule().fill(Color.black.opacity(0.75)))
+                    .fixedSize()
+                    .position(x: lastColumn ? b.x + s * 0.62 : b.x + s, y: b.y + max(7, s * 0.16))
+            }
+            .frame(width: s * 8, height: s * 8, alignment: .topLeading)
+        }
     }
 
     private static func squareName(file: Int, rank: Int) -> String {
@@ -190,5 +251,37 @@ struct ChessBoardView: View {
         default: kind = "Bauer"
         }
         return "\(name), \(color) \(kind)"
+    }
+}
+
+/// Pfeil als Fläche: Schaft und Spitze
+private struct GhostArrow: Shape {
+    let from: CGPoint
+    let to: CGPoint
+    let width: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let dx = to.x - from.x
+        let dy = to.y - from.y
+        let len = (dx * dx + dy * dy).squareRoot()
+        guard len > 1 else { return Path() }
+        let ux = dx / len
+        let uy = dy / len
+        let px = -uy
+        let py = ux
+        let head = min(len * 0.6, width * 2.4)
+        let shaftEnd = CGPoint(x: to.x - ux * head, y: to.y - uy * head)
+        let hw = width / 2
+        let hh = width * 1.4
+        var p = Path()
+        p.move(to: CGPoint(x: from.x + px * hw, y: from.y + py * hw))
+        p.addLine(to: CGPoint(x: shaftEnd.x + px * hw, y: shaftEnd.y + py * hw))
+        p.addLine(to: CGPoint(x: shaftEnd.x + px * hh, y: shaftEnd.y + py * hh))
+        p.addLine(to: to)
+        p.addLine(to: CGPoint(x: shaftEnd.x - px * hh, y: shaftEnd.y - py * hh))
+        p.addLine(to: CGPoint(x: shaftEnd.x - px * hw, y: shaftEnd.y - py * hw))
+        p.addLine(to: CGPoint(x: from.x - px * hw, y: from.y - py * hw))
+        p.closeSubpath()
+        return p
     }
 }

@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { colorOf, playerProfile, type ColorStats, type Farbe } from '../../shared/chess'
 import { explore, type ExplorerResult } from '../../shared/explorer'
-import { GAMES_CREDIT } from '../../shared/games'
+import { fastGamesText, GAMES_CREDIT } from '../../shared/games'
 import { GameViewer, PieceIcon } from './ChessBoard'
 import { useGamesPlayer } from './gamesCache'
 import { OpeningExplorer } from './OpeningExplorer'
@@ -100,7 +100,7 @@ export function OpponentProfile({
           <div>
             <b>{fmt(profile.partien)}</b>
             <span>{profile.partien === 1 ? 'Partie' : 'Partien'} bekannt</span>
-            <small>{profile.zeitraum}</small>
+            <small>{[profile.zeitraum, fastGamesText(profile.schnell, profile.blitz)].filter(Boolean).join(' · ')}</small>
           </div>
           <div>
             <b>{statText(profile.weiss)}</b>
@@ -168,6 +168,7 @@ export function OpponentProfile({
                         <td>
                           {g.gegner}
                           {g.gegnerElo ? <span className="faint"> {g.gegnerElo}</span> : null}
+                          {g.tempoText && <span className={'badge tempo t-' + g.tempo}>{g.tempoText}</span>}
                           {g.turnier && <div className="faint sub-line">{g.turnier}</div>}
                         </td>
                         <td className={'num result r' + (g.ergebnis === '1' ? 'win' : g.ergebnis === '0' ? 'loss' : 'draw')}>{g.ergebnis}</td>

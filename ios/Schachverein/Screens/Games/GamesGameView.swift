@@ -201,6 +201,12 @@ struct GamesGameView: View {
             if !k.eco.isEmpty {
                 Text([k.eco, k.eroeffnung].filter { !$0.isEmpty }.joined(separator: " ")).font(.subheadline).foregroundStyle(.secondary)
             }
+            if let tempo = k.tempoText, !tempo.isEmpty {
+                let fast = k.tempo == "blitz" || k.tempo == "schnell"
+                Label(tempo, systemImage: "timer")
+                    .font(.subheadline.weight(fast ? .semibold : .regular))
+                    .foregroundStyle(k.tempo == "blitz" ? Color.orange : fast ? Color.blue : Color.secondary)
+            }
             if !data.fehler.isEmpty {
                 Label(data.fehler, systemImage: "exclamationmark.triangle")
                     .font(.footnote)
@@ -279,7 +285,7 @@ struct GamesGameView: View {
 
     private var credit: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(gamesCredit)
+            Text(data?.kopf?.quelleText ?? gamesCredit)
             Text(piecesCredit)
         }
             .font(.footnote)

@@ -109,7 +109,9 @@ export function cleanGame(raw: unknown): StoredGame {
     schwarzFide: str(g.schwarzFide),
     ergebnis: str(g.ergebnis),
     eco: str(g.eco),
-    zuege: str(g.zuege)
+    zuege: str(g.zuege),
+    ...(str(g.bedenkzeit) ? { bedenkzeit: str(g.bedenkzeit).slice(0, 120) } : {}),
+    ...(str(g.quelle) ? { quelle: str(g.quelle).slice(0, 20) } : {})
   }
 }
 
