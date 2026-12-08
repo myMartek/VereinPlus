@@ -29,7 +29,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
+          # Der eigene Mac-Runner hat die Pakete schon auf der Platte; den Zwischenspeicher (rund 1,4 GB Upload) braucht nur Windows
+          cache: ${{ matrix.name == 'windows' && 'npm' || '' }}
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
@@ -41,7 +42,9 @@ jobs:
       - name: Code-Update packen
         if: matrix.server
         run: npm run pack:code
+      # Nur bei Läufen ohne Tag; bei einem Release hängen die Installer ohnehin am Release
       - uses: actions/upload-artifact@v4
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         with:
           name: installer-${{ matrix.name }}
           path: |
