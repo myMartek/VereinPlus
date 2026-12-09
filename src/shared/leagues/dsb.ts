@@ -28,8 +28,15 @@ const OST = ['oloa', 'olob', 'oloc', 'fro']
 const NORD = ['olnn', 'olnw', 'frn']
 const SUEDWEST = ['olsw', 'frsw']
 
-/** Ligen, in denen Vereine eines Landesverbands spielen können (nur Verbände ohne nuLiga) */
+/**
+ * Ligen, in denen Vereine eines Landesverbands spielen können. Bei den nuLiga-Verbänden nur, was nuLiga nicht hat:
+ * Bundesligen, Frauenligen und in Sachsen die Oberliga Ost.
+ */
 export const DSB_LEAGUES: Record<string, string[]> = {
+  '1': [...NATIONAL, 'frsw', 'frso'],
+  '5': [...NATIONAL, 'frsw', 'frso'],
+  C: [...NATIONAL, 'frsw', 'frso'],
+  F: [...NATIONAL, ...OST],
   // Oberliga und Landesligen Bayerns liest der Ligamanager des BSB
   '2': [...NATIONAL, 'frso', 'bfl1', 'bfl2'],
   '3': [...NATIONAL, ...OST],

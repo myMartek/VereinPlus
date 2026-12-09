@@ -12,6 +12,15 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.13.1',
+    datum: '2026-12-09',
+    titel: 'Bundesligen auch für Baden, Hessen, Württemberg und Sachsen',
+    aenderungen: [
+      'In Baden, Hessen, Württemberg und Sachsen kommen zu nuLiga jetzt die Bundesligen, die Frauenligen und in Sachsen die Oberliga Ost aus dem DSB-Ergebnisdienst dazu: Tabelle, Spielplan und Einzelergebnisse',
+      'Den Verein erkennt der DSB-Ergebnisdienst am Namen und an den Aufstellungen; den Vereinsnamen in den Einstellungen am besten über „Verein suchen“ übernehmen'
+    ]
+  },
+  {
     version: '2.13.0',
     datum: '2026-12-09',
     titel: 'Ligen aus fast ganz Deutschland, Zugang löschen',

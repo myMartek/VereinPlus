@@ -126,7 +126,10 @@ const seasonStart = (d: Date) => (d.getMonth() >= 6 ? d.getFullYear() : d.getFul
 /** Tabellen und Spielpläne aller Ligen, in denen der Verein spielt */
 export async function loadSchedule(options: AnyScheduleOptions): Promise<Schedule> {
   const lv = lvOf(options.lv, options.zps)
-  if (NULIGA_FEDERATIONS[lv]) return loadNuligaSchedule(options)
+  if (NULIGA_FEDERATIONS[lv]) {
+    const nu = await loadNuligaSchedule(options)
+    return nu.ok ? withDsb(nu, options, lv) : nu
+  }
   const now = options.now ?? new Date()
   const readers = readersFor(lv)
   const base: Schedule = { ok: false, quelle: '', verein: '', abgerufen: now.toISOString(), ligen: [] }
@@ -186,6 +189,42 @@ export async function loadSchedule(options: AnyScheduleOptions): Promise<Schedul
   }
 }
 
+/**
+ * nuLiga-Verbände: Bundesligen, Frauenligen und (Sachsen) Oberliga Ost stehen nicht in nuLiga, sondern im
+ * DSB-Ergebnisdienst. Ist der nicht erreichbar, bleiben die bisherigen DSB-Ligen stehen; nuLiga allein reicht dann.
+ */
+async function withDsb(nu: Schedule, options: AnyScheduleOptions, lv: string): Promise<Schedule> {
+  if (!DSB_LEAGUES[lv]) return nu
+  const r = reader('dsb', dsbReader)
+  const now = options.now ?? new Date()
+  const jahr = options.jahr ?? seasonStart(now)
+  const previous = options.previous?.ligen.every((l) => !l.saison || l.saison === seasonText(jahr)) ? options.previous : null
+  const keepPrevious = () => {
+    const old = previous?.ligen.filter((l) => r.owns(l.url)) ?? []
+    return old.length ? { ...nu, ligen: [...nu.ligen, ...old], stamm: previous?.stamm } : nu
+  }
+  const memory = new Memory(previous, now)
+  try {
+    const found = await r.schedule({
+      memory,
+      zps: options.zps,
+      lv,
+      jahr,
+      verein: options.verein || nu.verein,
+      knownNames: options.knownNames ?? [],
+      ownTeams: nu.ligen.map((l) => l.mannschaft),
+      fetchPage: throttle(options.fetchPage, options.pause ?? HOST_PAUSE),
+      wait: () => Promise.resolve(),
+      now
+    })
+    const extra = (found?.ligen ?? []).filter((l) => !nu.ligen.some((x) => x.liga === l.liga && x.mannschaft === l.mannschaft))
+    if (!extra.length) return { ...nu, stamm: memory.next }
+    return { ...nu, quelle: `${nu.quelle}, ${r.name}`, ligen: [...nu.ligen, ...extra], vereine: { ...found?.vereine, ...nu.vereine }, stamm: memory.next }
+  } catch {
+    return keepPrevious()
+  }
+}
+
 export interface AnyLoadOptions extends LoadOptions {
   verein?: string
   /** Schon geladener Spielplan der Saison; spart den erneuten Abruf, etwa am Spieltag im Sync-Dienst */
@@ -202,7 +241,15 @@ export interface AnyLoadOptions extends LoadOptions {
 /** Einzelergebnisse einer Saison im Vergleich mit den vorhandenen. Speichert nichts. */
 export async function loadOnlineResults(options: AnyLoadOptions): Promise<OnlineResults> {
   const lv = lvOf(options.lv, options.zps)
-  if (NULIGA_FEDERATIONS[lv]) return loadNuligaResults(options)
+  if (NULIGA_FEDERATIONS[lv]) {
+    // Einzelergebnisse aus nuLiga; dazu die Ligen anderer Dienste (DSB) aus dem gespeicherten Spielplan
+    const nu = await loadNuligaResults(options)
+    const stored = options.schedule ?? options.previous
+    const extra = stored?.ok ? stored.ligen.filter((l) => !isNuligaUrl(l.url) && (!l.saison || l.saison === seasonText(options.jahr))) : []
+    if (!nu.ok || !extra.length) return nu
+    const more = await meetingsFrom({ ...stored!, ligen: extra }, options)
+    return { ...nu, meetings: [...nu.meetings, ...more] }
+  }
   const { jahr } = options
   const source = leagueSource(lv)
   const base: OnlineResults = { ok: false, quelle: source?.name ?? '', verein: '', jahr, meetings: [] }
@@ -223,6 +270,12 @@ export async function loadOnlineResults(options: AnyLoadOptions): Promise<Online
       previous: options.previous ?? options.schedule
     }))
   if (!schedule.ok) return { ...base, error: schedule.error }
+  return { ...base, ok: true, verein: schedule.verein, meetings: await meetingsFrom(schedule, options) }
+}
+
+/** Begegnungen der eigenen Mannschaften mit ihren Einzelergebnissen, verglichen mit den vorhandenen */
+async function meetingsFrom(schedule: Schedule, options: AnyLoadOptions): Promise<OnlineMeeting[]> {
+  const { jahr } = options
   const fetchPage = memo(throttle(options.fetchPage, options.pause ?? HOST_PAUSE))
   const settled = new Date(Date.now() - 21 * 86400000).toISOString().slice(0, 10)
   const done = new Set(options.existing.map((r) => r.datum).filter(Boolean))
@@ -276,13 +329,9 @@ export async function loadOnlineResults(options: AnyLoadOptions): Promise<Online
     all.map((r) => r.result)
   )
   let next = 0
-  return {
-    ...base,
-    ok: true,
-    verein: schedule.verein,
-    meetings: meetings.map(({ raw, ...meeting }) => ({ ...meeting, results: raw.map((r) => ({ ...r, ...matches[next++] })) }))
-  }
+  return meetings.map(({ raw, ...meeting }) => ({ ...meeting, results: raw.map((r) => ({ ...r, ...matches[next++] })) }))
 }
+
 
 /** Spielberichte aller Begegnungen der eigenen Ligen (Ligavergleich, Gegner-Vorschau), aus jedem Dienst */
 export async function loadLeagueGames(options: LeagueGamesOptions): Promise<LeagueGames> {
