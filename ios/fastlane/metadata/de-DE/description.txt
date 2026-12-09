@@ -8,7 +8,7 @@ MITGLIEDER
 • Listen und Auswertungen als PDF
 
 SPIELBETRIEB
-• Spielpläne und Tabellen aller Ligen, in denen der Verein spielt
+• Spielpläne, Tabellen und Spielberichte aller Ligen, in denen der Verein spielt – aus nuLiga und den Ergebnisdiensten fast aller Landesverbände
 • Planer für jeden Spieltag: Zu- und Absagen, Aufstellung und Vorschau gegen den Gegner
 • „Nächstes Spiel“: Datum, Spielstätte, eigenes Brett und Farbe auf einen Blick
 • Ergebnisse der Mannschaftskämpfe, Statistiken, ewige Rangliste und Rekorde
@@ -20,7 +20,7 @@ GEGNER VORBEREITEN
 
 GEMEINSAM ARBEITEN
 • Jedes Gerät kann für sich allein arbeiten – ganz ohne Konto
-• Auf Wunsch gleichen mehrere Geräte und Personen eines Vereins ihre Daten über einen eigenen Sync-Dienst ab, mit Rechten je Person
+• Auf Wunsch gleichen mehrere Geräte und Personen eines Vereins ihre Daten über einen eigenen Sync-Dienst ab, mit Rechten je Person; jeder kann seinen Zugang jederzeit in der App löschen
 • Mitteilungen zum Spieltag: wenn alle Ergebnisse da sind und wenn euer Endstand gemeldet ist
 • Abgleich mit dem iPhone-Kalender
 

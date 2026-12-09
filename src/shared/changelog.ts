@@ -12,6 +12,17 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.13.0',
+    datum: '2026-12-09',
+    titel: 'Ligen aus fast ganz Deutschland, Zugang löschen',
+    aenderungen: [
+      'Spielpläne, Tabellen und Spielberichte jetzt auch für Bayern, Berlin, Brandenburg, Bremen, Mecklenburg-Vorpommern, Niedersachsen, Nordrhein-Westfalen, das Saarland, Sachsen-Anhalt, Schleswig-Holstein, Thüringen und den Norden von Rheinland-Pfalz – aus dem DSB-Ergebnisdienst, dem Chess League Manager der Verbände, dem NSV-Ligensystem, dem BSB-Ligamanager, schachligen.de und ergebnisdienst.net',
+      'Noch nicht: Südwestfalen, Bezirk München, Niederbayern, Pfalz, Rheinhessen und die Hamburger Mannschaftsmeisterschaft; die App sagt in den Spielplänen, was fehlt. Übersicht mit Karte im Wiki unter „Ligadaten“',
+      'Schonender Abruf: Vereinslisten, Mannschaften und Spielstätten höchstens einmal pro Woche, am Spieltag nur die Ergebnisseiten',
+      'Neu: Einstellungen › Synchronisierung › „Zugang löschen“ – löscht den eigenen Zugang beim Sync-Dienst mit Geräten, Kalender-Abo und privaten Einträgen; Admins können auch den ganzen Verein löschen'
+    ]
+  },
+  {
     version: '2.12.2',
     datum: '2026-12-08',
     titel: 'Kalender abonnieren, Export für Outlook',

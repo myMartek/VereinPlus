@@ -202,7 +202,12 @@ lane :beta do
 
   upload_build(ipa)
   distribute_build
-  submit_review if truthy_env?("SUBMIT_FOR_REVIEW")
+  if truthy_env?("SUBMIT_FOR_REVIEW")
+    submit_review
+  elsif truthy_env?("PREPARE_STORE")
+    # Version in App Store Connect vorbereiten, aber nicht einreichen: das macht der Entwickler von Hand
+    submit_review(submit: false)
+  end
 end
 
 # Wartet, bis Apple den Build verarbeitet hat (für das Einreichen nötig)
@@ -244,10 +249,18 @@ end
 
 # Notiz für die Prüfer bei Apple
 REVIEW_NOTES = <<~TEXT.strip
-  The app works fully offline without an account: on first launch choose "Excel oder CSV importieren" or add members by hand (Mitglieder > +).
-  The optional sync service ("Synchronisierung") connects the devices of one chess club and is not required for review.
-  Push notifications are only sent when sync is enabled.
+  Verein+ is a free, open-source app for German chess clubs. It works fully offline without an account: on first launch choose "Excel oder CSV importieren" or add members by hand (Mitglieder > +).
+  The optional sync service ("Synchronisierung") connects the devices of one chess club. There is no e-mail or password: a club is created in the app, people join with a 6-digit code an admin confirms, or sign in with their personal recovery key.
+  Demo club with invented data ("SC Musterstadt"): Mehr > Einstellungen > Synchronisierung > field "Wiederherstellungsschlüssel" > enter the key below > "Mit Wiederherstellungsschlüssel anmelden" > "Verstanden, weiter".
+  Account deletion: Mehr > Einstellungen > Synchronisierung > at the bottom "Zugang löschen …". Admins can also delete the whole club ("Verein aus der Synchronisierung löschen …"); please use "Zugang löschen" so the demo club stays available.
+  Push notifications are only sent when sync is enabled. No in-app purchases, no ads, no analytics.
 TEXT
+
+# Schlüssel des Prüfer-Zugangs zum Demo-Verein: nur als Variable REVIEW_DEMO_KEY der Pipeline, nie im Repo
+def review_notes
+  key = ENV["REVIEW_DEMO_KEY"].to_s.strip
+  key.empty? ? REVIEW_NOTES : "#{REVIEW_NOTES}\nRecovery key: #{key}"
+end
 
 # App-Review-Informationen der Version: fehlen sie, kommen Kontaktname, Telefon und E-Mail aus einer anderen App des
 # Kontos (REVIEW_CONTACT_FROM_APP, ihr Name in App Store Connect). Die Werte erscheinen nicht im Log.
@@ -260,7 +273,11 @@ def ensure_review_detail
   rescue StandardError
     nil
   end
-  return if detail && !detail.contact_email.to_s.strip.empty?
+  if detail && !detail.contact_email.to_s.strip.empty?
+    detail.update(attributes: { demo_account_required: false, notes: review_notes })
+    UI.success("Notiz für die Prüfer aktualisiert")
+    return
+  end
 
   source_name = ENV["REVIEW_CONTACT_FROM_APP"].to_s.strip
   UI.user_error!("App-Review-Informationen fehlen; in App Store Connect eintragen oder REVIEW_CONTACT_FROM_APP setzen") if source_name.empty?
@@ -280,7 +297,7 @@ def ensure_review_detail
     contact_phone: src.contact_phone,
     contact_email: src.contact_email,
     demo_account_required: false,
-    notes: REVIEW_NOTES
+    notes: review_notes
   }
   if detail
     detail.update(attributes: attributes)
@@ -292,7 +309,7 @@ end
 
 # Version im App Store anlegen bzw. den Build daran hängen und zur Prüfung einreichen. Texte und Bilder kommen aus
 # fastlane/metadata und fastlane/screenshots. Freigegeben wird nach der Prüfung von Hand.
-def submit_review
+def submit_review(submit: true)
   wait_for_processing
   withdraw_review if truthy_env?("WITHDRAW_REVIEW")
   ensure_review_detail
@@ -312,7 +329,7 @@ def submit_review
     screenshots_path: SCREENSHOTS_PATH,
     overwrite_screenshots: true,
     skip_app_version_update: false,
-    submit_for_review: true,
+    submit_for_review: submit,
     automatic_release: false,
     force: true,
     run_precheck_before_submit: false,
@@ -323,7 +340,7 @@ def submit_review
       content_rights_has_rights: true
     }
   )
-  UI.success("Version #{marketing_version} (#{build_number}) ist zur Prüfung eingereicht.")
+  UI.success(submit ? "Version #{marketing_version} (#{build_number}) ist zur Prüfung eingereicht." : "Version #{marketing_version} (#{build_number}) ist in App Store Connect vorbereitet, aber nicht eingereicht.")
 end
 
 desc "Einen schon hochgeladenen Build zur Prüfung einreichen (APP_BUILD_NUMBER = Build-Nummer)"
