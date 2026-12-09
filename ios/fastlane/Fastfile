@@ -155,7 +155,8 @@ lane :beta do
   if truthy_env?("SUBMIT_ONLY")
     UI.user_error!("APP_BUILD_NUMBER fehlt") if ENV["APP_BUILD_NUMBER"].to_s.strip.empty?
     app_store_connect_key
-    submit_review
+    # Mit PREPARE_STORE=1 nur vorbereiten (Build anhängen, Texte, Bilder, Notiz), einreichen tut der Entwickler
+    submit_review(submit: !truthy_env?("PREPARE_STORE"))
     next
   end
   prepare_signing_keychain if ci?
