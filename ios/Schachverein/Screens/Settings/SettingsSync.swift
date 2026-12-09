@@ -621,6 +621,9 @@ private struct SettingsSyncConnected: View {
     @State private var busy = false
     @State private var confirmLeave = false
     @State private var confirmRenew = false
+    @State private var confirmDeleteAccount = false
+    @State private var confirmDeleteClub = false
+    @State private var clubName = ""
 
     private struct AdminReload: Hashable {
         let wartend: Int
@@ -637,6 +640,7 @@ private struct SettingsSyncConnected: View {
             if showAdmin {
                 SettingsAdminSections(store: admin, me: info.userId, readOnly: !manage)
             }
+            deleteSection(manage: manage)
         }
         .refreshable { await syncNow() }
         .task(id: info.userId) {
@@ -686,6 +690,25 @@ private struct SettingsSyncConnected: View {
         } message: {
             Text("Die Daten bleiben auf diesem Gerät und du kannst ganz normal weiterarbeiten. Änderungen gehen dann aber nicht mehr an den Verein, und neue Stände kommen nicht mehr an."
                 + (info.wartend > 0 ? " \(info.wartend) Änderungen sind noch nicht abgeglichen und gehen dem Verein verloren." : ""))
+        }
+        .confirmationDialog("Deinen Zugang löschen?", isPresented: $confirmDeleteAccount, titleVisibility: .visible) {
+            Button("Zugang löschen", role: .destructive) {
+                model.perform { try await model.run("syncDeleteAccount") }
+            }
+        } message: {
+            Text("Dein Zugang zu „\(info.verein)“ wird beim Sync-Dienst gelöscht, mit allen deinen Geräten, deinem Kalender-Abo und deinen privaten Einträgen. Das lässt sich nicht rückgängig machen. Die Daten auf diesem Gerät bleiben. Bist du der einzige Nutzer, wird der ganze Verein beim Sync-Dienst gelöscht."
+                + (info.wartend > 0 ? " \(info.wartend) Änderungen sind noch nicht abgeglichen und gehen dem Verein verloren." : ""))
+        }
+        .alert("Verein aus der Synchronisierung löschen?", isPresented: $confirmDeleteClub) {
+            TextField(info.verein, text: $clubName)
+                .autocorrectionDisabled()
+            Button("Verein löschen", role: .destructive) {
+                let name = clubName
+                model.perform { try await model.run("syncDeleteClub", name) }
+            }
+            Button("Abbrechen", role: .cancel) {}
+        } message: {
+            Text("Alle Daten von „\(info.verein)“ werden beim Sync-Dienst gelöscht: Mitglieder, Termine, Planung, alle Nutzer und ihre Geräte. Alle werden sofort abgemeldet. Das lässt sich nicht rückgängig machen. Zur Bestätigung den Namen des Vereins eingeben.")
         }
         .confirmationDialog("Neuen Schlüssel erzeugen?", isPresented: $confirmRenew, titleVisibility: .visible) {
             Button("Neu erzeugen") {
@@ -767,6 +790,23 @@ private struct SettingsSyncConnected: View {
             Text("Wiederherstellungsschlüssel")
         } footer: {
             Text("Mit diesem Schlüssel meldest du dich auf einem neuen Gerät an, wenn kein anderes mehr da ist. Bewahre ihn sicher auf, etwa ausgedruckt oder im Passwort-Manager. Wer ihn hat, bekommt deine Rechte im Verein.")
+        }
+    }
+
+    private func deleteSection(manage: Bool) -> some View {
+        Section {
+            Button("Zugang löschen …", role: .destructive) { confirmDeleteAccount = true }
+            if manage {
+                Button("Verein aus der Synchronisierung löschen …", role: .destructive) {
+                    clubName = ""
+                    confirmDeleteClub = true
+                }
+            }
+        } header: {
+            Text("Zugang löschen")
+        } footer: {
+            Text("Löscht dich beim Sync-Dienst: deinen Zugang, alle deine Geräte, dein Kalender-Abo und deine privaten Einträge. Die Admins sehen dich danach nicht mehr in der Nutzerliste. Die Daten auf diesem Gerät bleiben."
+                + (manage ? " Als Admin kannst du hier auch den ganzen Verein vom Sync-Dienst löschen." : ""))
         }
     }
 

@@ -373,6 +373,9 @@ private fun SyncConnected(info: SyncInfoData) {
     var refreshing by remember { mutableStateOf(false) }
     var confirmLeave by remember { mutableStateOf(false) }
     var confirmRenew by remember { mutableStateOf(false) }
+    var confirmDeleteAccount by remember { mutableStateOf(false) }
+    var confirmDeleteClub by remember { mutableStateOf(false) }
+    var clubName by remember { mutableStateOf("") }
 
     val manage = "sync.verwalten" in info.rechte
     val showAdmin = manage || "sync.ansehen" in info.rechte
@@ -488,7 +491,72 @@ private fun SyncConnected(info: SyncInfoData) {
             }
 
             if (showAdmin) SyncAdminSections(store, info.userId, readOnly = !manage)
+
+            // Zugang löschen (auch den Verein, als Admin)
+            SyncSection(
+                header = "Zugang löschen",
+                footer = "Löscht dich beim Sync-Dienst: deinen Zugang, alle deine Geräte, dein Kalender-Abo und deine privaten Einträge. Die Admins sehen dich danach nicht mehr in der Nutzerliste. Die Daten auf diesem Gerät bleiben." +
+                    (if (manage) " Als Admin kannst du hier auch den ganzen Verein vom Sync-Dienst löschen." else ""),
+            ) {
+                SyncButtonRow("Zugang löschen …", destructive = true) { confirmDeleteAccount = true }
+                if (manage) {
+                    SyncButtonRow("Verein aus der Synchronisierung löschen …", destructive = true) {
+                        clubName = ""
+                        confirmDeleteClub = true
+                    }
+                }
+            }
         }
+    }
+
+    if (confirmDeleteAccount) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteAccount = false },
+            title = { Text("Deinen Zugang löschen?") },
+            text = {
+                Text(
+                    "Dein Zugang zu „${info.verein}“ wird beim Sync-Dienst gelöscht, mit allen deinen Geräten, deinem Kalender-Abo und deinen privaten Einträgen. Das lässt sich nicht rückgängig machen. Die Daten auf diesem Gerät bleiben. Bist du der einzige Nutzer, wird der ganze Verein beim Sync-Dienst gelöscht." +
+                        (if (info.wartend > 0) " ${info.wartend} Änderungen sind noch nicht abgeglichen und gehen dem Verein verloren." else "")
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDeleteAccount = false
+                    app.perform { app.call("syncDeleteAccount") }
+                }) { Text("Zugang löschen", color = Red) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteAccount = false }) { Text("Abbrechen") } },
+        )
+    }
+
+    if (confirmDeleteClub) {
+        val matches = clubName.trim().lowercase() == info.verein.trim().lowercase()
+        AlertDialog(
+            onDismissRequest = { confirmDeleteClub = false },
+            title = { Text("Verein aus der Synchronisierung löschen?") },
+            text = {
+                Column {
+                    Text("Alle Daten von „${info.verein}“ werden beim Sync-Dienst gelöscht: Mitglieder, Termine, Planung, alle Nutzer und ihre Geräte. Alle werden sofort abgemeldet. Das lässt sich nicht rückgängig machen. Was auf den Geräten liegt, bleibt dort.")
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = clubName,
+                        onValueChange = { clubName = it },
+                        label = { Text("Name des Vereins zur Bestätigung") },
+                        placeholder = { Text(info.verein) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = matches, onClick = {
+                    confirmDeleteClub = false
+                    val name = clubName
+                    app.perform { app.call("syncDeleteClub", JsonPrimitive(name)) }
+                }) { Text("Verein löschen", color = if (matches) Red else MaterialTheme.colorScheme.outline) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteClub = false }) { Text("Abbrechen") } },
+        )
     }
 
     approving?.let { pending ->

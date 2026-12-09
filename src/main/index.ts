@@ -526,6 +526,8 @@ function registerIpc(): void {
   handle('syncRestoreKey', () => sync.restoreKey())
   handle('syncRenewKey', () => syncState(() => sync.renewKey()))
   handle('syncLeave', () => syncState(() => sync.leave()))
+  handle('syncDeleteAccount', () => syncState(() => sync.deleteAccount()))
+  handle('syncDeleteClub', (verein: string) => syncState(() => sync.deleteClub(verein)))
   handle('syncNow', () => syncState(() => sync.now()))
   handle('syncDismissNotice', () => {
     sync.notice = ''

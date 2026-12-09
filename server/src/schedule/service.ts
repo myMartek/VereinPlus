@@ -131,7 +131,10 @@ export function createScheduleService(deps: ScheduleDeps) {
     }
     return s
   }
+  /** Gelöschte Vereine: ein Lauf, der schon begonnen hat, schreibt ihren Stand nicht wieder */
+  const gone = new Set<string>()
   function persist(id: string) {
+    if (gone.has(id)) return
     const tmp = `${file(id)}.tmp`
     fs.writeFileSync(tmp, JSON.stringify(state(id)), { mode: 0o600 })
     fs.renameSync(tmp, file(id))
@@ -467,6 +470,12 @@ export function createScheduleService(deps: ScheduleDeps) {
       persist(id)
       if (st.konflikte.length !== before) deps.conflictsChanged?.(id, st.konflikte.length)
       return st.konflikte
+    },
+    /** Verein gelöscht: Stand und Datei weg */
+    forget(id: string) {
+      gone.add(id)
+      states.delete(id)
+      fs.rmSync(file(id), { force: true })
     },
     status(id: string) {
       const st = state(id)

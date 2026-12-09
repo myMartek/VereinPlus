@@ -50,6 +50,8 @@ const channels = [
   'syncRestoreKey',
   'syncRenewKey',
   'syncLeave',
+  'syncDeleteAccount',
+  'syncDeleteClub',
   'syncNow',
   'syncDismissNotice',
   'syncAdmin',

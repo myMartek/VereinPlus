@@ -520,6 +520,35 @@ export function createSyncServer(options: SyncServerOptions) {
     save(club)
   }
 
+  /** Löscht einen Nutzer: Zugang, Geräte, Push-Kennungen, Kalender-Abo und private Einträge; die Admins sehen ihn nicht mehr */
+  function removeUser(club: Club, target: User, reason: 'entfernt' | 'geloescht') {
+    const before = snapshotAccess(club)
+    club.meta.users = club.meta.users.filter((u) => u.id !== target.id)
+    for (const [code, pr] of pairings) if (pr.result?.userId === target.id) pairings.delete(code)
+    dropPrivat(club, target.id)
+    dropDevices(club, new Set(club.meta.devices.filter((d) => d.userId === target.id).map((d) => d.id)), reason)
+    announce(club, before, !!target.memberId)
+    save(club)
+  }
+
+  /** Löscht einen Verein ganz vom Dienst: alle Daten, Nutzer, Geräte und den Stand des Spielplan-Dienstes */
+  function removeClub(club: Club) {
+    const id = club.meta.id
+    for (const d of club.meta.devices) byToken.delete(d.tokenHash)
+    for (const s of [...(streams.get(id) ?? [])]) {
+      s.res.write(`event: removed\ndata: ${JSON.stringify({ reason: 'verein-geloescht' })}\n\n`)
+      s.res.end()
+    }
+    streams.delete(id)
+    for (const [code, pr] of pairings) if (pr.result?.clubId === id) pairings.delete(code)
+    clubs.delete(id)
+    dirty.delete(id)
+    fs.rmSync(path.join(clubsDir, id), { recursive: true, force: true })
+    schedule.forget(id)
+    games.contextChanged()
+    console.log(`Verein ${id.slice(0, 8)} gelöscht`)
+  }
+
   /** Regeln für die Vorprüfung in der App; welche Mitglieder verknüpft sind, nur für wer Mitglieder bearbeitet */
   function rules(club: Club, rechte: Right[]): AccessRules {
     const { profiles, functionProfiles, defaultProfile } = club.meta
@@ -922,6 +951,23 @@ export function createSyncServer(options: SyncServerOptions) {
       return me(club, user)
     }
 
+    // Eigenen Zugang löschen (App Store 5.1.1 v). Der letzte Nutzer nimmt den Verein mit; der letzte Admin muss erst
+    // einen anderen Admin bestimmen oder den Verein löschen.
+    if (m === 'DELETE' && p === '/api/me') {
+      const { club, user } = auth(req, true)
+      if (!club.meta.users.some((u) => u.id !== user.id)) {
+        removeClub(club)
+        return { ok: true, verein: true }
+      }
+      if (rightsOf(club, user).includes('sync.verwalten') && admins(club).length <= 1)
+        throw new HttpError(
+          409,
+          'Du bist der einzige Admin. Gib vorher einem anderen Nutzer die Gruppe „Admin“ oder lösche den ganzen Verein aus der Synchronisierung.'
+        )
+      removeUser(club, user, 'geloescht')
+      return { ok: true }
+    }
+
     if (m === 'DELETE' && p === '/api/me/device') {
       const { club, device } = auth(req, true)
       dropDevices(club, new Set([device.id]), 'abgemeldet')
@@ -1093,6 +1139,16 @@ export function createSyncServer(options: SyncServerOptions) {
       requireRight(rechte, 'sync.verwalten')
       if (m === 'GET' && p === '/api/admin') return adminView(club)
 
+      // Verein ganz vom Dienst löschen; zur Sicherheit mit dem Namen des Vereins
+      if (m === 'DELETE' && p === '/api/admin/club') {
+        const b = await body(req)
+        const norm = (v: string) => v.trim().replace(/\s+/g, ' ').toLowerCase()
+        if (norm(text(b.verein, 200)) !== norm(club.meta.verein))
+          throw new HttpError(400, `Zur Bestätigung bitte den Namen des Vereins genau so eingeben: „${club.meta.verein}“.`)
+        removeClub(club)
+        return { ok: true }
+      }
+
       if (m === 'POST' && p === '/api/admin/functions') {
         const b = await body(req)
         const before = snapshotAccess(club)
@@ -1126,11 +1182,7 @@ export function createSyncServer(options: SyncServerOptions) {
         const wasAdmin = rightsOf(club, target).includes('sync.verwalten')
         if (m === 'DELETE') {
           if (wasAdmin && admins(club).length <= 1) throw new HttpError(400, 'Der letzte Admin lässt sich nicht entfernen.')
-          const before = snapshotAccess(club)
-          club.meta.users = club.meta.users.filter((u) => u.id !== target.id)
-          dropPrivat(club, target.id)
-          dropDevices(club, new Set(club.meta.devices.filter((d) => d.userId === target.id).map((d) => d.id)), 'entfernt')
-          announce(club, before, !!target.memberId)
+          removeUser(club, target, 'entfernt')
           return adminView(club)
         }
         if (m === 'POST') {

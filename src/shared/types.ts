@@ -612,6 +612,10 @@ export interface Api {
   syncRestoreKey(): Promise<string>
   syncRenewKey(): Promise<AppState>
   syncLeave(): Promise<AppState>
+  /** Eigenen Zugang beim Sync-Dienst löschen; als letzter Nutzer auch den Verein */
+  syncDeleteAccount(): Promise<AppState>
+  /** Verein ganz vom Sync-Dienst löschen (Admin); Name des Vereins zur Bestätigung */
+  syncDeleteClub(verein: string): Promise<AppState>
   syncNow(): Promise<AppState>
   syncDismissNotice(): Promise<AppState>
   syncAdmin(): Promise<SyncAdmin>

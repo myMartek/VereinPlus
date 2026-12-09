@@ -653,7 +653,11 @@ export class SyncClient {
       this.removed(
         data.reason === 'entfernt'
           ? 'Ein Admin hat deinen Zugang zum Verein entfernt. Die Daten bleiben auf diesem Rechner.'
-          : 'Dieses Gerät ist vom Verein abgemeldet. Die Daten bleiben auf diesem Rechner.'
+          : data.reason === 'geloescht'
+            ? 'Dein Zugang zum Verein ist gelöscht. Die Daten bleiben auf diesem Gerät.'
+            : data.reason === 'verein-geloescht'
+              ? 'Ein Admin hat den Verein aus der Synchronisierung gelöscht. Die Daten bleiben auf diesem Gerät.'
+              : 'Dieses Gerät ist vom Verein abgemeldet. Die Daten bleiben auf diesem Rechner.'
       )
     }
   }
@@ -838,6 +842,25 @@ export class SyncClient {
       this.config.restoreKey = me.restoreKey
       this.saveConfig()
     }
+  }
+
+  /**
+   * Eigenen Zugang beim Verein löschen: Nutzer, Geräte, Kalender-Abo und private Einträge verschwinden beim Dienst, auch
+   * aus der Nutzerliste der Admins. Ist man der letzte Nutzer, verschwindet der ganze Verein. Die Daten auf diesem Gerät bleiben.
+   */
+  async deleteAccount(): Promise<void> {
+    const res = await this.request<{ verein?: boolean }>('DELETE', '/api/me')
+    this.removed(
+      res.verein
+        ? 'Dein Zugang und der Verein sind beim Sync-Dienst gelöscht. Die Daten bleiben auf diesem Gerät.'
+        : 'Dein Zugang zum Verein ist gelöscht. Die Daten bleiben auf diesem Gerät.'
+    )
+  }
+
+  /** Verein ganz vom Sync-Dienst löschen (nur Admins); `verein` ist der Name zur Bestätigung */
+  async deleteClub(verein: string): Promise<void> {
+    await this.request('DELETE', '/api/admin/club', { verein })
+    this.removed('Der Verein ist aus der Synchronisierung gelöscht. Die Daten bleiben auf diesem Gerät.')
   }
 
   /** Abmelden: Daten bleiben lokal, die App arbeitet allein weiter */

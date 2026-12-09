@@ -706,3 +706,94 @@ describe('Privater Bereich (ab 2.3)', () => {
     expect(Object.keys(records.privat).sort()).toEqual([`${adminId}:spiel:k1`, `${adminId}:spiel:k2`])
   })
 })
+
+describe('Zugang und Verein löschen (App Store 5.1.1 v)', () => {
+  // eigener Dienst: das Anlegen von Vereinen ist je Adresse begrenzt
+  let base = ''
+  let dir = ''
+  let sync: ReturnType<typeof createSyncServer>
+  beforeAll(async () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sync-delete-'))
+    sync = createSyncServer({ dataDir: dir, flushDelay: 5 })
+    await new Promise<void>((r) => sync.server.listen(0, '127.0.0.1', () => r()))
+    base = `http://127.0.0.1:${(sync.server.address() as { port: number }).port}`
+  })
+  afterAll(() => {
+    sync.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+  async function call(method: string, p: string, body?: unknown, token?: string) {
+    const res = await fetch(base + p, {
+      method,
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body)
+    })
+    return { status: res.status, ...(await res.json()) }
+  }
+  const join = async (adminToken: string, name: string, profileId = 'mitglied') => {
+    const start = await call('POST', '/api/pair/start', { kind: 'join', name })
+    await call('POST', '/api/pair/approve', { code: start.code, profileId }, adminToken)
+    return (await call('POST', '/api/pair/status', { code: start.code, secret: start.secret })).token as string
+  }
+
+  it('löscht den eigenen Zugang mit Geräten und Kalender-Abo; die Admins sehen ihn nicht mehr', async () => {
+    const admin = (await call('POST', '/api/clubs', { verein: 'SC Löschtest', name: 'Anna Admin' })).token
+    const max = await join(admin, 'Max Mitglied')
+    const me = await call('GET', '/api/me', undefined, max)
+    const abo = await call('POST', '/api/me/kalender', { kinds: ['spiel'] }, max)
+    const feed = `/kalender/${abo.abo.schluessel}.ics`
+    expect((await fetch(base + feed)).status).toBe(200)
+
+    const r = await call('DELETE', '/api/me', undefined, max)
+    expect(r.ok).toBe(true)
+    expect(r.verein).toBeUndefined()
+    expect((await call('GET', '/api/me', undefined, max)).status).toBe(401)
+    const view = await call('GET', '/api/admin', undefined, admin)
+    expect(view.users.some((u: { id: string }) => u.id === me.userId)).toBe(false)
+    expect((await fetch(base + feed)).status).toBe(404)
+  })
+
+  it('lässt den einzigen Admin nicht gehen, solange andere da sind', async () => {
+    const admin = (await call('POST', '/api/clubs', { verein: 'SC Adminrest', name: 'Anna Admin' })).token
+    await join(admin, 'Max Mitglied')
+    const r = await call('DELETE', '/api/me', undefined, admin)
+    expect(r.status).toBe(409)
+    expect((await call('GET', '/api/me', undefined, admin)).status).toBe(200)
+  })
+
+  it('löscht als letzter Nutzer den ganzen Verein', async () => {
+    const admin = (await call('POST', '/api/clubs', { verein: 'SC Allein', name: 'Anna Admin' })).token
+    const me = await call('GET', '/api/me', undefined, admin)
+    const r = await call('DELETE', '/api/me', undefined, admin)
+    expect(r.verein).toBe(true)
+    sync.flush()
+    expect(fs.existsSync(path.join(dir, 'clubs', me.clubId))).toBe(false)
+  })
+
+  it('löscht den Verein als Admin nur mit seinem Namen und meldet alle Geräte ab', async () => {
+    const admin = (await call('POST', '/api/clubs', { verein: 'SC Ganzweg', name: 'Anna Admin' })).token
+    const max = await join(admin, 'Max Mitglied')
+    const me = await call('GET', '/api/me', undefined, admin)
+    await call('POST', '/api/sync/push', { ops: [{ col: 'members', id: 'm1', data: member('m1', { nachname: 'Muster' }) }] }, admin)
+    sync.flush()
+    expect(fs.existsSync(path.join(dir, 'clubs', me.clubId))).toBe(true)
+
+    expect((await call('DELETE', '/api/admin/club', { verein: 'SC Ganzweg' }, max)).status).toBe(403)
+    expect((await call('DELETE', '/api/admin/club', { verein: 'Falsch' }, admin)).status).toBe(400)
+    const events = await fetch(base + '/api/sync/events', { headers: { Authorization: `Bearer ${max}` } })
+    const reader = events.body!.getReader()
+    await reader.read()
+    expect((await call('DELETE', '/api/admin/club', { verein: ' sc  ganzweg ' }, admin)).ok).toBe(true)
+    let text = ''
+    for (;;) {
+      const { value, done } = await reader.read()
+      if (done) break
+      text += new TextDecoder().decode(value)
+    }
+    expect(text).toContain('verein-geloescht')
+    expect((await call('GET', '/api/me', undefined, admin)).status).toBe(401)
+    expect((await call('GET', '/api/me', undefined, max)).status).toBe(401)
+    sync.flush()
+    expect(fs.existsSync(path.join(dir, 'clubs', me.clubId))).toBe(false)
+  })
+})

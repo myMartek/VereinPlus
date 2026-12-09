@@ -22,6 +22,7 @@ function Confirm({
   children,
   action,
   danger,
+  disabled,
   onConfirm,
   onClose
 }: {
@@ -29,6 +30,8 @@ function Confirm({
   children: React.ReactNode
   action: string
   danger?: boolean
+  /** Knopf erst frei, wenn etwa der Name zur Bestätigung stimmt */
+  disabled?: boolean
   onConfirm: () => void
   onClose: () => void
 }) {
@@ -45,6 +48,7 @@ function Confirm({
           </button>
           <button
             className={'btn ' + (danger ? 'danger' : 'primary')}
+            disabled={disabled}
             onClick={() => {
               onClose()
               onConfirm()
@@ -730,7 +734,8 @@ function Connected() {
   const { state, setState, toast } = useApp()
   const s = state.sync!
   const [key, setKey] = useState('')
-  const [confirm, setConfirm] = useState<'leave' | 'renew' | null>(null)
+  const [confirm, setConfirm] = useState<'leave' | 'renew' | 'account' | 'club' | null>(null)
+  const [clubName, setClubName] = useState('')
   const [busy, setBusy] = useState(false)
   const [data, setData] = useState<SyncAdmin | null>(null)
   const sees = s.rechte.includes('sync.verwalten') || s.rechte.includes('sync.ansehen')
@@ -841,6 +846,31 @@ function Connected() {
 
       {sees && data && <Admin data={data} readOnly={!s.rechte.includes('sync.verwalten')} act={act} />}
 
+      <div className="card">
+        <h2>Zugang löschen</h2>
+        <p className="muted" style={{ marginTop: 0, lineHeight: 1.5 }}>
+          Löscht dich beim Sync-Dienst: deinen Zugang, alle deine Geräte, dein Kalender-Abo und deine privaten Einträge. Die Admins
+          sehen dich danach nicht mehr in der Nutzerliste. Die Daten auf diesem Rechner bleiben.
+          {s.rechte.includes('sync.verwalten') && ' Als Admin kannst du hier auch den ganzen Verein vom Sync-Dienst löschen.'}
+        </p>
+        <div className="inline">
+          <button className="btn danger" onClick={() => setConfirm('account')}>
+            Zugang löschen …
+          </button>
+          {s.rechte.includes('sync.verwalten') && (
+            <button
+              className="btn danger"
+              onClick={() => {
+                setClubName('')
+                setConfirm('club')
+              }}
+            >
+              Verein aus der Synchronisierung löschen …
+            </button>
+          )}
+        </div>
+      </div>
+
       {confirm === 'leave' && (
         <Confirm
           title="Von der Synchronisierung abmelden?"
@@ -852,6 +882,44 @@ function Connected() {
           Die Daten bleiben auf diesem Rechner und du kannst ganz normal weiterarbeiten. Änderungen gehen dann aber nicht mehr an den
           Verein, und neue Stände kommen nicht mehr an.
           {s.wartend > 0 && <b> {s.wartend} Änderungen sind noch nicht abgeglichen und gehen dem Verein verloren.</b>}
+        </Confirm>
+      )}
+      {confirm === 'account' && (
+        <Confirm
+          title="Deinen Zugang löschen?"
+          action="Zugang löschen"
+          danger
+          onClose={() => setConfirm(null)}
+          onConfirm={() => void run(async () => setState(await window.api.syncDeleteAccount()))}
+        >
+          Dein Zugang zu „{s.verein}“ wird beim Sync-Dienst gelöscht, mit allen deinen Geräten, deinem Kalender-Abo und deinen privaten
+          Einträgen. Das lässt sich nicht rückgängig machen; um wieder mitzumachen, brauchst du einen neuen Code von einem Admin. Die Daten
+          auf diesem Rechner bleiben. Bist du der einzige Nutzer, wird der ganze Verein beim Sync-Dienst gelöscht.
+          {s.wartend > 0 && <b> {s.wartend} Änderungen sind noch nicht abgeglichen und gehen dem Verein verloren.</b>}
+        </Confirm>
+      )}
+      {confirm === 'club' && (
+        <Confirm
+          title="Verein aus der Synchronisierung löschen?"
+          action="Verein löschen"
+          danger
+          disabled={clubName.trim().toLowerCase() !== s.verein.trim().toLowerCase()}
+          onClose={() => setConfirm(null)}
+          onConfirm={() => void run(async () => setState(await window.api.syncDeleteClub(clubName)))}
+        >
+          Alle Daten von „{s.verein}“ werden beim Sync-Dienst gelöscht: Mitglieder, Termine, Planung, alle Nutzer und ihre Geräte. Alle
+          werden sofort abgemeldet. Das lässt sich nicht rückgängig machen. Was auf den Geräten liegt, bleibt dort.
+          <div style={{ marginTop: 10 }}>
+            Zur Bestätigung den Namen des Vereins eingeben:
+            <input
+              className="input"
+              style={{ width: '100%', marginTop: 6 }}
+              value={clubName}
+              placeholder={s.verein}
+              autoFocus
+              onChange={(e) => setClubName(e.target.value)}
+            />
+          </div>
         </Confirm>
       )}
       {confirm === 'renew' && (

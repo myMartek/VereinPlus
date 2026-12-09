@@ -306,6 +306,14 @@ export function createMobileApi(platform: 'ios' | 'android'): Api {
       await sync.leave()
       return state()
     }),
+    syncDeleteAccount: handle('syncDeleteAccount', async () => {
+      await sync.deleteAccount()
+      return state()
+    }),
+    syncDeleteClub: handle('syncDeleteClub', async (verein: string) => {
+      await sync.deleteClub(verein)
+      return state()
+    }),
     syncNow: handle('syncNow', async () => {
       await sync.now()
       return state()
