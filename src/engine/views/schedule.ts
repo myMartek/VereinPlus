@@ -1,6 +1,7 @@
 /** Spielpläne, Tabellen und der Planer eines Spieltags, gerechnet wie auf der Desktop-Seite (pages/Schedule.tsx, Planner.tsx) */
 import { displayName } from '../../shared/fields'
-import { NULIGA_FEDERATIONS, OTHER_LEAGUE_SYSTEMS, mapsLinks, seasonOf, venueOf } from '../../shared/nuliga'
+import { OTHER_LEAGUE_SYSTEMS, mapsLinks, seasonOf, venueOf } from '../../shared/nuliga'
+import { leagueSource } from '../../shared/leagues'
 import { candidates, expectedLineup, lineupText, mergePlan, opponentPreview, passNumbers, planKey, squad, suggestLineup } from '../../shared/planner'
 import { latestSeason, playerKey, seasonLabel } from '../../shared/teamstats'
 import type { AppState, Fixture, League, MatchPlan } from '../../shared/types'
@@ -31,21 +32,18 @@ function outcome(f: Fixture, own: string): number | null {
 }
 
 /** Ergebnisdienst des Landesverbands; null, wenn es keinen gibt (wie onlineSource am Desktop) */
-function onlineSource(state: AppState): { name: string } | null {
+function onlineSource(state: AppState): { name: string; teilweise?: string } | null {
   const { zps, lv } = state.settings
   if (!zps) return null
-  return NULIGA_FEDERATIONS[(lv || zps.slice(0, 1)).toUpperCase()] ?? null
+  return leagueSource(lv, zps)
 }
 
 /** Warum es für diesen Landesverband keine Spielpläne gibt */
 function otherSystem(lv: string): string {
-  const supported = Object.values(NULIGA_FEDERATIONS)
-    .map((f) => f.name)
-    .join(', ')
   const other = OTHER_LEAGUE_SYSTEMS[lv.toUpperCase()]
   return other
-    ? `Der ${other.name} veröffentlicht seine Ligen nicht über nuLiga, sondern über: ${other.system}. Das bindet die App noch nicht an. Unterstützt werden: ${supported}.`
-    : `Spielpläne und Tabellen liest die App aus dem nuLiga-Ergebnisdienst. Unterstützt werden: ${supported}.`
+    ? `Der ${other.name} veröffentlicht seine Ligen über: ${other.system}. Das liest die App noch nicht.`
+    : 'Für diesen Landesverband kennt die App keinen Ergebnisdienst.'
 }
 
 /** Zusage-Stand eines Spieltags als Etikett, sobald jemand zugesagt hat */
@@ -370,8 +368,8 @@ export const views: Record<string, View> = {
         leer: {
           titel: schedule ? 'Keine Ligen gefunden' : 'Noch keine Spielpläne geladen',
           text: schedule
-            ? `Beim ${verband.name} ist der Verein in dieser Saison in keiner Liga gemeldet.`
-            : `Die App liest beim Verband (${verband.name}) die Ligen, in denen deine Mannschaften spielen: Tabelle, Spielplan und Spielberichte. Nichts wird verändert, es wird nur gelesen.`,
+            ? `Beim ${verband.name} ist der Verein in dieser Saison in keiner Liga gemeldet.${verband.teilweise ? ` ${verband.teilweise}` : ''}`
+            : `Die App liest beim Verband (${verband.name}) die Ligen, in denen deine Mannschaften spielen: Tabelle, Spielplan und Spielberichte. Nichts wird verändert, es wird nur gelesen.${verband.teilweise ? ` ${verband.teilweise}` : ''}`,
           einstellungen: false,
           abrufen: canUpdate
         },

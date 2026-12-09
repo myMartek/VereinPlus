@@ -1,15 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
-import { NULIGA_FEDERATIONS, OTHER_LEAGUE_SYSTEMS, seasonOf } from '../../../shared/nuliga'
+import { OTHER_LEAGUE_SYSTEMS, seasonOf } from '../../../shared/nuliga'
 
 /** Warum es für diesen Landesverband keine Spielpläne gibt */
 function otherSystem(lv: string): string {
-  const supported = Object.values(NULIGA_FEDERATIONS)
-    .map((f) => f.name)
-    .join(', ')
   const other = OTHER_LEAGUE_SYSTEMS[lv.toUpperCase()]
   return other
-    ? `Der ${other.name} veröffentlicht seine Ligen nicht über nuLiga, sondern über: ${other.system}. Das bindet die App noch nicht an. Unterstützt werden: ${supported}.`
-    : `Spielpläne und Tabellen liest die App aus dem nuLiga-Ergebnisdienst. Unterstützt werden: ${supported}.`
+    ? `Der ${other.name} veröffentlicht seine Ligen über: ${other.system}. Das liest die App noch nicht.`
+    : 'Für diesen Landesverband kennt die App keinen Ergebnisdienst.'
 }
 import type { Fixture, League, MatchReport, OnlineResults } from '../../../shared/types'
 import { ConflictsBanner } from '../Conflicts'
@@ -532,8 +529,8 @@ export function SchedulePage() {
             <h2>{schedule ? 'Keine Ligen gefunden' : 'Noch keine Spielpläne geladen'}</h2>
             <p>
               {schedule
-                ? `Beim ${verband.name} ist der Verein in dieser Saison in keiner Liga gemeldet.`
-                : `Die App liest beim Verband (${verband.name}) die Ligen, in denen deine Mannschaften spielen: Tabelle, Spielplan und Spielberichte. Nichts wird verändert, es wird nur gelesen.`}
+                ? `Beim ${verband.name} ist der Verein in dieser Saison in keiner Liga gemeldet.${verband.teilweise ? ` ${verband.teilweise}` : ''}`
+                : `Die App liest beim Verband (${verband.name}) die Ligen, in denen deine Mannschaften spielen: Tabelle, Spielplan und Spielberichte. Nichts wird verändert, es wird nur gelesen.${verband.teilweise ? ` ${verband.teilweise}` : ''}`}
             </p>
             {button}
           </div>

@@ -29,15 +29,18 @@ export const NULIGA_FEDERATIONS: Record<string, { origin: string; federation: st
 }
 
 /**
- * Landesverbände ohne nuLiga: wo ihre Ligen stehen. Noch nicht angebunden; die App nennt das System,
- * damit klar ist, warum Spielpläne fehlen. Stand der Recherche: Dezember 2026.
+ * Landesverbände ohne nuLiga: wo ihre Ligen stehen. Die Leser dafür liegen unter ./leagues; was davon noch nicht
+ * gelesen wird, nennt leagueSource(). Stand der Recherche: Dezember 2026.
  */
 export const OTHER_LEAGUE_SYSTEMS: Record<string, { name: string; system: string }> = {
-  '2': { name: 'Bayerischer Schachbund', system: 'Ligamanager des Bayerischen Schachbunds' },
-  '3': { name: 'Berliner Schachverband', system: 'Seiten des Berliner Schachverbands' },
-  '4': { name: 'Hamburger Schachverband', system: 'Seiten des Hamburger Schachverbands' },
-  '6': { name: 'Schachbund Nordrhein-Westfalen', system: 'Ergebnisdienst des Deutschen Schachbunds' },
-  '7': { name: 'Niedersächsischer Schachverband', system: 'Seiten des Niedersächsischen Schachverbands' },
+  '2': { name: 'Bayerischer Schachbund', system: 'Ligamanager des Bayerischen Schachbunds; Oberliga und Landesligen auch im DSB-Ergebnisdienst' },
+  '3': { name: 'Berliner Schachverband', system: 'Chess League Manager des Berliner Schachverbands' },
+  '4': { name: 'Hamburger Schachverband', system: 'Landesliga im DSB-Ergebnisdienst, Hamburger Mannschaftsmeisterschaft auf den Seiten des Verbands' },
+  '6': {
+    name: 'Schachbund Nordrhein-Westfalen',
+    system: 'Landesebene im DSB-Ergebnisdienst; Ruhrgebiet, Niederrhein und Mittelrhein im Chess League Manager; Ostwestfalen-Lippe und Münsterland auf ergebnisdienst.net'
+  },
+  '7': { name: 'Niedersächsischer Schachverband', system: 'Ligensystem des Verbands (JSON); Bezirke Lüneburg und Oldenburg-Ostfriesland im Chess League Manager' },
   '8': { name: 'Schachbund Rheinland-Pfalz', system: 'eigener Ergebnisdienst des Schachbunds Rheinland-Pfalz' },
   '9': { name: 'Saarländischer Schachverband', system: 'Chess League Manager' },
   A: { name: 'Schachverband Schleswig-Holstein', system: 'Chess League Manager' },
@@ -75,13 +78,13 @@ export function decodeHtml(text: string): string {
   })
 }
 
-function plain(html: string): string {
+export function plain(html: string): string {
   return decodeHtml(html.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, '').replace(/<[^>]+>/g, ' '))
     .replace(/\s+/g, ' ')
     .trim()
 }
 
-interface Row {
+export interface Row {
   cells: string[]
   html: string
 }
@@ -90,7 +93,7 @@ interface Row {
  * Tabellenzeilen einer Seite. Geteilt wird an jedem öffnenden <tr>, damit eine äußere Layout-Tabelle
  * die Zeilen der inneren Tabelle nicht verschluckt.
  */
-function tableRows(html: string): Row[] {
+export function tableRows(html: string): Row[] {
   return html
     .split(/<tr\b[^>]*>/i)
     .slice(1)
@@ -100,7 +103,7 @@ function tableRows(html: string): Row[] {
     })
 }
 
-function isoDate(text: string): string {
+export function isoDate(text: string): string {
   const m = /(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(text)
   return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : ''
 }
@@ -238,7 +241,7 @@ export function boardPoints(ergebnis: string): { heim: number; gast: number } | 
   return heim === undefined || gast === undefined ? null : { heim, gast }
 }
 
-function ownTeam(team: string, club: string): boolean {
+export function ownTeam(team: string, club: string): boolean {
   return team === club || team.startsWith(club + ' ')
 }
 

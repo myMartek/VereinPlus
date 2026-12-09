@@ -12,18 +12,8 @@
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import {
-  NULIGA_FEDERATIONS,
-  fullScheduleUrl,
-  loadLeagueGames,
-  loadOnlineResults,
-  loadSchedule,
-  parseFixtures,
-  parseLeagueTable,
-  parseReport,
-  seasonOf,
-  type NuligaRequest
-} from '../../../src/shared/nuliga'
+import { isNuligaUrl, seasonOf, type NuligaRequest } from '../../../src/shared/nuliga'
+import { fetchReport, leagueSource, loadLeagueGames, loadOnlineResults, loadSchedule, refreshLeague } from '../../../src/shared/leagues'
 import {
   berlinNow,
   boardTally,
@@ -142,8 +132,7 @@ export function createScheduleService(deps: ScheduleDeps) {
 
   const enabled = (d: ClubData | null): d is ClubData => {
     if (!d?.settings.zps || d.settings.autoSpielplan === false) return false
-    const lv = (d.settings.lv || d.settings.zps.slice(0, 1)).toUpperCase()
-    return !!NULIGA_FEDERATIONS[lv]
+    return !!leagueSource(d.settings.lv ?? '', d.settings.zps)
   }
   const knownNames = (d: ClubData) => [...d.teamResults.map((r) => r.spieler), ...d.names]
 
@@ -188,7 +177,9 @@ export function createScheduleService(deps: ScheduleDeps) {
     }
     if (!full) return
     const before = new Set(st.konflikte.map((k) => k.key))
-    st.konflikte = found
+    // Begegnungen, die dieser Lauf nicht gelesen hat (ältere ohne nuLiga), behalten ihre offenen Abweichungen
+    const read = new Set(online.meetings.map((m) => m.id))
+    st.konflikte = [...found, ...st.konflikte.filter((k) => !read.has(k.meeting.id) && !isNuligaUrl(k.meeting.url))]
     const fresh = st.konflikte.filter((k) => !before.has(k.key)).length
     const changed = fresh > 0 || st.konflikte.length !== before.size
     persist(id)
@@ -203,7 +194,17 @@ export function createScheduleService(deps: ScheduleDeps) {
     if (!enabled(d)) return
     const st = state(id)
     const { zps = '', lv = '' } = d.settings
-    const schedule = await loadSchedule({ zps, lv, fetchPage: deps.fetchPage, now: now(), pause: deps.pause })
+    const schedule = await loadSchedule({
+      zps,
+      lv,
+      verein: d.settings.vereinsname,
+      knownNames: d.names,
+      // Selten wechselnde Seiten (Spiellokale, Aufstellungen) kommen aus dem bisherigen Stand
+      previous: d.schedule,
+      fetchPage: deps.fetchPage,
+      now: now(),
+      pause: deps.pause
+    })
     if (!schedule.ok) {
       st.fehler = schedule.error ?? 'Die Spielpläne konnten nicht abgerufen werden.'
       persist(id)
@@ -227,11 +228,15 @@ export function createScheduleService(deps: ScheduleDeps) {
     const online = await loadOnlineResults({
       zps,
       lv,
+      verein: d.settings.vereinsname,
       jahr: seasonOf(now()),
       existing: d.teamResults,
       knownNames: knownNames(d),
       fetchPage: deps.fetchPage,
-      pause: deps.pause
+      pause: deps.pause,
+      // Spielplan von eben; ohne nuLiga liest der Dienst die Spielberichte über ihn, ältere schon übernommene nicht noch einmal
+      schedule: fresh,
+      nurOffene: true
     })
     if (online.ok) await applyOnline(id, online, true)
     else log(`${id}: Spielberichte: ${online.error}`)
@@ -307,7 +312,7 @@ export function createScheduleService(deps: ScheduleDeps) {
       let tally: ReturnType<typeof boardTally> = null
       if (f.bericht) {
         try {
-          const report = parseReport(await deps.fetchPage({ url: f.bericht }))
+          const report = await fetchReport(f.bericht, deps.fetchPage)
           if (report) tally = boardTally(report, f.heim === next.mannschaft)
         } catch {
           // ohne Spielbericht: „Spielbericht folgt“
@@ -323,6 +328,8 @@ export function createScheduleService(deps: ScheduleDeps) {
           const online = await loadOnlineResults({
             zps,
             lv,
+            verein: settings.vereinsname,
+            schedule: latest.schedule,
             jahr: seasonOf(new Date(`${f.datum || day.tag}T12:00:00Z`)),
             // Nur Ergebnisse dieses Spieltags und solche ohne Datum: so passt jedes neue Ergebnis eindeutig
             existing: latest.teamResults.filter((r) => !r.datum || r.datum === (f.datum || day.tag)),
@@ -356,15 +363,10 @@ export function createScheduleService(deps: ScheduleDeps) {
     }
     const league = schedule.ligen[index]
     const club = schedule.verein
-    const origin = new URL(league.url).origin
-    const html = await deps.fetchPage({ url: league.url })
-    const tabelle = parseLeagueTable(html, club)
-    let fixtures = parseFixtures(html, club, origin)
-    let complete = false
-    if (day.geplant.some((k) => !fixtures.some((f) => fixtureKey(f) === k))) {
-      fixtures = parseFixtures(await deps.fetchPage({ url: fullScheduleUrl(league.url) }), club, origin)
-      complete = fixtures.length > 0
-    }
+    const fresh = await refreshLeague(league, club, (f) => day.geplant.includes(fixtureKey(f)), deps.fetchPage, now())
+    const tabelle = fresh.tabelle
+    const fixtures = fresh.spiele
+    const complete = fresh.komplett
     const byKey = new Map(fixtures.map((f) => [fixtureKey(f), f]))
     // Spielstätten kennt nur der Tageslauf; sie bleiben erhalten
     const merge = (f: Fixture): Fixture => {

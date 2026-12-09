@@ -464,6 +464,11 @@ export interface Schedule {
   vereine?: Record<string, ScheduleClub>
   /** Vom Sync-Dienst abgerufen statt in der App */
   vomDienst?: boolean
+  /**
+   * Selten wechselnde Seiten der Ergebnisdienste außerhalb von nuLiga (Vereinslisten, Mannschaften, Spiellokale):
+   * wann zuletzt gelesen und was davon nicht schon im Spielplan steht. So werden sie höchstens einmal je Woche abgerufen.
+   */
+  stamm?: Record<string, { at: string; data: unknown }>
 }
 
 /** Eine Partie aus einem Spielbericht der Liga, aus Sicht eines der beiden Spieler */

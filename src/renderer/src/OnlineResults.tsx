@@ -1,16 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { formatDate } from '../../shared/dates'
-import { NULIGA_FEDERATIONS, seasonOf } from '../../shared/nuliga'
+import { seasonOf } from '../../shared/nuliga'
+import { leagueSource } from '../../shared/leagues'
 import { seasonLabel } from '../../shared/teamstats'
 import type { AppState, OnlineResult, OnlineResults, TeamResult } from '../../shared/types'
 import { Modal, useApp } from './ui'
 
 /** Verband, dessen Ergebnisdienst die App lesen kann, oder null */
-export function onlineSource(state: AppState): { name: string } | null {
+export function onlineSource(state: AppState): { name: string; teilweise?: string } | null {
   const { zps, lv } = state.settings
   if (!zps) return null
-  return NULIGA_FEDERATIONS[(lv || zps.slice(0, 1)).toUpperCase()] ?? null
+  return leagueSource(lv, zps)
 }
+
+/** "Hessischer Schachverband" → "Ergebnisdienst Hessischer Schachverband"; Namen mit Dienst bleiben */
+export const sourceLabel = (name?: string) =>
+  !name ? 'Ergebnisdienst des Verbands' : /dienst|ligensystem|portal/i.test(name) ? name : `Ergebnisdienst ${name}`
 
 const points = (p: number | null) => (p === 1 ? '1' : p === 0.5 ? '½' : p === 0 ? '0' : '')
 
@@ -183,7 +188,7 @@ export function OnlineResultsDialog({ onClose, initial }: { onClose: () => void;
         <span className="muted">
           {data?.ok
             ? `${data.verein} · ${data.quelle}`
-            : `Quelle: Ergebnisdienst ${onlineSource(state)?.name ?? 'des Verbands'}`}
+            : `Quelle: ${sourceLabel(onlineSource(state)?.name)}`}
         </span>
         <div style={{ flex: 1 }} />
         {data?.ok && open.length > 0 && (

@@ -30,6 +30,7 @@ import {
   type SyncOp
 } from '../../src/shared/sync'
 import { gamesContext, type NuligaRequest } from '../../src/shared/nuliga'
+import { responseText } from '../../src/shared/leagues/common'
 import { anyPush, cleanPushPrefs, wantsPush, type PushMessage, type PushPrefs } from '../../src/shared/push'
 import { calendarEntries, toIcs, type CalKind } from '../../src/shared/calendar'
 import type { ClubEvent, LeagueGames, Member, Schedule, Settings, TeamResult } from '../../src/shared/types'
@@ -172,7 +173,7 @@ async function fetchPage({ url, form }: NuligaRequest): Promise<string> {
     signal: AbortSignal.timeout(20_000)
   })
   if (!res.ok) throw new Error(`Der Ergebnisdienst antwortet mit Status ${res.status}`)
-  return res.text()
+  return responseText(res)
 }
 
 export function createSyncServer(options: SyncServerOptions) {

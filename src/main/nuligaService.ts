@@ -1,14 +1,8 @@
 import { app, net } from 'electron'
 import { displayName } from '../shared/fields'
-import {
-  isNuligaUrl,
-  loadLeagueGames,
-  loadOnlineResults,
-  loadSchedule,
-  parseReport,
-  toMatchReport,
-  type NuligaRequest
-} from '../shared/nuliga'
+import { toMatchReport, type NuligaRequest } from '../shared/nuliga'
+import { fetchReport, isLeagueUrl, loadLeagueGames, loadOnlineResults, loadSchedule } from '../shared/leagues'
+import { responseText } from '../shared/leagues/common'
 import type { LeagueGames, MatchReport, OnlineResults, Schedule } from '../shared/types'
 import type { Store } from './store'
 
@@ -23,7 +17,7 @@ async function fetchPage({ url, form }: NuligaRequest): Promise<string> {
     signal: AbortSignal.timeout(20_000)
   })
   if (!response.ok) throw new Error(`Der Ergebnisdienst antwortet mit Status ${response.status}`)
-  return response.text()
+  return responseText(response)
 }
 
 /**
@@ -40,6 +34,8 @@ export async function fetchOnlineResults(
     return await loadOnlineResults({
       zps,
       lv,
+      verein: store.settings.vereinsname,
+      previous: store.schedule,
       jahr,
       existing: store.teamResults,
       // Die Schreibweise der Mitgliederliste hat Vorrang vor der aus älteren Ergebnissen
@@ -71,9 +67,9 @@ function failure(e: unknown): string {
 
 /** Liest Tabellen und Spielpläne der Ligen, in denen der Verein spielt. */
 export async function fetchSchedule(store: Store): Promise<Schedule> {
-  const { zps, lv } = store.settings
+  const { zps, lv, vereinsname } = store.settings
   try {
-    return await loadSchedule({ zps, lv, fetchPage })
+    return await loadSchedule({ zps, lv, verein: vereinsname, knownNames: store.members.map(displayName), previous: store.schedule, fetchPage })
   } catch (e) {
     return { ok: false, error: failure(e), quelle: '', verein: '', abgerufen: new Date().toISOString(), ligen: [] }
   }
@@ -81,8 +77,8 @@ export async function fetchSchedule(store: Store): Promise<Schedule> {
 
 /** Liest einen einzelnen Spielbericht; nur Adressen eines hinterlegten Ergebnisdienstes sind erlaubt. */
 export async function fetchMatchReport(url: string): Promise<MatchReport | null> {
-  if (!isNuligaUrl(url)) return null
-  const report = parseReport(await fetchPage({ url }))
+  if (!isLeagueUrl(url)) return null
+  const report = await fetchReport(url, fetchPage)
   return report ? toMatchReport(report) : null
 }
 
