@@ -24,4 +24,4 @@ GEMEINSAM ARBEITEN
 • Mitteilungen zum Spieltag: wenn alle Ergebnisse da sind und wenn euer Endstand gemeldet ist
 • Abgleich mit dem iPhone-Kalender
 
-Verein+ gibt es auch für Mac, Windows und Android. Der Quellcode ist frei (MIT-Lizenz).
+Der Quellcode ist frei (MIT-Lizenz).
