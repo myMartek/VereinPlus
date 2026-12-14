@@ -23,5 +23,3 @@ GEMEINSAM ARBEITEN
 • Auf Wunsch gleichen mehrere Geräte und Personen eines Vereins ihre Daten über einen eigenen Sync-Dienst ab, mit Rechten je Person; jeder kann seinen Zugang jederzeit in der App löschen
 • Mitteilungen zum Spieltag: wenn alle Ergebnisse da sind und wenn euer Endstand gemeldet ist
 • Abgleich mit dem iPhone-Kalender
-
-Der Quellcode ist frei (MIT-Lizenz).
