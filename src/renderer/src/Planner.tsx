@@ -265,9 +265,9 @@ export function PlannerDialog({ league, fixture, onClose }: { league: League; fi
                                 disabled={!mayAnswer(c.member.id)}
                                 onChange={(v) => mayAnswer(c.member.id) && answer(c, v)}
                                 options={[
-                                  { value: 'ja', label: 'Ja' },
-                                  { value: 'offen', label: '?' },
-                                  { value: 'nein', label: 'Nein' }
+                                  { value: 'ja', label: 'Ja', tone: 'green' },
+                                  { value: 'offen', label: '?', tone: 'orange' },
+                                  { value: 'nein', label: 'Nein', tone: 'red' }
                                 ]}
                               />
                             </td>

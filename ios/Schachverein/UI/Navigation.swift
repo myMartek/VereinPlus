@@ -7,10 +7,14 @@ struct PageGroup: Identifiable {
 
     var id: String { title }
 
-    /// Alle Seiten in fester Ordnung; jede Seite gehört zu genau einer Gruppe
+    /// Alle Seiten in fester Ordnung wie in der Desktop-App (NAV_GROUPS); jede Seite gehört zu genau einer Gruppe.
+    /// Übersicht steht immer in der Tab-Leiste, „Allgemein“ erscheint darum praktisch nie.
     private static let order: [(String, [Page])] = [
-        ("Spielbetrieb", [.naechstes, .fuerMich, .mannschaft, .spielplan, .kalender, .dwz, .statistik, .partien]),
-        ("Verein", [.uebersicht, .mitglieder, .ehrungen, .listen, .import]),
+        ("Allgemein", [.uebersicht]),
+        ("Ich", [.naechstes, .fuerMich]),
+        ("Verein", [.mitglieder, .dwz, .ehrungen, .kalender]),
+        ("Spielbetrieb", [.spielplan, .mannschaft, .statistik, .partien]),
+        ("Verwaltung", [.listen, .import]),
         ("App", [.einstellungen, .anleitung])
     ]
 

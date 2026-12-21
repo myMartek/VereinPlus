@@ -6,7 +6,18 @@
 import { app, net } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
-import { isWikiPage, markdownToHtml, titleOf, WIKI_RAW, WIKI_WEB, type ManualPage } from '../shared/manual'
+import {
+  filterManual,
+  filterSidebar,
+  isWikiPage,
+  manualPageAllowed,
+  markdownToHtml,
+  titleOf,
+  WIKI_RAW,
+  WIKI_WEB,
+  type ManualPage,
+  type ManualRights
+} from '../shared/manual'
 
 const dir = () => path.join(app.getPath('userData'), 'anleitung')
 
@@ -66,18 +77,35 @@ async function inlineImages(md: string): Promise<Map<string, string>> {
   return out
 }
 
-/** Eine Seite der Anleitung mit Inhaltsverzeichnis; `embed`: Bilder einbetten (Desktop) */
-export async function loadManual(name: string, embed: boolean): Promise<ManualPage> {
+/**
+ * Eine Seite der Anleitung mit Inhaltsverzeichnis; `embed`: Bilder einbetten (Desktop).
+ * `rechte`: Rechte des Nutzers mit Synchronisierung; Seiten und Abschnitte ohne passendes Recht fehlen dann.
+ */
+export async function loadManual(name: string, embed: boolean, rechte: ManualRights = null): Promise<ManualPage> {
   const page = isWikiPage(name) ? name : 'Home'
   const [main, side] = await Promise.all([markdown(page), markdown('_Sidebar')])
   if (!main) throw new Error('Die Anleitung braucht beim ersten Öffnen eine Internetverbindung.')
-  const images = embed ? await inlineImages(main.md) : new Map<string, string>()
+  const pageAllowed = (n: string) => manualPageAllowed(n, rechte)
+  const md = pageAllowed(page) ? filterManual(main.md, rechte) : null
+  const sidebar = side ? markdownToHtml(filterSidebar(side.md, pageAllowed), { pageAllowed }) : ''
+  if (md === null)
+    return {
+      name: page,
+      titel: 'Nicht für deinen Zugang',
+      html: markdownToHtml(
+        'Dieser Teil der Anleitung beschreibt etwas, wofür dein Zugang keine Rechte hat. Im Wiki auf GitHub steht die ganze Anleitung.\n\n[Zum Anfang der Anleitung](Home)'
+      ),
+      sidebar,
+      offline: main.offline,
+      url: `${WIKI_WEB}/${page}`
+    }
+  const images = embed ? await inlineImages(md) : new Map<string, string>()
   const image = (src: string) => images.get(src) ?? (embed ? '' : src)
   return {
     name: page,
-    titel: titleOf(main.md, page),
-    html: markdownToHtml(main.md, { image }),
-    sidebar: side ? markdownToHtml(side.md) : '',
+    titel: titleOf(md, page),
+    html: markdownToHtml(md, { image, pageAllowed }),
+    sidebar,
     offline: main.offline,
     url: `${WIKI_WEB}/${page}`
   }

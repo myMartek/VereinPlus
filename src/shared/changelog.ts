@@ -12,6 +12,18 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.14.0',
+    datum: '2026-12-21',
+    titel: 'Menü in Gruppen, farbige Zu- und Absagen, Anleitung nach Rechten',
+    aenderungen: [
+      'Die Seitenleiste ist in Gruppen geordnet: Ich, Verein, Spielbetrieb und Verwaltung; am iPhone und unter Android ebenso unter „Mehr“',
+      'Gibt ein Zugang in einer Gruppe keine Seite frei, fehlt die ganze Gruppe samt Überschrift',
+      'Im Planer der Spielpläne ist die gewählte Antwort farbig: Ja grün, ? gelb, Nein rot',
+      '„Für mich“ und der Spieler-Dialog zeigen den Platz in der Mannschaftsmeldung als „Brett“ statt „Rang“',
+      'Die Anleitung in der App zeigt mit Synchronisierung nur Seiten und Abschnitte, die zum eigenen Zugang passen; im Wiki steht weiter alles'
+    ]
+  },
+  {
     version: '2.13.1',
     datum: '2026-12-09',
     titel: 'Bundesligen auch für Baden, Hessen, Württemberg und Sachsen',

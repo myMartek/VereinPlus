@@ -207,14 +207,20 @@ export function Segmented<T extends string>({
   disabled
 }: {
   value: T
-  options: { value: T; label: string; count?: number }[]
+  /** tone: Farbe des Segments, wenn es gewählt ist (etwa Ja grün, ? gelb, Nein rot) */
+  options: { value: T; label: string; count?: number; tone?: 'green' | 'orange' | 'red' }[]
   onChange: (v: T) => void
   disabled?: boolean
 }) {
   return (
     <div className={'segmented' + (disabled ? ' disabled' : '')}>
       {options.map((o) => (
-        <button key={o.value} className={o.value === value ? 'active' : ''} disabled={disabled} onClick={() => onChange(o.value)}>
+        <button
+          key={o.value}
+          className={(o.value === value ? 'active' : '') + (o.value === value && o.tone ? ` tone-${o.tone}` : '')}
+          disabled={disabled}
+          onClick={() => onChange(o.value)}
+        >
           {o.label}
           {o.count !== undefined && <span className="count">{o.count}</span>}
         </button>

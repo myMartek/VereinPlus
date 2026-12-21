@@ -84,7 +84,7 @@ export const views: Record<string, View> = {
         dwz: member.dwz !== null ? dwzText(member) : '',
         elo: member.elo !== null ? String(member.elo) : '',
         platz: place
-          ? `${place.team}. Mannschaft${place.brett ? `, ${place.meldung ? 'Rang' : 'Brett'} ${place.brett}` : ''}${place.ersatz ? ' (Ersatz)' : ''}`
+          ? `${place.team}. Mannschaft${place.brett ? `, Brett ${place.brett}` : ''}${place.ersatz ? ' (Ersatz)' : ''}`
           : '',
         vereinsjahre: jahre,
         jubilaeum: naechstesJ === null || jahre === null ? '' : `Noch ${naechstesJ - jahre} ${naechstesJ - jahre === 1 ? 'Jahr' : 'Jahre'} bis ${naechstesJ} Jahre im Verein`

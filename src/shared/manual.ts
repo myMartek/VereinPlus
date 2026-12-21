@@ -26,6 +26,87 @@ export const PAGE_HELP: Record<string, string> = {
   einstellungen: 'Einstellungen'
 }
 
+/**
+ * Rechte des Nutzers für die Anleitung in der App; null ohne Synchronisierung (dann ist alles sichtbar).
+ * Im Wiki auf GitHub steht immer alles; die App zeigt nur, was der Zugang auch nutzen kann.
+ */
+export type ManualRights = readonly string[] | null
+
+/** Wiki-Seite → Rechte, von denen eines nötig ist; „…-Details“ folgt seiner Seite. Fehlt eine Seite hier, sieht sie jeder. */
+export const MANUAL_PAGE_RIGHTS: Record<string, string[]> = {
+  Uebersicht: ['tab.uebersicht'],
+  Mitglieder: ['tab.mitglieder'],
+  DWZ: ['tab.dwz'],
+  Import: ['tab.import'],
+  'Listen-und-Druck': ['tab.listen'],
+  Ehrungen: ['tab.ehrungen'],
+  Kalender: ['tab.kalender'],
+  Spielplaene: ['tab.spielplan'],
+  Ligadaten: ['tab.spielplan'],
+  Mannschaftskaempfe: ['tab.mannschaft'],
+  Statistiken: ['tab.statistik'],
+  'Sync-Dienst-betreiben': ['sync.verwalten']
+}
+
+const anyOf = (needed: readonly string[], rechte: ManualRights) => !rechte || needed.some((r) => rechte.includes(r))
+
+/** Darf die App diese Wiki-Seite zeigen? */
+export function manualPageAllowed(name: string, rechte: ManualRights): boolean {
+  const needed = MANUAL_PAGE_RIGHTS[name.replace(/-Details$/, '')]
+  return !needed || anyOf(needed, rechte)
+}
+
+/** Marker im Wiki, unsichtbar auf GitHub: `<!-- app: recht, recht -->` direkt vor einer Überschrift */
+const MARKER = /^\s*<!--\s*app:\s*([^>]*?)\s*-->\s*$/
+
+/**
+ * Abschnitte ohne passendes Recht entfernen. Ein Marker gilt für die folgende Überschrift samt allem bis zur nächsten
+ * Überschrift gleicher oder höherer Ebene; steht er vor der Hauptüberschrift (#), gilt er für die ganze Seite (Ergebnis null).
+ */
+export function filterManual(md: string, rechte: ManualRights): string | null {
+  const out: string[] = []
+  let pending: string[] | null = null
+  let hideLevel = 0
+  let fence = false
+  for (const line of md.replace(/\r\n?/g, '\n').split('\n')) {
+    if (/^```/.test(line)) fence = !fence
+    const marker = fence ? null : MARKER.exec(line)
+    if (marker) {
+      pending = marker[1].split(/[\s,]+/).filter(Boolean)
+      continue
+    }
+    const h = fence ? null : /^(#{1,6})\s/.exec(line)
+    if (h && hideLevel && h[1].length <= hideLevel) hideLevel = 0
+    if (h && pending) {
+      if (!anyOf(pending, rechte)) {
+        if (h[1].length === 1) return null
+        hideLevel = h[1].length
+      }
+      pending = null
+    } else if (line.trim() && !/^```/.test(line)) pending = null
+    if (!hideLevel) out.push(line)
+  }
+  return out.join('\n')
+}
+
+/** Inhaltsverzeichnis: Einträge zu verborgenen Seiten weg, dazu fett gesetzte Gruppen, in denen nichts übrig bleibt */
+export function filterSidebar(md: string, allowed: (page: string) => boolean): string {
+  const lines = md.replace(/\r\n?/g, '\n').split('\n')
+  const target = (l: string) => /^\s*[-*]\s+\[[^\]]*\]\(([A-Za-z0-9][A-Za-z0-9-]*)(?:#[^)]*)?\)\s*$/.exec(l)?.[1]
+  const kept = lines.filter((l) => {
+    const page = target(l)
+    return !page || allowed(page)
+  })
+  const isGroup = (l: string) => /^\*\*[^*[\]]+\*\*\s*$/.test(l.trim())
+  return kept
+    .filter((l, i) => {
+      if (!isGroup(l)) return true
+      for (let j = i + 1; j < kept.length && !isGroup(kept[j]); j++) if (/^\s*[-*]\s+/.test(kept[j])) return true
+      return false
+    })
+    .join('\n')
+}
+
 /** Nur Namen, wie sie das Wiki für Seiten nutzt; schützt Abruf und Ablage */
 export const isWikiPage = (name: string) => /^[A-Za-z0-9][A-Za-z0-9-]{0,80}$/.test(name)
 
@@ -56,6 +137,8 @@ export function anchorOf(text: string): string {
 export interface RenderOptions {
   /** Adresse eines Bilds aus dem Wiki (absolut); Desktop gibt eine data:-Adresse zurück */
   image?: (src: string) => string
+  /** Darf ein Link auf diese Wiki-Seite führen? Sonst bleibt nur der Text (Seite für den Zugang verborgen) */
+  pageAllowed?: (name: string) => boolean
 }
 
 function imageSrc(src: string, o: RenderOptions): string {
@@ -64,8 +147,9 @@ function imageSrc(src: string, o: RenderOptions): string {
 }
 
 /** Link: Wiki-Seite (data-page), Adresse im Netz (data-href), sonst nur Text */
-function link(text: string, href: string): string {
+function link(text: string, href: string, o: RenderOptions): string {
   const page = /^([A-Za-z0-9][A-Za-z0-9-]*)(?:#([\p{L}\p{N}-]*))?$/u.exec(href)
+  if (page && o.pageAllowed && !o.pageAllowed(page[1])) return text
   if (page) return `<a href="#" data-page="${esc(page[1])}"${page[2] ? ` data-anchor="${esc(page[2])}"` : ''}>${text}</a>`
   if (/^#[\p{L}\p{N}-]+$/u.test(href)) return `<a href="#" data-anchor="${esc(href.slice(1))}">${text}</a>`
   if (/^https?:\/\//.test(href)) return `<a href="#" data-href="${esc(href)}">${text}</a>`
@@ -79,7 +163,7 @@ export function inline(src: string, o: RenderOptions = {}): string {
   let s = src
     .replace(/`([^`]+)`/g, (_, c: string) => hold(`<code>${esc(c)}</code>`))
     .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_, alt: string, url: string) => hold(`<img src="${esc(imageSrc(url, o))}" alt="${esc(alt)}">`))
-    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, text: string, url: string) => hold(link(inline(text, o), url)))
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, text: string, url: string) => hold(link(inline(text, o), url, o)))
   s = esc(s)
     .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
     .replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\w)/g, '$1<i>$2</i>')

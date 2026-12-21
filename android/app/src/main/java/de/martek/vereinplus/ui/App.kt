@@ -37,6 +37,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -237,6 +238,22 @@ private val MORE = listOf(
     Dest("einstellungen", "Einstellungen", Icons.Outlined.Settings),
     Dest("anleitung", "Anleitung", Icons.AutoMirrored.Outlined.MenuBook),
 )
+
+/** Gruppen unter „Mehr“ in dieser Ordnung, wie NAV_GROUPS (Desktop) und PageGroup (iOS); leere Gruppen fallen samt Überschrift weg */
+private val NAV_GROUPS = listOf(
+    "Allgemein" to listOf("uebersicht"),
+    "Ich" to listOf("naechstes", "fuerMich"),
+    "Verein" to listOf("mitglieder", "dwz", "ehrungen", "kalender"),
+    "Spielbetrieb" to listOf("spielplan", "mannschaft", "statistik", "partien"),
+    "Verwaltung" to listOf("listen", "import"),
+    "App" to listOf("einstellungen", "anleitung"),
+)
+
+internal fun navGroups(items: List<Dest>): List<Pair<String, List<Dest>>> =
+    NAV_GROUPS.mapNotNull { (title, pages) ->
+        val shown = pages.mapNotNull { p -> items.firstOrNull { it.page == p } }
+        if (shown.isEmpty()) null else title to shown
+    }
 
 private const val MEHR = "mehr"
 
@@ -481,12 +498,22 @@ private fun MoreScreen(items: List<Dest>, open: (Dest) -> Unit) {
             androidx.compose.material3.IconButton(onClick = { app.openSearch() }) { Icon(Icons.Outlined.Search, contentDescription = "Suchen") }
         }
         LazyColumn {
-            items(items, key = { it.page }) { d ->
-                ListItem(
-                    headlineContent = { Text(d.label) },
-                    leadingContent = { Icon(d.icon, contentDescription = null) },
-                    modifier = Modifier.clickableRow { open(d) },
-                )
+            navGroups(items).forEach { (title, group) ->
+                item(key = "gruppe-$title") {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+                    )
+                }
+                items(group, key = { it.page }) { d ->
+                    ListItem(
+                        headlineContent = { Text(d.label) },
+                        leadingContent = { Icon(d.icon, contentDescription = null) },
+                        modifier = Modifier.clickableRow { open(d) },
+                    )
+                }
             }
         }
     }

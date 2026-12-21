@@ -41,7 +41,7 @@ export const views: Record<string, View> = {
             dwz: member.dwz !== null ? `DWZ ${dwzText(member)}` : '',
             elo: member.elo !== null ? `Elo ${member.elo}` : '',
             platz: place
-              ? `${place.team}. Mannschaft${place.brett ? `, ${place.meldung ? 'Rang' : 'Brett'} ${place.brett}` : ''}${place.ersatz ? ' (Ersatz)' : ''}`
+              ? `${place.team}. Mannschaft${place.brett ? `, Brett ${place.brett}` : ''}${place.ersatz ? ' (Ersatz)' : ''}`
               : ''
           }
         : null,

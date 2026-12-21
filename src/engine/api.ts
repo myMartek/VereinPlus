@@ -389,7 +389,7 @@ export function createMobileApi(platform: 'ios' | 'android'): Api {
     syncResolveConflicts: handle('syncResolveConflicts', (erledigt: string[], verworfen: string[]) =>
       sync.resolveConflicts(Array.isArray(erledigt) ? erledigt.map(String) : [], Array.isArray(verworfen) ? verworfen.map(String) : [])
     ),
-    manualPage: handle('manualPage', (name: string) => loadManual(String(name ?? ''), false)),
+    manualPage: handle('manualPage', (name: string) => loadManual(String(name ?? ''), false, sync?.info()?.rechte ?? null)),
     // Antippen einer Mitteilung erledigt die App selbst
     onNavigate: () => () => {},
     onStateChanged: (cb) => {

@@ -349,16 +349,64 @@ private struct SchedulePlannerPlayerRow: View {
                 }
             }
             Spacer(minLength: 4)
-            Picker("Antwort von \(player.name)", selection: Binding(get: { antwort }, set: answer)) {
-                Text("Ja").tag("ja")
-                Text("?").tag("offen")
-                Text("Nein").tag("nein")
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            .disabled(!player.darf)
+            AnswerSegments(name: player.name, antwort: antwort, answer: answer)
+                .disabled(!player.darf)
         }
+    }
+}
+
+/// Ja, ? und Nein als Segmente; das gewählte ist getönt: Ja grün, ? gelb, Nein rot (wie am Desktop)
+private struct AnswerSegments: View {
+    let name: String
+    let antwort: String
+    let answer: (String) -> Void
+    @Environment(\.isEnabled) private var isEnabled
+
+    /// color: Schrift, fill: Tönung des gewählten Segments
+    private static let options: [(value: String, label: String, spoken: String, color: Color, fill: Color)] = [
+        ("ja", "Ja", "Ja", tone(light: 0x1F7A3F, dark: 0x6FD08C), Color.green.opacity(0.2)),
+        ("offen", "?", "Offen", tone(light: 0x8A5A00, dark: 0xFFD45C), Color.yellow.opacity(0.3)),
+        ("nein", "Nein", "Nein", tone(light: 0xB3261E, dark: 0xFF8A80), Color.red.opacity(0.16))
+    ]
+
+    /// Im Hellen dunkler, im Dunkeln heller, damit die Schrift auf der Tönung gut lesbar bleibt
+    private static func tone(light: UInt32, dark: UInt32) -> Color {
+        func ui(_ hex: UInt32) -> UIColor {
+            UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+        }
+        return Color(UIColor { $0.userInterfaceStyle == .dark ? ui(dark) : ui(light) })
+    }
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(Self.options, id: \.value) { option in
+                let selected = option.value == antwort
+                Button { answer(option.value) } label: {
+                    Text(option.label)
+                        .font(.subheadline.weight(selected ? .semibold : .regular))
+                        .foregroundStyle(selected ? option.color : Color.primary)
+                        .frame(minWidth: 34)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background {
+                            if selected {
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(option.fill)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(option.spoken)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .opacity(isEnabled ? 1 : 0.5)
+        .fixedSize()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Antwort von \(name)")
     }
 }
 

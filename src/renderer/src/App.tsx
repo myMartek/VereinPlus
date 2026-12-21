@@ -23,6 +23,7 @@ import { Statistics } from './pages/Statistics'
 import { Teams } from './pages/Teams'
 import { PageBoundary } from './ErrorBoundary'
 import { Ctx, Icon, pageAllowed, type Page } from './ui'
+import { navGroups } from './navGroups'
 
 interface Toast {
   id: number
@@ -36,12 +37,12 @@ const NAV: { page: Page; label: string; icon: Parameters<typeof Icon>[0]['name']
   { page: 'fuerMich', label: 'Für mich', icon: 'person' },
   { page: 'mitglieder', label: 'Mitglieder', icon: 'users' },
   { page: 'dwz', label: 'DWZ', icon: 'chart' },
+  { page: 'ehrungen', label: 'Ehrungen', icon: 'award' },
+  { page: 'kalender', label: 'Kalender', icon: 'days' },
+  { page: 'spielplan', label: 'Spielpläne', icon: 'calendar' },
   { page: 'mannschaft', label: 'Mannschaftskämpfe', icon: 'trophy' },
   { page: 'statistik', label: 'Statistiken', icon: 'trend' },
-  { page: 'spielplan', label: 'Spielpläne', icon: 'calendar' },
   { page: 'partien', label: 'FIDE-Partien', icon: 'pawn' },
-  { page: 'kalender', label: 'Kalender', icon: 'days' },
-  { page: 'ehrungen', label: 'Ehrungen', icon: 'award' },
   { page: 'listen', label: 'Listen & Druck', icon: 'list' },
   { page: 'import', label: 'Import', icon: 'import' },
   { page: 'einstellungen', label: 'Einstellungen', icon: 'gear' },
@@ -217,17 +218,24 @@ export function App() {
             Suchen
             <kbd>{state.platform === 'darwin' ? '⌘K' : 'Strg K'}</kbd>
           </button>
-          {nav.map((n) => (
-            <button
-              key={n.page}
-              className={'nav-item' + (page === n.page ? ' active' : '')}
-              onClick={() => (n.page === 'anleitung' ? openManual() : setPage(n.page))}
-            >
-              <Icon name={n.icon} />
-              {n.label}
-              {n.page === 'dwz' && suggestionCount > 0 && <span className="nav-badge">{suggestionCount}</span>}
-            </button>
-          ))}
+          <nav className="nav-list">
+            {navGroups(nav).map((g, i) => (
+              <div key={g.title || `ohne-${i}`} className="nav-group">
+                {g.title && <div className="nav-group-title">{g.title}</div>}
+                {g.items.map((n) => (
+                  <button
+                    key={n.page}
+                    className={'nav-item' + (page === n.page ? ' active' : '')}
+                    onClick={() => (n.page === 'anleitung' ? openManual() : setPage(n.page))}
+                  >
+                    <Icon name={n.icon} />
+                    {n.label}
+                    {n.page === 'dwz' && suggestionCount > 0 && <span className="nav-badge">{suggestionCount}</span>}
+                  </button>
+                ))}
+              </div>
+            ))}
+          </nav>
           <div className="sidebar-foot">
             {update?.available && (
               <div className="update-box">

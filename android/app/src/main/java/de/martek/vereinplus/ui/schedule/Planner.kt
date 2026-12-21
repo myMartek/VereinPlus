@@ -41,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
@@ -465,12 +466,26 @@ private fun PlannerPlayerRow(player: PlannerPlayer, antwort: String, answer: (St
         }
         Spacer(Modifier.width(4.dp))
         val options = listOf("ja" to "Ja", "offen" to "?", "nein" to "Nein")
+        // Gewähltes Segment getönt wie am Desktop: Ja grün, ? gelb, Nein rot; Schrift im Hellen dunkler für den Kontrast
+        val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+        fun tone(value: String) = when (value) {
+            "ja" -> if (dark) Color(0xFF6FD08C) else Color(0xFF1F7A3F)
+            "offen" -> if (dark) Color(0xFFFFD45C) else Color(0xFF8A5A00)
+            else -> if (dark) Color(0xFFFF8A80) else Color(0xFFB3261E)
+        }
         SingleChoiceSegmentedButtonRow {
             options.forEachIndexed { i, (value, label) ->
+                val c = tone(value)
                 SegmentedButton(
                     selected = antwort == value,
                     onClick = { answer(value) },
                     enabled = player.darf,
+                    colors = SegmentedButtonDefaults.colors(
+                        // „?“ mit gelber Fläche, die Schrift bleibt dunkler Bernstein für den Kontrast
+                        activeContainerColor = if (value == "offen") Color(0xFFF5B800).copy(alpha = 0.28f) else c.copy(alpha = 0.18f),
+                        activeContentColor = c,
+                        activeBorderColor = c.copy(alpha = 0.55f),
+                    ),
                     shape = SegmentedButtonDefaults.itemShape(i, options.size),
                     icon = {},
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp),

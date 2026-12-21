@@ -499,7 +499,7 @@ function registerIpc(): void {
 
   // Stellungsanalyse: Stockfish liegt auf dem Gerät oder wird nach Rückfrage geladen
   handle('loadStockfish', (download: boolean) => loadStockfish(download === true))
-  handle('manualPage', (name: string) => loadManual(String(name ?? ''), true))
+  handle('manualPage', (name: string) => loadManual(String(name ?? ''), true, sync.info()?.rechte ?? null))
   handle('syncPushPrefs', () => sync.pushPrefs())
   handle('syncSavePushPrefs', (prefs: PushPrefs) => sync.savePushPrefs(prefs, 'desktop'))
   handle('syncCalendarFeed', () => sync.calendarFeed())
