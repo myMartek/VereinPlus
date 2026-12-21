@@ -452,5 +452,5 @@ describe('PDF lesen', () => {
       ['2027-01-31', '', 'Mannschaftskampf', '', '1.(A) + 2.(H) Mannschaft'],
       ['2027-02-04', '', 'FERIEN - KEIN SCHACH!', '', '']
     ])
-  })
+  }, 30_000) // pdf.js braucht auf dem Windows-Runner von GitHub mehr als die üblichen 5 s
 })
