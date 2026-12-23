@@ -1,0 +1,4 @@
+• Unter „Mehr“ sind die Seiten jetzt in Gruppen geordnet: Verein, Spielbetrieb, Verwaltung und App. Gruppen, in denen der eigene Zugang keine Seite freigibt, fehlen ganz.
+• Im Planer ist die gewählte Antwort farbig: Ja grün, ? gelb, Nein rot.
+• Die Anleitung zeigt mit Synchronisierung nur Seiten und Abschnitte, die zum eigenen Zugang passen.
+• „Für mich“ und der Spieler-Dialog zeigen den Platz in der Mannschaftsmeldung als Brett statt Rang.
