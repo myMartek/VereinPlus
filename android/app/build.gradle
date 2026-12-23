@@ -81,4 +81,6 @@ dependencies {
     // Push an Android (ohne das google-services-Plugin; die App startet Firebase selbst, siehe push/PushCenter.kt)
     implementation platform('com.google.firebase:firebase-bom:35.2.0')
     implementation 'com.google.firebase:firebase-messaging'
+    // Firebase zieht sonst fragment 1.1.0 nach, das Google Play als veraltet meldet
+    implementation 'androidx.fragment:fragment:1.9.2'
 }
