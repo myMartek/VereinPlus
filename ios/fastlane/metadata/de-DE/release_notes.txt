@@ -1,0 +1,4 @@
+• Die Seiten sind jetzt in Gruppen geordnet: Ich, Verein, Spielbetrieb und Verwaltung. Gruppen, in denen der eigene Zugang keine Seite freigibt, fehlen ganz.
+• Im Planer der Spielpläne ist die gewählte Antwort farbig: Ja grün, ? gelb, Nein rot.
+• Die Anleitung zeigt mit Synchronisierung nur Seiten und Abschnitte, die zum eigenen Zugang passen.
+• „Für mich“ und der Spieler-Dialog zeigen den Platz in der Mannschaftsmeldung als Brett statt Rang.
