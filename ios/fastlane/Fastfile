@@ -268,6 +268,12 @@ end
 def ensure_review_detail
   app = Spaceship::ConnectAPI::App.find(APP_IDENTIFIER)
   version = app&.get_edit_app_store_version(platform: Spaceship::ConnectAPI::Platform::IOS)
+  # Nach einer Freigabe gibt es keine bearbeitbare Version mehr: die neue anlegen (wie es deliver später auch täte)
+  if app && !version
+    app.ensure_version!(marketing_version, platform: Spaceship::ConnectAPI::Platform::IOS)
+    version = app.get_edit_app_store_version(platform: Spaceship::ConnectAPI::Platform::IOS)
+    UI.success("App-Store-Version #{marketing_version} angelegt") if version
+  end
   UI.user_error!("Keine bearbeitbare App-Store-Version für #{APP_IDENTIFIER}") unless version
   detail = begin
     version.fetch_app_store_review_detail
